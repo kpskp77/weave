@@ -95,6 +95,17 @@ cancellation — swallowing it would make the task wrongly finish as DONE and br
 from `std::exception`** (matching asyncio's `TimeoutError`, an ordinary `Exception`), because a
 timeout is a normal failure path that generic logging/backstop code may handle.
 
+A task is never preempted, so the stretch of a body between two blocking points is already atomic;
+a composite operation can only be torn apart at its own blocking points. When a span must survive
+an enclosing timeout — a stimulus transaction whose sample leg must not be severed from its drive
+leg — weave deliberately offers no "atomic section" mode that defers cancellation inside the span:
+asyncio has no such primitive, and the deferral is not free semantics. A deferred cancel demotes
+`wait_for`'s deadline to best-effort (armed on time, injected only when the span exits, possibly
+never) and can leave a TaskGroup drain waiting forever on a child that keeps deferring. The
+supported pattern is explicit: put the span in its own task and wrap it in `shield()`. The boundary
+is then one visible sub-task instead of an implicit mode every combinator must answer for, and the
+claim "this span outlives its canceller" is asserted by the author, not inferred by the core.
+
 ### Failure propagation: who cancels whom, and who waits for the landing
 
 The combinators follow asyncio's default rules (no implicit cancellation of siblings), and each is
