@@ -220,10 +220,12 @@ sv/               SVDPI backend protocol, SV side (event table, three-legged wai
 examples/         Per-domain demos of the whole public API + one end-to-end case (just example-all regression)
 tests/            Semantic self-check assertion bodies + the VCS runner script (tests/run-eda.sh)
                   with its SV testbench top (just test-all regression)
-docs/             architecture.md / backends.md and Chinese version of README_zh.md / architecture_zh.md / backends_zh.md
+docs/             user-guide.md / architecture.md / backends.md and their Chinese versions
+                  (user-guide_zh.md / architecture_zh.md / backends_zh.md) plus README_zh.md
 ```
 
 ## Further reading
 
+- [user guide](docs/user-guide.md): concepts, terminology, how-to recipes, and the public API walkthrough
 - [architecture](docs/architecture.md): design decisions and implementation constraints (why no coroutines, cancellation, edge semantics, time)
 - [backends](docs/backends.md): DPI protocol, SystemC integration, ABI notes, guide to adding a backend

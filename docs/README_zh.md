@@ -196,10 +196,12 @@ src/backend/      后端适配器（恰好一个，由宏选择）：svdpi.cpp�
 sv/               SVDPI 后端协议的 SV 侧（事件表、三路 wait、spawn）
 examples/         按领域划分的公共 API 演示 + 一个端到端用例（just example-all 回归）
 tests/            语义自检断言体 + VCS 运行脚本（tests/run-eda.sh）及其 SV 测试顶层（just test-all 回归）
-docs/             architecture.md / backends.md 及其中文版 README_zh.md / architecture_zh.md / backends_zh.md
+docs/             user-guide.md / architecture.md / backends.md 及各自中文版
+                  （user-guide_zh.md / architecture_zh.md / backends_zh.md），另有 README_zh.md
 ```
 
 ## 延伸阅读
 
+- [user guide](user-guide_zh.md)：概念、术语、常见任务写法与公开 API 走查
 - [architecture](architecture_zh.md)：设计决策与实现约束（为什么不用协程、取消、边沿语义、时间）
 - [backends](backends_zh.md)：DPI 协议、SystemC 集成、ABI 说明、新增后端指南
