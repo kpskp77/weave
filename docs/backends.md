@@ -152,6 +152,17 @@ and a portable test needs no backend-specific `$fatal` / `SC_REPORT_FATAL` for i
 Loading the `weave` and example/test libraries via `-sv_lib` (the VCS scenario) works the same way:
 the single copy of RTTI inside the library is shared through the dynamic linker.
 
+**Exceptions never cross an import.** The shared RTTI above makes a cross-DSO `catch` match; it
+does not make the crossing legal. The SVDPI boundary is the consumer's `import "DPI-C"`, and a
+`CancelledError` (or `TimeoutError`, or any exception of the consumer's own) raised while that
+import's frames are still on the stack leaves through it — IEEE 1800 §35.9.2 forbids that, and VCS
+2018.09 ends the run with `Error-[DPI-UED] Uncaught C++ Exception detected`. A weave blocking point
+reached under simulator frames is exactly such a case (see "Suspension outside weave" in
+[architecture](architecture.md)), so a cancellation there cannot land. The backend cannot convert
+it: `port::wait` returns normally with `status = 2`, and the throw happens one frame above it. The
+consumer owns the guarantee — catch inside the import and return normally, or keep the blocking
+points out of imports.
+
 ### Task identity across the DPI boundary
 
 `port::owner_task()` — "which task body is this *process* executing, 0 if none" — is the one piece

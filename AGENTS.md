@@ -218,6 +218,10 @@ stylua <changed .xmake>                                                    # .st
   must be all `U`.
 - Every DPI import in `src/backend/svdpi.cpp` goes through the scope guard (cached
   `svGetScopeFromName("weave_pkg")`, caller's scope restored). Same for new imports.
+- Never let an exception leave an `import "DPI-C"`. A weave blocking point reachable under simulator
+  frames is not cancellable: catch inside that import and return normally, or replace the wait with
+  an `Event` / `sv::Edge` notification. Tests and examples never suspend at a blocking point in an
+  import.
 - `sv::Edge`: the testbench constructs `weave_edge` before the C++ side fires. A leg that creates its
   edge later must wait until the C++ side is parked in `wait()`, ordered by an event or another edge,
   never by a `#delay` assumption. Never destroy a name-table entry; `bound()` is the only probe.

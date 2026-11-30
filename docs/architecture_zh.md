@@ -159,6 +159,31 @@ DPI export 退栈（未定义行为），要么被人接住，最后照样打印
 保存（见下文“死锁诊断”的“相关的一致性规则”），正因如此，非任务的 `SC_THREAD` 才能在一个任务挂起
 期间回调进 weave，看到的是 `current_task() == nullopt`，而不是那个挂起任务的名字。
 
+**仿真器栈帧之下的阻塞点**是第三种情况，和前两种不同：它不是“迟到”，而是直接毁掉整次运行。任务
+body 调用一个 `export "DPI-C"`，在里面又经 `import "DPI-C"` 回到 C++，就可能带着使用方的 SV 栈帧
+停在一个真正的 weave 等待上。这个等待是“有主”的——`WAITING`、`wait_ev` 已发布、取消通道已挂上——
+所以 `cancel()` 会触发 abort 事件，SV 进程在同一个时间片被唤醒（`weave_sv_wait` 算出
+`status = 2` 并返回）；能走到的也只到这一步——接下来要抛的 `CancelledError` 出不去。
+`backend_wait` 在回收守卫之后立刻抛异常，而它上面是 import 的 C++ 栈帧，再往上就是 DPI 边界。
+DPI 没有异常协议：IEEE 1800 §35.9.2 禁止 C++ 异常离开 imported subroutine，VCS 2018.09 会这样
+结束运行：
+
+```
+terminate called after throwing an instance of 'weave::CancelledError'
+Error-[DPI-UED] Uncaught C++ Exception detected
+C++ exceptions shall not propagate out of any imported subroutine.
+```
+
+没有任何 `TaskRecord` 会走到 CANCELLED（抛出死在边界上，落地还没发生），所以对这个任务 `await()`
+永远不返回，import 之后的 SV 代码一行也不会执行。`wait_for` / `timeout` 抛出的 `TimeoutError` 撞的
+是同一堵墙，使用方自己在 import 里抛的任何异常也一样。
+
+所以约束落在使用方身上：**异常绝不能离开 import。** 满足它的写法有两种——干脆不让 weave 阻塞点
+出现在 import 里（即上面那两条建议：fire 一个 edge / `Event`，或只在纯 C++ 栈帧之间用 `sleep(0)`
+分块）；或者在 import 自己的边界上接住、正常返回，再让 SV 侧自己退出（这样 SV 看到的是一次取消
+状态，而不是异常）。这个抛出 weave 替使用方转不了：拦住退栈只能靠使用方自己的栈帧，返回 SV 栈帧
+只能靠 SV 代码。
+
 诊断上有个必须承认的局限：任务被取消之后仍卡在外部阻塞里时，它和一个正在计算的任务分不出来——都是
 `RUNNING`、都没有等待节点——所以它还卡着的时候，公共 API 里没有任何东西能把两者分开；`cancelled()`
 要等 body 结束才有答案，而那时标志已置位，终态就是 CANCELLED（见“weave 管不到的挂起：外部阻塞与

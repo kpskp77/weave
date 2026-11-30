@@ -206,6 +206,34 @@ terminal record to the wait graph and could never be cancelled. Identity itself 
 into weave while a task is parked and see `current_task() == nullopt` instead of the parked task's
 name.
 
+**A blocking point under simulator frames** is the third shape, and unlike the two above it is fatal
+rather than merely late. A task body that calls an `export "DPI-C"` and, from inside it, an
+`import "DPI-C"` back into C++ can reach a real weave wait with the consumer's SV frames *above*
+the import. That wait is owned — `WAITING`, `wait_ev` published, abort leg attached — so `cancel()`
+triggers the abort event and the SV process wakes in the same time slot (`weave_sv_wait` computes
+`status = 2` and returns); what cannot follow is the throw. `backend_wait` raises `CancelledError`
+right after the retraction guard, and the frames above it are the import's C++ frames and then the
+DPI transition. DPI has no exception protocol: IEEE 1800 §35.9.2 forbids a C++ exception leaving an
+imported subroutine, and VCS 2018.09 ends the run with
+
+```
+terminate called after throwing an instance of 'weave::CancelledError'
+Error-[DPI-UED] Uncaught C++ Exception detected
+C++ exceptions shall not propagate out of any imported subroutine.
+```
+
+No `TaskRecord` reaches CANCELLED (the throw dies at the boundary, before the landing), so `await()`
+on such a task never returns and the SV code after the import never runs. A `TimeoutError` from
+`wait_for` / `timeout` hits the same wall, and so does any exception the consumer raises inside an
+import.
+
+So the obligation sits with the consumer: **an exception must never leave an import.** Two shapes
+honour it — keep weave blocking points out of imports (the two recommendations above: fire an
+edge / `Event`, or chunk with `sleep(0)` between pure-C++ frames), or catch at the import's own
+boundary, return normally, and have the SV side return on its own (SV then sees the cancellation as
+a status, not as an exception). Weave cannot convert the throw for the consumer: only a frame of
+the consumer's own can stop an unwind, and only SV code can return the SV frames above it.
+
 Honest diagnostics limitation: while a cancelled task is foreign-blocked it is indistinguishable
 from a busy one — `RUNNING`, no wait node — so nothing in the public API tells the two apart;
 `cancelled()` has an answer only once the body ends, and then it is CANCELLED because the armed flag

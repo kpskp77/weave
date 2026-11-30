@@ -84,6 +84,11 @@ Beyond the mapping table there are five structural differences; most misuse stem
   return once it does. Route such a region through `shield` (or convert the notification into an
   `Event` / `sv::Edge`); outside a task body only leaf waits may suspend. See
   [architecture](docs/architecture.md#suspension-outside-weave-foreign-blocking-and-ownerless-waits).
+  The mirror image is worse: a weave blocking point reached **under** simulator frames (a C++ body
+  calls an SV export, which imports back into C++) cannot deliver a cancellation at all, because
+  the throw would have to cross the consumer's own `import "DPI-C"` — IEEE 1800 §35.9.2 forbids
+  that, and VCS ends the run with `DPI-UED`. An exception must never leave an import: keep blocking
+  points out of imports, or catch there and return normally.
 
 ### Known deviations
 

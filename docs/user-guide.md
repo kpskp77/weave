@@ -540,6 +540,10 @@ What weave will not do for you:
 - **No preemption and no process kill.** Cancellation lands only at weave blocking points; a task
   stuck in a foreign blocking call stays stuck until it returns. There is no way to tear a running
   task down mid-call.
+- **No cancellation under a simulator frame.** A weave blocking point reached inside a consumer's
+  `import "DPI-C"` (C++ body → SV export → C++ import) cannot deliver a cancellation: the throw
+  would cross the DPI boundary, which IEEE 1800 §35.9.2 forbids (VCS reports `DPI-UED` and ends the
+  run). Keep blocking points in pure-C++ frames, or catch inside the import and return normally.
 - **No deadlock proof.** `debug::snapshot()` shows who is blocked on what; it cannot prove a cycle,
   because who should wake an `Event` is not recorded.
 - **No coroutine syntax.** The combinators are ordinary blocking calls, not awaitables; nothing

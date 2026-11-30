@@ -75,7 +75,10 @@ Weave 的 API 语义**遵循 asyncio**，下表为完整对照；与 asyncio 的
   body 阻塞在另一个 DPI export、SV 等待或第三方阻塞调用期间会继续运行（`state` 仍是 `RUNNING`，
   等待图里没有节点），`wait_for` / `TaskGroup` 的收尾也只能等它返回之后才完成。这类区域应当交给
   `shield`，或者把通知改成等 `Event` / `sv::Edge`；在任务之外则只允许叶子等待。见
-  [架构](architecture_zh.md#weave-之外的挂起外部阻塞与无主等待)。
+  [架构](architecture_zh.md#weave-之外的挂起外部阻塞与无主等待)。反过来嵌套更糟：阻塞点位于
+  **仿真器栈帧之下**（C++ body 调 SV export，export 又 import 回 C++）时，取消根本递不进去——
+  抛出得穿过使用方自己的 `import "DPI-C"`，IEEE 1800 §35.9.2 禁止这样做，VCS 会以 `DPI-UED`
+  结束运行。异常绝不能离开 import：要么别让阻塞点出现在 import 里，要么就在那里接住并正常返回。
 
 ### 已知偏差
 
