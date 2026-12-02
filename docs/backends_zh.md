@@ -51,11 +51,18 @@ DPI 边界（`src/backend/svdpi.cpp` + `sv/weave_pkg.sv`）：
 | `sv::Edge e{"clk"}` | `weave_edge e = new("clk")` |
 | `e.fire()` | `weave_sv_trigger(e.id)` / `->ev_table[e.id]` |
 | `e.wait()` | `e.wait_edge()` / `weave_sv_wait(e.id, -1, -1, st)` / `@(ev_table[e.id])` |
-| `e.wait(10_ns)` → `bool` | `e.wait_edge_for(10ns, hit)` / `weave_sv_wait(e.id, ticks, -1, st)` |
+| `e.wait(10_ns)` → `bool` | `e.wait_edge_for(weave_ns(10), hit)` / `weave_sv_wait(e.id, ticks, -1, st)` |
 
 两侧都有上界，因为需求本身在两侧：无主等待者手上没有 `Task` 句柄可拿来取消，没有人 fire 时唯一
 的退路就是期限，而无主调用者的典型就是测试台进程。两种形式给出同样两种答案——被释放，或者先到时
 限——而且非正的上界都不挂起就作答，因为边沿不锁存。
+
+上界在两侧都是 tick 数，而 SystemVerilog 那边必须把这件事写明白：`time` 实参跨作用域传递时就是
+**调用方**时间单位的裸整数，SystemVerilog 不做任何换算，所以 `timeunit 1ns` 的模块里写下
+`10ns`，到了 ps 包中变成 `10`，小一千倍。因此 `weave_edge::wait_edge_for` 收 `longint
+timeout_ticks`，由 `weave_ps` / `weave_ns` / `weave_us` / `weave_ms` 把显式单位换算到后端时间
+基，任何 timescale 下都对。C++ 不需要这类辅助函数：`duration` 字面量（`10_ns`）自带单位参与
+换算——两边的写法差的不只是语法。
 
 只有单向的 id 交换是廉价的——测试台读不到 C++ 变量，C++ 也没有测试台函数的符号——所以让“名字”
 承担绑定，id 随之流动：C++ 的 `sv::Edge` 构造时登记自己创建（或已存在的）id，`weave_edge::new`

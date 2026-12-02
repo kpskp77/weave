@@ -14,6 +14,52 @@ module weave_foreign_scope;
   bit alive = 1'b1;  // keeps the instance from being elided
 endmodule
 
+// Timescale-stand-in for tests/sv_edge_semantics.cpp case9: a module whose timeunit deliberately
+// differs from weave_pkg's. A `time` argument crosses the caller's scope as a bare integer in the
+// CALLER's unit (SystemVerilog converts nothing), so a bound written as a literal here would reach
+// the 1ps backend 1000x short. The bound is a tick count instead, and weave_ps/weave_ns are what
+// make it unit-safe from any scope; this task proves it by measuring the elapsed time in backend
+// ticks. The clock queries are checked here too: `1s` and `$time` are evaluated inside the package,
+// so neither `weave_sv_ticks_per_sec` nor `weave_sv_now_ticks` inherits this scope's unit.
+module weave_ns_consumer;
+  timeunit 1ns; timeprecision 1ps;
+  import weave_pkg::*;
+
+  task automatic bounded_probe(input weave_edge done_edge);
+    automatic weave_edge idle = new("unit_idle");  // Nobody ever fires it: every bound expires
+    automatic bit hit;
+    automatic longint t0;
+    automatic longint elapsed;
+    automatic longint expected;
+    automatic longint raw_t0 = longint'($time);  // This scope's own clock, in ns
+    // The base is the package's, not the caller's: 10^12 ticks per second means picosecond ticks
+    // whatever timeunit this scope declared. Read here, from a 1ns scope, it must not shrink. The
+    // literal is sized on purpose — an unsized decimal is 32-bit in VCS and truncates 10^12 to a
+    // negative int, which fails the comparison while printing the right-looking value.
+    if (weave_sv_ticks_per_sec() != 64'd1000000000000)
+      $fatal(1, "weave_sv_ticks_per_sec read %0d from a 1ns scope", weave_sv_ticks_per_sec());
+    t0 = weave_sv_now_ticks();
+    idle.wait_edge_for(weave_ns(10), hit);  // 10000 ticks, from a scope that counts in ns
+    if (hit) $fatal(1, "weave_ns(10): a bound nobody fired must report no hit");
+    if (weave_sv_now_ticks() - t0 != weave_ns(10))
+      $fatal(
+          1, "weave_sv_now_ticks advanced %0d ticks over a 10ns bound", weave_sv_now_ticks() - t0
+      );
+    // The contrast that makes the two checks above meaningful: this module's own $time counts the
+    // same interval in ns, a thousandth of the package's tick count.
+    if (longint'($time) - raw_t0 != 10)
+      $fatal(1, "the local clock advanced %0d ns over a 10ns bound", longint'($time) - raw_t0);
+    idle.wait_edge_for(weave_ps(500), hit);  // 500 ticks: finer than this scope can write at all
+    if (hit) $fatal(1, "weave_ps(500): a bound nobody fired must report no hit");
+    idle.wait_edge_for(10, hit);  // A bare integer is a tick count, not 10 of this scope's units
+    if (hit) $fatal(1, "a raw integer bound is a tick count, not a duration");
+    elapsed = weave_sv_now_ticks() - t0;
+    expected = weave_ns(10) + weave_ps(500) + 10;
+    if (elapsed != expected) $fatal(1, "the bounds elapsed %0d ticks, not %0d", elapsed, expected);
+    done_edge.fire();
+  endtask
+endmodule
+
 module weave_tb;
   timeunit 1ps; timeprecision 1ps;
   import weave_pkg::*;
@@ -39,6 +85,12 @@ module weave_tb;
   weave_edge bounded_expired;
   weave_edge bounded_fire;
   weave_edge bounded_hit;
+  // Tick-unit probe (tests/sv_edge_semantics.cpp case9): start is opened by C++ once the run is up,
+  // done is fired by the consumer task above once its three bounds elapsed as intended.
+  weave_edge unit_start;
+  weave_edge unit_done;
+
+  weave_ns_consumer u_ns_consumer ();
 
   initial begin
     automatic int status;
@@ -50,6 +102,8 @@ module weave_tb;
     bounded_expired = new("bounded_expired");
     bounded_fire = new("bounded_fire");
     bounded_hit = new("bounded_hit");
+    unit_start = new("unit_start");
+    unit_done = new("unit_done");
     // Forked before the run starts, so the legs are registered in the first delta cycle the run
     // suspends in.
     fork
@@ -76,14 +130,20 @@ module weave_tb;
       begin : bounded_wait_probe
         automatic bit hit;
         bounded_start.wait_edge();
-        bounded_silent.wait_edge_for(1ns, hit);
+        bounded_silent.wait_edge_for(weave_ns(1), hit);
         if (hit) $fatal(1, "wait_edge_for reported a hit that nobody fired");
         bounded_expired.fire();
-        bounded_fire.wait_edge_for(1us, hit);
+        bounded_fire.wait_edge_for(weave_us(1), hit);
         if (!hit) $fatal(1, "wait_edge_for missed a fire inside the bound");
         bounded_hit.fire();
         bounded_silent.wait_edge_for(0, hit);
         if (hit) $fatal(1, "a zero bound must answer without suspending and without a hit");
+      end
+      // The tick-unit contract: a bound must mean the same duration whatever timeunit the caller's
+      // scope declares. Self-checked in the 1ns consumer above, reported back by waking C++.
+      begin : tick_unit_probe
+        unit_start.wait_edge();
+        u_ns_consumer.bounded_probe(unit_done);
       end
     join_none
     weave_run(status);  // run C++ test and wait until the root task is terminal

@@ -55,12 +55,21 @@ which is exactly what `->e` / `@e` do on a SystemVerilog `event`.
 | `sv::Edge e{"clk"}` | `weave_edge e = new("clk")` |
 | `e.fire()` | `weave_sv_trigger(e.id)` / `->ev_table[e.id]` |
 | `e.wait()` | `e.wait_edge()` / `weave_sv_wait(e.id, -1, -1, st)` / `@(ev_table[e.id])` |
-| `e.wait(10_ns)` → `bool` | `e.wait_edge_for(10ns, hit)` / `weave_sv_wait(e.id, ticks, -1, st)` |
+| `e.wait(10_ns)` → `bool` | `e.wait_edge_for(weave_ns(10), hit)` / `weave_sv_wait(e.id, ticks, -1, st)` |
 
 The bound exists on both sides because the need does: an ownerless waiter has no `Task` handle to
 cancel through, so a deadline is the only way out of a wait nobody fires, and a testbench process is
 the archetypal ownerless caller. Both forms answer the same two ways — released, or the bound ran
 out first — and both answer a non-positive bound without suspending, since an edge latches nothing.
+
+A bound is a tick count on both sides, and the SystemVerilog spelling has to say so: a `time`
+argument crosses a scope boundary as a bare integer in the *caller's* timeunit — SystemVerilog
+converts nothing, so a `10ns` literal written in a module with `timeunit 1ns` arrives in the 1 ps
+package as `10`, a thousand times short. `weave_edge::wait_edge_for` therefore takes
+`longint timeout_ticks`, and `weave_ps` / `weave_ns` / `weave_us` / `weave_ms` scale an explicit
+unit into the backend time base from any scope. C++ needs no such helper: a `duration` literal
+(`10_ns`) carries its unit into the conversion, which is why the two spellings differ by more than
+syntax.
 
 Only one direction of id exchange is cheap — a testbench cannot read a C++ variable, and C++ holds
 no symbol for a testbench function — so the *name* carries the binding and the id follows: a C++

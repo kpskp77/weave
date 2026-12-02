@@ -10,7 +10,12 @@
 //   sv::Edge e{"clk"}                  weave_edge e = new("clk")
 //   e.fire()                           weave_sv_trigger(e.id)  /  ->ev_table[e.id]
 //   e.wait()                           e.wait_edge()  /  weave_sv_wait(e.id, -1, -1, st)
-//   e.wait(10_ns) -> bool              e.wait_edge_for(10ns, hit) / weave_sv_wait(e.id, n, -1, st)
+//   e.wait(10_ns) -> bool              e.wait_edge_for(weave_ns(10), hit) / weave_sv_wait(e.id, n,
+//   -1, st)
+//
+// A bound is a tick count on both sides, never a timescale-dependent duration: a `time` argument
+// crosses into SystemVerilog as a bare integer in the caller's timeunit (nothing is converted), so
+// the testbench writes the unit explicitly through weave_ps/weave_ns/weave_us/weave_ms.
 //
 // The name is the binding: one name is one backend event for the whole run, whichever side creates
 // it first. C++ registers the id in its constructor; SystemVerilog asks for it by name
@@ -59,7 +64,9 @@ public:
   // unremembered. Usable without a task context (a testbench-side process), where the bound is the
   // only way out; cancellation still throws CancelledError for an owning task. The SystemVerilog
   // twin is weave_edge::wait_edge_for (sv/weave_pkg.sv), answering the same two ways through an
-  // output bit — a testbench process has the same need for a way out of a wait nobody fires.
+  // output bit — a testbench process has the same need for a way out of a wait nobody fires. The
+  // twin's bound is a tick count, not a duration: SystemVerilog does not convert a `time` argument
+  // across timescales, so the testbench spells the unit out (weave_ns(10), never 10ns).
   [[nodiscard]] bool wait(duration timeout);
 
   // True once a SystemVerilog weave_edge object exists for this name: always false under the

@@ -226,6 +226,35 @@ package weave_pkg;
     return 1s;
   endfunction
 
+  // ── tick units ──────────────────────────────────────────────────────────
+  // A `time` argument crosses a scope boundary as a bare integer in the CALLER's timeunit;
+  // SystemVerilog converts nothing (verified on VCS: a 10ns literal passed from a 1ns module
+  // arrives here as 10, i.e. 1000× short of its 10^10 ticks). A bound is therefore a tick count,
+  // and these helpers are the unit-safe way to write one — the unit is explicit, and the ratio to
+  // this package's timeunit is derived from the same 1s literal the tick base comes from.
+  //
+  // The fine end is limited by the timeunit: a 1ns package cannot express a sub-ns duration, and
+  // the integer division yields 0 there (a bound of 0 never suspends) rather than a silent round.
+  function automatic longint weave_ticks_per_us();
+    return 1s / 1000000;
+  endfunction
+
+  function automatic longint weave_ms(input longint n);
+    return n * weave_ticks_per_us() * 1000;
+  endfunction
+
+  function automatic longint weave_us(input longint n);
+    return n * weave_ticks_per_us();
+  endfunction
+
+  function automatic longint weave_ns(input longint n);
+    return n * weave_ticks_per_us() / 1000;
+  endfunction
+
+  function automatic longint weave_ps(input longint n);
+    return n * weave_ticks_per_us() / 1000000;
+  endfunction
+
   // Current simulation time in ticks (timeunit=1ps → $time already counts in 1ps units).
   // $time, never $realtime: simulation time is an exact integer tick count, and a real-typed
   // value would round the DPI return into a float.
@@ -406,13 +435,16 @@ package weave_pkg;
     // exactly this package's `time` resolution. A bound of zero is a query, answered without
     // suspending: an edge latches nothing, so there is never anything to report. No abort leg: a
     // testbench process has no task identity to cancel through.
-    task wait_edge_for(input time bound, output bit hit);
+    // The bound is a tick count, not a duration: see weave_ps/weave_ns/weave_us/weave_ms, which
+    // scale an explicit unit to the backend time base from any testbench timescale. A non-positive
+    // bound answers without suspending.
+    task wait_edge_for(input longint timeout_ticks, output bit hit);
       int status;
-      if (bound <= 0) begin
+      if (timeout_ticks <= 0) begin
         hit = 1'b0;
         return;
       end
-      weave_sv_wait(id, longint'(bound), -1, status);
+      weave_sv_wait(id, timeout_ticks, -1, status);
       hit = (status == 0) ? 1'b1 : 1'b0;
     endtask
   endclass
