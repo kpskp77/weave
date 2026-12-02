@@ -151,7 +151,11 @@ weave 中断不了它，就不该装作能。
 
 **无主等待**是同一个问题的另一半，`backend_wait` 按“这个原语需不需要身份”来区分。叶子等待（`sleep`、
 `Event::wait`、`Pulse::wait`、`sv::Edge::wait`）允许没有身份：它退化为一次普通的后端等待，没有
-取消通道，也不进等待图，代价是丢掉取消和诊断信息。除此之外的一切——所有组合子、`Task::await`、
+取消通道。它依旧可见：不属于任何任务，所以单独记在快照自己的无主列表里
+（`debug::snapshot().ownerless_waiters`，`debug::dump` 会打印），不会为它编造一个任务身份；终止
+报告上写的就是原语名和已等待时长。它丢掉的只是取消，而这一点在无主站点上本来就不存在——没有任何
+`Task` 句柄可以拿它对取消。要退出无主等待，用带时限的 `wait(duration)` 即可，超时通道同样不需要
+身份。除此之外的一切——所有组合子、`Task::await`、
 带所有权的原语（`Lock`、`Semaphore`、`Barrier`、`Queue`）——对无主调用方一律**直接终止运行**：这类
 原语要么得把 `TaskRecord` 交给队头，要么得有取消通道；而在无主的调用点上抛异常，要么经使用方自己的
 DPI export 退栈（未定义行为），要么被人接住，最后照样打印通过标记。同一条终止路径也覆盖 body 返回
@@ -211,7 +215,7 @@ C++ exceptions shall not propagate out of any imported subroutine.
 在 body 前后写入身份（`port::set_owner_task`，并保存旧值，使同一栈上嵌套的 body 结束后原样归还），
 并在 done 回调运行前清空，因此 `current_task()` 的含义就是“此刻正在执行的任务”，任务上下文之外返回
 `nullopt`。叶子等待（`sleep`、`Event::wait`、`Pulse::wait`、`sv::Edge::wait`）允许完全没有身份地
-运行：它退化为一次普通后端等待，没有取消通道，也不进等待图。
+运行：它退化为一次普通后端等待，没有取消通道，在快照里记入无主列表，而不是任务等待图。
 
 ### 契约违例为何直接终止运行
 

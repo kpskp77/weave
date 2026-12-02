@@ -8,9 +8,11 @@
 //
 // What it can and cannot tell you: the core knows which event each task is blocked on and for how
 // long (simulation time), because every suspension passes through the single blocking point. It
-// does NOT know who is supposed to wake that event — Event/Pulse are value objects and any party
-// may set()/fire() — so a snapshot describes a hang, it does not prove a cycle (see the deadlock
-// section of docs/architecture.md).
+// also knows the leaf waits of processes that run no task body (no identity, but the suspension is
+// recorded all the same). It does NOT know who is supposed to wake that event — Event/Pulse are
+// value objects and any party may set()/fire() — so a snapshot describes a hang, it does not prove
+// a cycle (see the deadlock section of docs/architecture.md). A foreign suspension (a blocking call
+// the core does not drive) is invisible to both lists by construction.
 
 #include <cstdint>
 #include <string>
@@ -31,11 +33,24 @@ struct Waiter {
   duration since;  // How long it has been blocked, in simulation time
 };
 
+// One non-task process blocked at a leaf wait. `primitive` names the call ("Event::wait", "sleep",
+// ...), which is all the core can say about it: it has no identity to report.
+struct OwnerlessWaiter {
+  std::string primitive;
+  int ev_id = -1;  // -1 for a timer-only wait (sleep)
+  duration since;
+};
+
 struct Snapshot {
   std::vector<Waiter> waiters;  // Every task blocked right now, in task-id order
   // Every task created but not yet terminal, blocked or not (a PENDING task has been scheduled and
   // has not run yet). Names, not handles: a hang report is read, not driven.
   std::vector<std::string> pending_tasks;
+  // Non-task processes blocked in an ownerless leaf wait (sleep / Event::wait / Pulse::wait /
+  // sv::Edge::wait), in registration order. They have no task id and nothing can cancel them, so
+  // they stay out of `waiters` and `pending_tasks`; a foreign suspension (a blocking call weave
+  // does not drive) is invisible here as well, because it never reached the blocking point.
+  std::vector<OwnerlessWaiter> ownerless_waiters;
 };
 
 // Pure export: no suspension, no state change. Only allocation may fail (std::bad_alloc).

@@ -35,9 +35,23 @@ void Event::clear() noexcept {
 }
 
 void Event::wait() {
+  (void)wait_impl(-1);
+}
+
+bool Event::wait(duration timeout) {
+  // Ordered before the non-positive check: a sticky flag is a real answer, so `e.wait(0)` on a set
+  // event reports it rather than a timeout.
+  if (impl_->flag) return true;
+  // A non-positive bound is a plain query, not a zero-delay suspension: it keeps the result free of
+  // intra-slot ordering questions and never enters the port.
+  if (timeout.count() <= 0) return false;
+  return wait_impl(detail::to_ticks(timeout));
+}
+
+bool Event::wait_impl(std::int64_t timeout_ticks) {
   if (impl_->flag) {
     detail::trace_event()->trace("event wait: already set, passing through");
-    return;
+    return true;
   }
   const int w = port::create_event();
   auto& v = impl_->wake_evs;
@@ -54,8 +68,11 @@ void Event::wait() {
   detail::trace_event()->trace("event wait: queued as wake ev {} ({} in snapshot)", w, v.size());
   // Edge semantics: being snapshotted by set() is enough to be released, the flag is not rechecked.
   // A leaf wait: allowed outside a task context (a testbench process waiting on a cross-language
-  // event has nothing to cancel and no wait-graph node to publish).
-  detail::backend_wait(w, -1, detail::Ownerless::Allow);
+  // event has nothing to cancel); such a suspension is still reported by debug::snapshot. The
+  // status cannot be WS_ABORTED here without an owning task — backend_wait throws instead.
+  const int status =
+      detail::backend_wait(w, timeout_ticks, detail::Ownerless::Allow, "Event::wait");
+  return status == detail::WS_EVENT;
 }
 
 struct Pulse::Impl {
@@ -78,6 +95,17 @@ void Pulse::fire() {
 }
 
 void Pulse::wait() {
+  (void)wait_impl(-1);
+}
+
+bool Pulse::wait(duration timeout) {
+  // Nothing is latched, so there is no state a zero-length wait could observe: report the boundary
+  // without suspending.
+  if (timeout.count() <= 0) return false;
+  return wait_impl(detail::to_ticks(timeout));
+}
+
+bool Pulse::wait_impl(std::int64_t timeout_ticks) {
   const int w = port::create_event();
   auto& v = impl_->wake_evs;
   // Same invariant as Event::wait: the guard covers both the success and the exception path, and
@@ -88,8 +116,12 @@ void Pulse::wait() {
   });
   v.push_back(w);
   detail::trace_event()->trace("pulse wait: queued as wake ev {} ({} in snapshot)", w, v.size());
-  // No state is consulted on the way out: only a fire() that saw this waiter releases it.
-  detail::backend_wait(w, -1, detail::Ownerless::Allow);
+  // No state is consulted on the way out: only a fire() that saw this waiter releases it. The same
+  // leaf-wait rules as Event::wait apply (ownerless callers allowed and reported, cancellation
+  // thrown inside backend_wait rather than returned as a status).
+  const int status =
+      detail::backend_wait(w, timeout_ticks, detail::Ownerless::Allow, "Pulse::wait");
+  return status == detail::WS_EVENT;
 }
 
 }  // namespace weave

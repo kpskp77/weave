@@ -29,6 +29,9 @@
 // object a private impl; here the impl is per *name*, because sharing the backend event is the
 // documented semantics.
 
+#include <cstdint>
+#include <weave/time.hpp>
+
 namespace weave {
 namespace sv {
 
@@ -46,15 +49,23 @@ public:
 
   // Suspend the current task until this edge is fired by the other language or by fire(). Edge
   // semantics: a fire that already happened does not wake a later wait. There is no timeout leg —
-  // wrap with weave::timeout(body, d) when a bound is needed — and the wait takes part in
-  // cancellation like every other suspension.
+  // use the bounded form below, or wrap with weave::timeout(body, d) when the whole body needs a
+  // bound — and the wait takes part in cancellation like every other suspension.
   void wait();
+
+  // Bounded form: true when released by a fire(), false when the timeout expired first. A
+  // non-positive timeout is false immediately (nothing is latched). Fire-before-wait stays
+  // unremembered. Usable without a task context (a testbench-side process), where the bound is the
+  // only way out; cancellation still throws CancelledError for an owning task.
+  [[nodiscard]] bool wait(duration timeout);
 
   // True once a SystemVerilog weave_edge object exists for this name: always false under the
   // SystemC backend, and false under SVDPI until the testbench claims it.
   [[nodiscard]] bool bound() const noexcept;
 
 private:
+  bool wait_impl(std::int64_t timeout_ticks);
+
   // Points into the name table: stable for the run (the table is a std::map and nothing is ever
   // erased), so fire()/wait()/bound() never look the name up again.
   detail::Entry* entry_;

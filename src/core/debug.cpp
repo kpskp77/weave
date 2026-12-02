@@ -38,6 +38,16 @@ Snapshot snapshot() {
     w.since = detail::from_ticks(std::max<std::int64_t>(0, now - r.wait_since));
     snap.waiters.push_back(std::move(w));
   }
+  // Non-task waiters: no TaskRecord, so they are collected separately rather than given a
+  // fabricated task id. A wait registered before now_ticks() was read may look one tick old — the
+  // max(0, ...) clamp covers that (and a clock quirk), the same way it does for tasks.
+  for (const detail::OwnerlessWait& ow : detail::g_ownerless_waits) {
+    OwnerlessWaiter w;
+    w.primitive = ow.primitive != nullptr ? ow.primitive : "ownerless wait";
+    w.ev_id = ow.ev_id;
+    w.since = detail::from_ticks(std::max<std::int64_t>(0, now - ow.since_ticks));
+    snap.ownerless_waiters.push_back(std::move(w));
+  }
   return snap;
 }
 
@@ -73,8 +83,9 @@ void dump(const char* tag) noexcept {
   try {
     const auto log = detail::trace_debug();
     const Snapshot snap = snapshot();
-    log->info("[{}] weave snapshot: {} waiting task(s), {} live task(s)", prefix,
-              snap.waiters.size(), snap.pending_tasks.size());
+    log->info("[{}] weave snapshot: {} waiting task(s), {} live task(s), {} ownerless wait(s)",
+              prefix, snap.waiters.size(), snap.pending_tasks.size(),
+              snap.ownerless_waiters.size());
     for (const Waiter& w : snap.waiters) {
       const long long age = static_cast<long long>(w.since.count());
       if (w.ev_id >= 0)
@@ -83,6 +94,13 @@ void dump(const char* tag) noexcept {
       else
         log->info("[{}]   waiting: task {} '{}' on its timeout leg for {} fs", prefix, w.task_id,
                   w.task_name, age);
+    }
+    for (const OwnerlessWaiter& w : snap.ownerless_waiters) {
+      const long long age = static_cast<long long>(w.since.count());
+      if (w.ev_id >= 0)
+        log->info("[{}]   ownerless: {} on ev {} for {} fs", prefix, w.primitive, w.ev_id, age);
+      else
+        log->info("[{}]   ownerless: {} on its timeout leg for {} fs", prefix, w.primitive, age);
     }
     for (const std::string& name : snap.pending_tasks) {
       log->info("[{}]   live: task '{}'", prefix, name);

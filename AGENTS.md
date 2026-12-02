@@ -108,7 +108,7 @@ just example-all  # example regression, both backends
 ### Guards
 
 - `detail::on_scope_exit` guards state that has readers after the frame dies: `Event::wait`,
-  `AsCompleted::next`, `wait`, `TaskGroup::wait`.
+  `AsCompleted::next`, `wait`, `TaskGroup::wait`, and the ownerless registration in `backend_wait`.
 - Guard destructors neither throw nor suspend. Cleanup that must suspend stays in explicit code.
 
 ### Time

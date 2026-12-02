@@ -136,7 +136,7 @@
 | 级联取消 | 一组相关任务一起取消，通常不带 msg |
 | 交接 | `release()` 在同一次调用内把所有权直接交给队首 |
 | 插队 | 新到的调用者抢在排队等待者前面拿到资源；weave 原语杜绝插队 |
-| 无主等待 | 任务上下文之外的叶子等待（如测试台进程）；不可取消 |
+| 无主等待 | 任务上下文之外的叶子等待（如测试台进程）；不可取消，但会出现在 `debug::snapshot()` 里，也能用 `wait(duration)` 限定等待时间 |
 | 等待图 | 此刻哪个任务阻塞在哪个事件上；`debug::snapshot()` 导出它 |
 | 代理任务 | `shield()` 返回的任务：镜像内部任务的终态，但替它吸收取消 |
 | generation | `Pulse` 的 fire 计数，用于发现错过的边沿 |
@@ -369,12 +369,16 @@ struct CancelledError { /* 不是 std::exception */ };
 ### `<weave/event.hpp>` —— Event 与 Pulse
 
 ```cpp
-class Event { void wait(); void set(); void clear() noexcept; bool is_set() const noexcept; };
-class Pulse { void wait(); void fire(); std::uint64_t generation() const noexcept; };
+class Event { void wait(); bool wait(duration); void set(); void clear() noexcept;
+              bool is_set() const noexcept; };
+class Pulse { void wait(); bool wait(duration); void fire();
+              std::uint64_t generation() const noexcept; };
 ```
 
 容易误读之处：`Event::set()` 先给等待者拍快照——紧接着的 `clear()` 不会把已唤醒的人收回去。
-`Pulse::wait()` 永远看不到它之前发生的 fire，没有什么可“消费”。
+`Pulse::wait()` 永远看不到它之前发生的 fire，没有什么可“消费”。带时限的重载在被信号释放时返回
+`true`，超时返回 `false`；非正时限根本不会挂起（已经置位的 `Event` 依旧回答 `true`）。任务在这里被
+取消时仍然抛 `CancelledError`，绝不会返回 `false`。
 
 ### `<weave/locks.hpp>` —— Lock、LockGuard、Condition
 
@@ -483,7 +487,7 @@ namespace debug {
 namespace sv {
   class Edge {
     explicit Edge(const char* name);
-    void fire();  void wait();
+    void fire();  void wait();  bool wait(duration);
     bool bound() const noexcept;   // 测试台认领该名字了吗？（SystemC 下恒 false）
   };
 }

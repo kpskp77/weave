@@ -150,7 +150,7 @@ registered tests serially in name order; any failure fails the run.
 | cascade cancellation | Cancelling a group of related tasks together, usually without a message |
 | hand-off | `release()` passing ownership directly to the queue head, inside the same call |
 | barging | A newly arriving caller taking a resource ahead of queued waiters; weave primitives prevent it |
-| ownerless wait | A leaf wait outside a task context (e.g. a testbench process); not cancellable |
+| ownerless wait | A leaf wait outside a task context (e.g. a testbench process); not cancellable, but reported by `debug::snapshot()` and boundable with `wait(duration)` |
 | wait graph | Which task is blocked on which event right now; `debug::snapshot()` exports it |
 | proxy task | The task `shield()` returns: mirrors the inner task but absorbs cancellation |
 | generation | `Pulse`'s fire counter, for detecting missed edges |
@@ -392,13 +392,17 @@ so state you set up after `create_task` but before suspending is already visible
 ### `<weave/event.hpp>` — Event and Pulse
 
 ```cpp
-class Event { void wait(); void set(); void clear() noexcept; bool is_set() const noexcept; };
-class Pulse { void wait(); void fire(); std::uint64_t generation() const noexcept; };
+class Event { void wait(); bool wait(duration); void set(); void clear() noexcept;
+              bool is_set() const noexcept; };
+class Pulse { void wait(); bool wait(duration); void fire();
+              std::uint64_t generation() const noexcept; };
 ```
 
 The subtle part: `Event::set()` snapshots its waiters — a `clear()` immediately after does not
 un-wake them. `Pulse::wait()` never sees a fire that happened before it; there is nothing to
-"consume".
+"consume". The bounded overload returns `true` when released by the signal and `false` when the
+timeout expired; a non-positive bound never suspends (an already-set `Event` still answers `true`).
+A cancelled task still gets `CancelledError` there, never a `false`.
 
 ### `<weave/locks.hpp>` — Lock, LockGuard, Condition
 
@@ -511,7 +515,7 @@ initialisation or after the run stopped.
 namespace sv {
   class Edge {
     explicit Edge(const char* name);
-    void fire();  void wait();
+    void fire();  void wait();  bool wait(duration);
     bool bound() const noexcept;   // Testbench claimed the name? (false on SystemC)
   };
 }

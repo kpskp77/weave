@@ -45,10 +45,24 @@ void Edge::fire() {
 }
 
 void Edge::wait() {
+  (void)wait_impl(-1);
+}
+
+bool Edge::wait(duration timeout) {
+  // A named edge latches nothing, so a zero-length wait has no state to observe: answer at the
+  // boundary without entering the port.
+  if (timeout.count() <= 0) return false;
+  return wait_impl(::weave::detail::to_ticks(timeout));
+}
+
+bool Edge::wait_impl(std::int64_t timeout_ticks) {
   // Qualified: an unqualified detail:: here would mean weave::sv::detail, not the core one.
-  // No timeout leg: fire or cancellation only. A leaf wait, so an ownerless caller (a testbench
-  // process) is allowed: it has no task record to cancel and no wait-graph node to publish.
-  ::weave::detail::backend_wait(entry_->id, -1, ::weave::detail::Ownerless::Allow);
+  // A leaf wait, so an ownerless caller (a testbench process) is allowed and shows up in
+  // debug::snapshot; cancellation of an owning task is thrown inside backend_wait, never returned
+  // as a status.
+  const int status = ::weave::detail::backend_wait(
+      entry_->id, timeout_ticks, ::weave::detail::Ownerless::Allow, "sv::Edge::wait");
+  return status == ::weave::detail::WS_EVENT;
 }
 
 bool Edge::bound() const noexcept {

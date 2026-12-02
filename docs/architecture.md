@@ -194,8 +194,13 @@ Two cheaper alternatives are preferred when the blocking can be reshaped at all:
 
 **Ownerless waits** are the second tier of the same problem, and `backend_wait` splits them by what
 the primitive does with the identity. Leaf waits (`sleep`, `Event::wait`, `Pulse::wait`,
-`sv::Edge::wait`) are allowed without one: they become a plain backend wait with no abort leg and no
-wait-graph node, losing exactly cancellation and the diagnostic entry. Everything else — every
+`sv::Edge::wait`) are allowed without one: they become a plain backend wait with no abort leg. They
+stay visible to the diagnostics — in the snapshot's own ownerless list
+(`debug::snapshot().ownerless_waiters`, printed by `debug::dump`) rather than as a task node, since
+no identity is invented for them; the fatal report then names the primitive and the wait age. What
+they lose is cancellation, which at an ownerless site is not a loss: there is no `Task` handle
+anyone could cancel through. A bounded leaf wait (`wait(duration)`) is what leaves one, and it needs
+no identity either — the timeout leg alone is enough. Everything else — every
 combinator, `Task::await`, ownership-carrying primitives (`Lock`, `Semaphore`, `Barrier`, `Queue`) —
 rejects an ownerless caller with a **fatal**: such a primitive hands a `TaskRecord` to a queue head
 or needs the cancel leg, and at an ownerless site an exception would unwind into the consumer's own
@@ -270,7 +275,8 @@ entry publishes the identity around the body (`port::set_owner_task`, saving the
 body nested on the same stack gives it back) and clears it before done callbacks run, so
 `current_task()` means "the task executing right now" and returns `nullopt` outside a body. A leaf
 wait (`sleep`, `Event::wait`, `Pulse::wait`, `sv::Edge::wait`) is allowed to run with no identity at
-all: it becomes a plain backend wait with no cancel leg and no wait-graph node.
+all: it becomes a plain backend wait with no cancel leg, and it appears in the snapshot's ownerless
+list instead of the task wait graph.
 
 ### Why contract violations are fatal
 

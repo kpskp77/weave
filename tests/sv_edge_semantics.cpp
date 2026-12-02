@@ -1,6 +1,6 @@
 // sv::Edge semantic self-check: one named edge both languages fire and wait on. The local half
-// (case2, case3) runs on both backends; the cross-language half runs only where a testbench claimed
-// the names — tests/weave_tb.sv creates cl_request/cl_ack before the run starts
+// (case2, case3, case6, case7) runs on both backends; the cross-language half runs only where a
+// testbench claimed the names — tests/weave_tb.sv creates cl_request/cl_ack before the run starts
 // (SystemVerilog-first binding: C++ adopts their ids) and adopts "cpp_first" after C++ registered
 // it (C++-first binding). Each case prints [PASS]/[FAIL] through run_case, and report summarises at
 // the end (see case_runner.hpp); the file is regressed by both weave_smoke_sc and
@@ -102,6 +102,48 @@ WEAVE_TEST(sv_edge_semantics) {
     parked.wait();  // The child has suspended on the original (process scheduling barrier)
     copy.fire();    // The copy is the same edge
     t.await();
+  });
+
+  // case 6: the bounded wait — an edge has the same two answers as Event/Pulse, and the bound is
+  // the only thing that can end a wait nobody fires (a non-positive bound never suspends at all)
+  run_case(__func__, "case6", [&] {
+    sv::Edge fired{"bounded_edge"};
+    sv::Edge silent{"bounded_silent"};
+    Event parked;
+    bool got_fire = false;
+    bool got_nothing = true;
+    auto t = create_task("bounded_edge_waiter", [&] {
+      parked.set();
+      got_fire = fired.wait(1_s);
+      got_nothing = silent.wait(1_ms);
+    });
+    parked.wait();  // The child has suspended in the first bounded wait
+    fired.fire();
+    t.await();
+    if (!got_fire) throw std::logic_error("case6: a fire before the deadline must report true");
+    if (got_nothing) throw std::logic_error("case6: an expired bound must report false");
+    if (silent.wait(duration{0}))
+      throw std::logic_error("case6: a zero bound must not suspend, and an edge latches nothing");
+  });
+
+  // case 7: cancellation still wins over the bound — a cancelled waiter must never be able to read
+  // the false return as "the deadline expired"
+  run_case(__func__, "case7", [&] {
+    sv::Edge e{"bounded_cancel"};
+    Event parked;
+    auto t = create_task("bounded_cancelled_waiter", [&] {
+      parked.set();
+      (void)e.wait(1_s);
+    });
+    parked.wait();
+    t.cancel();
+    bool cancelled = false;
+    try {
+      t.await();
+    } catch (const CancelledError&) {
+      cancelled = true;
+    }
+    if (!cancelled) throw std::logic_error("case7: cancellation must not be reported as a timeout");
   });
 
   report(__func__);

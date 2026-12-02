@@ -55,6 +55,8 @@ WEAVE_TEST(debug_semantics) {
     if (w->since.count() < 0) throw std::logic_error("case1: the wait age must not be negative");
     if (!has_live(snap, "parked_waiter"))
       throw std::logic_error("case1: a blocked task is also a live task");
+    if (!snap.ownerless_waiters.empty())
+      throw std::logic_error("case1: a task wait must not be reported as an ownerless wait");
     gate.set();
     t.await();
     const debug::Snapshot after = debug::snapshot();

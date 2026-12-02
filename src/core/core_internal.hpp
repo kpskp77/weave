@@ -97,6 +97,22 @@ extern int g_root;
 TaskRecord& record(int id);
 TaskRecord& current();
 
+// A non-task process blocked in an ownerless leaf wait (see Ownerless below). Diagnostic only: it
+// has no TaskRecord, no task id and nothing that could cancel it, so it is kept in a list of its
+// own instead of being given a fabricated task identity. `primitive` points at a string literal
+// (every caller passes one), so the entry neither owns nor allocates a name; `ticket` is what the
+// retraction guard matches, because the list may grow while this wait is parked.
+struct OwnerlessWait {
+  std::uint64_t ticket = 0;
+  const char* primitive = nullptr;
+  int ev_id = -1;  // Backend event id, or -1 for a timer-only wait (sleep)
+  std::int64_t since_ticks = 0;
+};
+
+// Defined in task.cpp. Read by debug::snapshot and debug::dump (the fatal report included), written
+// only by backend_wait's ownerless branch and its retraction guard — both non-suspending.
+extern std::vector<OwnerlessWait> g_ownerless_waits;
+
 // The task whose body the executing process is running, or -1 when there is none: the identity is
 // the backend's (port::owner_task), which keeps it per simulation process — a slice of another task
 // can therefore never overwrite it. Non-suspending and non-throwing, unlike current().
@@ -104,7 +120,8 @@ int current_id() noexcept;
 
 // Whether a suspension may happen outside a task context. Only leaf waits (sleep / Event::wait /
 // Pulse::wait / sv::Edge::wait) allow it: they are a bare backend wait, so an ownerless caller
-// loses nothing but cancellation and the wait-graph entry. Every combinator and every
+// loses nothing but cancellation — it still appears in the diagnostics through
+// g_ownerless_waits, and it may bound its wait with a timeout leg. Every combinator and every
 // ownership-carrying primitive (Lock/Semaphore/Barrier/Queue, Task::await, wait_for/timeout,
 // gather, ...) keeps rejecting it — they hand a TaskRecord to a queue head or need the cancel leg,
 // which an ownerless caller does not have.
@@ -122,7 +139,11 @@ enum class Ownerless { Forbid, Allow };
 // The suspended party is always current(): under asyncio semantics a suspension is always a
 // self-suspension (operating on other tasks is always wakeup/cancellation, never suspension), so
 // no external task record is accepted as a parameter.
-int backend_wait(int ev_id, std::int64_t timeout_ticks, Ownerless ownerless = Ownerless::Forbid);
+//
+// `primitive` only labels an ownerless suspension for the diagnostics (a string literal such as
+// "Event::wait"); owned suspensions ignore it.
+int backend_wait(int ev_id, std::int64_t timeout_ticks, Ownerless ownerless = Ownerless::Forbid,
+                 const char* primitive = nullptr);
 
 // The report pipeline behind every run-ending diagnosis: composes the headline (a null site omits
 // the "site …" clause), logs it through simlog at critical, dumps the wait graph, flushes the trace

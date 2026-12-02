@@ -3,10 +3,13 @@
 // destroyed wake event after a waiter was cancelled, and — for Pulse — that a fire nobody waited
 // for is not remembered (case5), that one fire wakes every current waiter (case6), that a cancelled
 // Pulse waiter unlinks its wake event (case7), that generation() is the caller's reconciliation
-// handle (case8). The named cross-language edge (sv::Edge) has its own file
-// (sv_edge_semantics.cpp). Each case prints [PASS]/[FAIL] through run_case, and report summarises
-// at the end (see case_runner.hpp). It shares the assertion-body style with gather_semantics.cpp
-// and is regressed by both the weave_smoke_sc and weave_smoke_svdpi backends.
+// handle (case8), and the bounded wait(duration) forms (case10-case14): released reports true, an
+// expired deadline reports false and unlinks the wake event, a non-positive bound never suspends,
+// and cancellation is still thrown rather than turned into a false return. The named
+// cross-language edge (sv::Edge) has its own file (sv_edge_semantics.cpp). Each case prints
+// [PASS]/[FAIL] through run_case, and report summarises at the end (see case_runner.hpp). It shares
+// the assertion-body style with gather_semantics.cpp and is regressed by both the weave_smoke_sc
+// and weave_smoke_svdpi backends.
 
 #include <cstdint>
 #include <stdexcept>
@@ -202,6 +205,97 @@ WEAVE_TEST(event_semantics) {
 
   // case 9 moved to its own file: the cross-language edge is sv::Edge now, see
   // tests/sv_edge_semantics.cpp (the old raw-id handle surface is gone).
+
+  // case 10: the bounded Event wait, released by set() before the deadline: true, and the release
+  // is the flag (nothing is rechecked on the way out, so a clear() after set() does not flip it)
+  run_case(__func__, "case10", [&] {
+    Event ev, parked, released;
+    bool woke = false;
+    auto t = create_task("bounded_waiter", [&] {
+      parked.set();
+      woke = ev.wait(1_ms);
+      released.set();
+    });
+    parked.wait();  // The child is inside ev.wait(1_ms): it suspends before this resumes
+    ev.set();
+    ev.clear();  // The release was already decided by set()'s snapshot
+    released.wait();
+    t.await();
+    if (!woke) throw std::logic_error("case10: set() before the deadline must report a release");
+  });
+
+  // case 11: the bound expires: false, the deadline is honoured, and the destroyed wake event is
+  // not touched by a later set() (the same invariant case4 pins for the unbounded form)
+  run_case(__func__, "case11", [&] {
+    Event ev;
+    const duration t0 = now();
+    bool woke = true;
+    auto t = create_task("timed_out_waiter", [&] { woke = ev.wait(1_ms); });
+    t.await();
+    if (woke) throw std::logic_error("case11: an expired bound must report a timeout");
+    if (now() - t0 < 1_ms) throw std::logic_error("case11: the deadline must be honoured");
+    ev.set();  // Must not trigger the destroyed wake event (a null dereference happened here)
+    Event ok;
+    auto w = create_task("after_timeout", [&] { ok.set(); });
+    ok.wait();
+    w.await();
+    if (!w.done()) throw std::logic_error("case11: the run must continue after a bounded wait");
+  });
+
+  // case 12: a non-positive bound never suspends — an unset Event is a plain query, an already set
+  // one still answers true, and a Pulse (which latches nothing) is always false
+  run_case(__func__, "case12", [&] {
+    Event unset;
+    if (unset.wait(duration{0}))
+      throw std::logic_error("case12: an unset Event must report a timeout");
+    if (unset.wait(-1_ms)) throw std::logic_error("case12: a negative bound is a timeout too");
+    if (unset.is_set()) throw std::logic_error("case12: a zero bound must not touch the flag");
+    unset.set();
+    if (!unset.wait(duration{0}))
+      throw std::logic_error("case12: an already set Event must pass at once");
+    Pulse p;
+    if (p.wait(duration{0})) throw std::logic_error("case12: a Pulse latches nothing, even at 0");
+    if (p.generation() != 0) throw std::logic_error("case12: a zero bound must not fire");
+  });
+
+  // case 13: cancellation is still injected inside a bounded wait — a cancelled waiter must never
+  // be able to read the false return as "the deadline expired"
+  run_case(__func__, "case13", [&] {
+    Event ev, parked;
+    auto t = create_task("bounded_cancel", [&] {
+      parked.set();
+      (void)ev.wait(1_s);
+    });
+    parked.wait();
+    t.cancel();
+    bool cancelled = false;
+    try {
+      t.await();
+    } catch (const CancelledError&) {
+      cancelled = true;
+    }
+    if (!cancelled)
+      throw std::logic_error("case13: cancellation must not be reported as a timeout");
+  });
+
+  // case 14: the bounded Pulse wait — a fire releases it (true), silence expires it (false)
+  run_case(__func__, "case14", [&] {
+    Pulse fired;
+    Pulse silent;
+    Event parked;
+    bool got_fire = false;
+    bool got_nothing = true;
+    auto t = create_task("bounded_pulse", [&] {
+      parked.set();
+      got_fire = fired.wait(1_s);
+      got_nothing = silent.wait(1_ms);
+    });
+    parked.wait();
+    fired.fire();
+    t.await();
+    if (!got_fire) throw std::logic_error("case14: a fire before the deadline must report true");
+    if (got_nothing) throw std::logic_error("case14: an expired bound must report false");
+  });
 
   report(__func__);
 }

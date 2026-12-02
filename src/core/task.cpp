@@ -17,6 +17,7 @@ namespace weave {
 namespace detail {
 
 std::deque<TaskRecord> g_tasks;
+std::vector<OwnerlessWait> g_ownerless_waits;
 int g_root = -1;
 
 TaskRecord& record(int id) {
@@ -43,6 +44,13 @@ TaskRecord& current() {
 }
 
 namespace {
+
+// Tickets are never reused, so a retraction cannot match a later wait's entry. Monotonic counter
+// rather than an index/iterator: the list may be appended to while this wait is parked.
+std::uint64_t next_ownerless_ticket() noexcept {
+  static std::uint64_t next = 0;
+  return ++next;
+}
 
 // Who hit it: the process's task (id and name), or the fact that it has none at all. Written by
 // hand into a fixed buffer — the fatal path must not allocate, because a std::bad_alloc here would
@@ -96,7 +104,8 @@ void fatal_report(const char* site, const char* what) {
   std::abort();  // Unreachable: keeps the [[noreturn]] promise even if a backend returns
 }
 
-int backend_wait(int ev_id, std::int64_t timeout_ticks, Ownerless ownerless) {
+int backend_wait(int ev_id, std::int64_t timeout_ticks, Ownerless ownerless,
+                 const char* primitive) {
   const int id = current_id();
   if (id < 0) {
     if (ownerless != Ownerless::Allow)
@@ -108,8 +117,18 @@ int backend_wait(int ev_id, std::int64_t timeout_ticks, Ownerless ownerless) {
                    "(non-task processes may only use sleep/Event::wait/Pulse::wait/"
                    "sv::Edge::wait)");
     // Ownerless leaf wait: the process runs no task body (a testbench process, a backend bootstrap
-    // callback), so there is no TaskRecord to mark, no wait-graph node to publish and nothing that
-    // could cancel the wait — the abort leg is left out instead of attached to some task's event.
+    // callback), so there is no TaskRecord to mark and nothing that could cancel the wait — the
+    // abort leg is left out instead of attached to some task's event. It is still registered in the
+    // ownerless list so debug::snapshot/dump can report it; the ticket (not an index) keeps the
+    // retraction correct if another ownerless wait is registered meanwhile.
+    const std::uint64_t ticket = next_ownerless_ticket();
+    g_ownerless_waits.push_back(OwnerlessWait{ticket, primitive, ev_id, weave::now_ticks()});
+    auto retract = on_scope_exit([ticket] {
+      auto& waits = g_ownerless_waits;
+      waits.erase(std::remove_if(waits.begin(), waits.end(),
+                                 [ticket](const OwnerlessWait& w) { return w.ticket == ticket; }),
+                  waits.end());
+    });
     int status = 0;
     port::wait(ev_id, timeout_ticks, -1, &status);
     return status;
@@ -258,9 +277,8 @@ Task create_task(std::string name, std::function<void()> body) {
 }
 
 void sleep(duration t) {
-  // A leaf wait: usable outside a task context too (a testbench process has nothing to cancel and
-  // no wait-graph node to publish).
-  detail::backend_wait(-1, detail::to_ticks(t), detail::Ownerless::Allow);
+  // A leaf wait: usable outside a task context too (a testbench process has nothing to cancel).
+  detail::backend_wait(-1, detail::to_ticks(t), detail::Ownerless::Allow, "sleep");
 }
 
 std::optional<Task> current_task() noexcept {
