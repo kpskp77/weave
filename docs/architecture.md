@@ -170,6 +170,18 @@ keep running, so it is not held up by a foreign region.) So the shape to avoid i
 `wait_for`/`TaskGroup::wait()` on a task that may be foreign-blocked — the timeout keeps its meaning
 (d is when the cancellation is issued), but the call returns no earlier than the foreign region does.
 
+**This is asyncio's shape as well, not a gap weave invented.** asyncio delivers a cancellation only
+where a coroutine suspends, so both cases exist there too: a coroutine blocked in synchronous code
+(`time.sleep`, a blocking socket read, a C extension) freezes the event loop, so `cancel()` cannot
+even be issued against it and its own timeouts never fire either; `run_in_executor` / `to_thread`
+is asyncio's own version of the proxy advice below — the awaiting task is released at once while the
+thread runs on, because asyncio has no legal way to stop it either. The blocking-body case is where
+weave does better: its deadline legs are driven by the simulation kernel, so `wait_for` still
+reaches `d` while the body sits in a foreign block, whereas a frozen loop never gets to run the
+timeout at all. What weave adds to both is that the state is *visible*: the body reads RUNNING with
+no wait node and an ownerless wait lands in its own list, instead of a loop that quietly stopped
+scheduling.
+
 **The shape that keeps the contract: wait on a proxy.** `shield` gives the foreign worker a
 cancellable front — everyone, combinators included, waits on the proxy, whose body is only
 `inner.await()`, a real weave wait with every leg attached. `wait_for` then fires at `d`,

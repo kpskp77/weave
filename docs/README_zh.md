@@ -73,9 +73,11 @@ Weave 的 API 语义**遵循 asyncio**，下表为完整对照；与 asyncio 的
   所以不会出现任何异步拆除。
 - **在 weave 之外挂起的代码，在那段时间里不可取消**：`cancel()` 只在 weave 自己的阻塞点生效，所以
   body 阻塞在另一个 DPI export、SV 等待或第三方阻塞调用期间会继续运行（`state` 仍是 `RUNNING`，
-  等待图里没有节点），`wait_for` / `TaskGroup` 的收尾也只能等它返回之后才完成。这类区域应当交给
+  等待图里没有节点），`wait_for` / `TaskGroup` 的收尾也只能等它返回之后才完成。asyncio 一模一样——
+  协程里跑同步阻塞代码会把事件循环卡死，交给执行器的活跑起来也停不下——差别只在 weave 的期限腿由
+  内核驱动，`wait_for` 照样在 `d` 到点，只有最后那程落地要等外部阻塞结束。这类区域应当交给
   `shield`，或者把通知改成等 `Event` / `sv::Edge`；在任务之外则只允许叶子等待。见
-  [架构](architecture_zh.md#weave-之外的挂起外部阻塞与无主等待)。反过来嵌套更糟：阻塞点位于
+  [架构](architecture_zh.md#weave-管不到的挂起外部阻塞与无主等待)。反过来嵌套更糟：阻塞点位于
   **仿真器栈帧之下**（C++ body 调 SV export，export 又 import 回 C++）时，取消根本递不进去——
   抛出得穿过使用方自己的 `import "DPI-C"`，IEEE 1800 §35.9.2 禁止这样做，VCS 会以 `DPI-UED`
   结束运行。异常绝不能离开 import：要么别让阻塞点出现在 import 里，要么就在那里接住并正常返回。
@@ -106,7 +108,8 @@ WEAVE_TEST(my_test) {
 
 死锁不会自己超时，所以最后一招是 `weave::debug`：`debug::snapshot()` 返回任务等待图——每个还活着的
 任务阻塞在哪个后端事件上、已经等了多久（**仿真**时间）；`debug::dump(tag)` 把它交给 simlog
-（`weave.debug`，info 级）逐行打印。两者都不挂起、也不改状态，所以从 done 回调或 harness 链里也能调用；
+（`weave.debug`，info 级）逐行打印：每个任务一行，每个无主等待也一行（测试台进程、`sc_main` 或非任务的
+`SC_THREAD` 卡在叶子等待里——它们没有任务身份，所以单独成列）。两者都不挂起、也不改状态，所以从 done 回调或 harness 链里也能调用；
 dump 与 core trace 共用同一条输出流、同一个仿真时间戳和同一个 `SIMLOG_LEVEL` 开关
 （`SIMLOG_LEVEL="weave*=debug"` 可打开生命周期 trace）。快照能把挂死描述清楚，但**不能**证明存在环
 （谁都可以 `set()` 一个 `Event`，“该由谁唤醒它”没有任何地方记录）。详见

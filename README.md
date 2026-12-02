@@ -81,7 +81,10 @@ Beyond the mapping table there are five structural differences; most misuse stem
 - **Code that suspends outside weave is not cancellable there**: `cancel()` lands only at weave's own
   blocking points, so a body blocked in another DPI export, an SV wait or a third-party blocking call
   keeps running (state `RUNNING`, no wait-graph node), and `wait_for` / `TaskGroup` teardown can only
-  return once it does. Route such a region through `shield` (or convert the notification into an
+  return once it does. asyncio behaves the same way — a coroutine blocked in synchronous code freezes
+  the loop, and executor work cannot be stopped once started — except that weave's deadline legs are
+  driven by the kernel, so `wait_for` still fires at `d` and only its landing waits out the block.
+  Route such a region through `shield` (or convert the notification into an
   `Event` / `sv::Edge`); outside a task body only leaf waits may suspend. See
   [architecture](docs/architecture.md#suspension-outside-weave-foreign-blocking-and-ownerless-waits).
   The mirror image is worse: a weave blocking point reached **under** simulator frames (a C++ body
@@ -118,7 +121,9 @@ WEAVE_TEST(my_test) {
 A deadlock never times out, so the last resort is `weave::debug`: `debug::snapshot()` returns the
 task wait graph — which backend event each live task is blocked on, and for how long in **simulation**
 time — and `debug::dump(tag)` logs it through simlog (`weave.debug`, info level), one line per
-task. Neither suspends nor changes state, so both are callable from a done callback or the harness
+task, plus one line per ownerless wait (a testbench process, `sc_main` or a non-task `SC_THREAD`
+parked in a leaf wait — those carry no task identity, so they get their own list). Neither suspends
+nor changes state, so both are callable from a done callback or the harness
 chain, and the dump shares the core trace's stream, sim-time stamp and `SIMLOG_LEVEL` switch
 (`SIMLOG_LEVEL="weave*=debug"` for the lifecycle trace). A snapshot describes a hang;
 it does not prove a cycle (any party may `set()` an `Event`, so "who should wake this" is not

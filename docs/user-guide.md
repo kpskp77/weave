@@ -47,8 +47,10 @@ run, and is the fair way to write a polling loop.
 
 All times are **simulation time**, stored as int64 femtoseconds (≈ 2.56 h ceiling). Literals build
 durations: `100_ns`, `1_us`, `500_ps`. The backend tick (1 ps on both shipped backends) is the
-resolution: `now()` does not advance between two blocking points, because the simulator's own clock
-does not either.
+resolution: `now()` does not advance between two blocking points of one task, because the body runs
+in zero simulation time. A body that leaves weave's suspension model is the exception — a foreign
+block (see [architecture](architecture.md#suspension-outside-weave-foreign-blocking-and-ownerless-waits))
+lets the clock run on while nobody is waiting on it.
 
 - `now()` / `now_ticks()` — read the clock; callable from anywhere, never suspends, never
   decreases.
@@ -88,7 +90,9 @@ cancellation by returning normally. Nobody ever kills a simulation process.
   `catch (const weave::CancelledError&)` or `catch (...)`.
 - A task blocked in a suspension weave cannot see (another DPI export, an SV wait, a third-party
   blocking call) receives the cancellation only when it next reaches a weave blocking point; route
-  such a region through `shield` if combinators must keep their landing guarantees.
+  such a region through `shield` if combinators must keep their landing guarantees. asyncio has the
+  same shape: a cancellation lands only where a coroutine suspends, so a task blocked in synchronous
+  code or in an executor thread keeps running too.
 
 ### Events come in three flavours
 

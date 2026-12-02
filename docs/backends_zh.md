@@ -150,7 +150,7 @@ SystemC 调用 `SC_REPORT_FATAL`。两者都直接终止进程，使用方任何
 变得合法。SVDPI 的边界就是使用方的 `import "DPI-C"`：只要这个 import 的栈帧还在栈上，抛出的
 `CancelledError`（或 `TimeoutError`、或使用方自己的任何异常）就会从里面穿出去——IEEE 1800 §35.9.2
 不允许这样，VCS 2018.09 会以 `Error-[DPI-UED] Uncaught C++ Exception detected` 结束运行。仿真器
-栈帧之下的 weave 阻塞点正是这种情况（见 [architecture](architecture_zh.md) 的“weave 之外的挂起”），
+栈帧之下的 weave 阻塞点正是这种情况（见 [architecture](architecture_zh.md) 的“weave 管不到的挂起”），
 所以那里的取消落不了地。后端也转不了：`port::wait` 是正常返回的（`status = 2`），抛出发生在它上面
 一层。这个保证由使用方负责——在 import 内部接住并正常返回，或者干脆别让阻塞点出现在 import 里。
 
