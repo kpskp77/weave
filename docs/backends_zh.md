@@ -51,6 +51,11 @@ DPI 边界（`src/backend/svdpi.cpp` + `sv/weave_pkg.sv`）：
 | `sv::Edge e{"clk"}` | `weave_edge e = new("clk")` |
 | `e.fire()` | `weave_sv_trigger(e.id)` / `->ev_table[e.id]` |
 | `e.wait()` | `e.wait_edge()` / `weave_sv_wait(e.id, -1, -1, st)` / `@(ev_table[e.id])` |
+| `e.wait(10_ns)` → `bool` | `e.wait_edge_for(10ns, hit)` / `weave_sv_wait(e.id, ticks, -1, st)` |
+
+两侧都有上界，因为需求本身在两侧：无主等待者手上没有 `Task` 句柄可拿来取消，没有人 fire 时唯一
+的退路就是期限，而无主调用者的典型就是测试台进程。两种形式给出同样两种答案——被释放，或者先到时
+限——而且非正的上界都不挂起就作答，因为边沿不锁存。
 
 只有单向的 id 交换是廉价的——测试台读不到 C++ 变量，C++ 也没有测试台函数的符号——所以让“名字”
 承担绑定，id 随之流动：C++ 的 `sv::Edge` 构造时登记自己创建（或已存在的）id，`weave_edge::new`

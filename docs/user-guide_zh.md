@@ -271,6 +271,17 @@ weave_edge clk = new("clk");
 clk.fire();          // 或：->ev_table[clk.id]
 ```
 
+两边都不必干等到天荒：没有人 fire 时，两侧都提供了带上界的等待。
+
+```cpp
+bool hit = clk.wait(10_ns);  // 先到时限则为 false
+```
+
+```systemverilog
+bit hit;
+clk.wait_edge_for(10ns, hit);
+```
+
 成功的样子：两侧观察到同样的边沿。名字即绑定——创建顺序无所谓，`bound()` 告诉 C++ 侧测试台
 是否已认领该名字。边沿不锁存：没有等待者时 fire 即丢失，与 SV event 上的 `->e` 完全一致。
 

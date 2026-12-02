@@ -290,6 +290,17 @@ weave_edge clk = new("clk");
 clk.fire();          // Or: ->ev_table[clk.id]
 ```
 
+Neither language can wait forever on purpose: both sides offer a bounded wait for when nobody fires.
+
+```cpp
+bool hit = clk.wait(10_ns);  // false when the bound expired first
+```
+
+```systemverilog
+bit hit;
+clk.wait_edge_for(10ns, hit);
+```
+
 Success looks like: both sides observe the same edges. The name is the binding — creation order
 does not matter, and `bound()` tells the C++ side whether the testbench claimed the name. Edges are
 not latched: a fire with no waiter present is lost, exactly like `->e` on an SV event.

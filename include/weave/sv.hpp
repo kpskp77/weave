@@ -10,6 +10,7 @@
 //   sv::Edge e{"clk"}                  weave_edge e = new("clk")
 //   e.fire()                           weave_sv_trigger(e.id)  /  ->ev_table[e.id]
 //   e.wait()                           e.wait_edge()  /  weave_sv_wait(e.id, -1, -1, st)
+//   e.wait(10_ns) -> bool              e.wait_edge_for(10ns, hit) / weave_sv_wait(e.id, n, -1, st)
 //
 // The name is the binding: one name is one backend event for the whole run, whichever side creates
 // it first. C++ registers the id in its constructor; SystemVerilog asks for it by name
@@ -56,7 +57,9 @@ public:
   // Bounded form: true when released by a fire(), false when the timeout expired first. A
   // non-positive timeout is false immediately (nothing is latched). Fire-before-wait stays
   // unremembered. Usable without a task context (a testbench-side process), where the bound is the
-  // only way out; cancellation still throws CancelledError for an owning task.
+  // only way out; cancellation still throws CancelledError for an owning task. The SystemVerilog
+  // twin is weave_edge::wait_edge_for (sv/weave_pkg.sv), answering the same two ways through an
+  // output bit — a testbench process has the same need for a way out of a wait nobody fires.
   [[nodiscard]] bool wait(duration timeout);
 
   // True once a SystemVerilog weave_edge object exists for this name: always false under the

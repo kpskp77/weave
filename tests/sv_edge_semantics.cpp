@@ -1,10 +1,12 @@
 // sv::Edge semantic self-check: one named edge both languages fire and wait on. The local half
-// (case2, case3, case6, case7) runs on both backends; the cross-language half runs only where a
-// testbench claimed the names — tests/weave_tb.sv creates cl_request/cl_ack before the run starts
-// (SystemVerilog-first binding: C++ adopts their ids) and adopts "cpp_first" after C++ registered
-// it (C++-first binding). Each case prints [PASS]/[FAIL] through run_case, and report summarises at
-// the end (see case_runner.hpp); the file is regressed by both weave_smoke_sc and
-// weave_smoke_svdpi.
+// (case2, case3, case5, case6, case7) runs on both backends; the cross-language half runs only
+// where a testbench claimed the names — tests/weave_tb.sv creates cl_request/cl_ack before the run
+// starts (SystemVerilog-first binding: C++ adopts their ids) and adopts "cpp_first" after C++
+// registered it (C++-first binding). Case8 is the other direction of the same API: the testbench's
+// own bounded wait (weave_edge::wait_edge_for) is driven from C++, which fires nothing inside the
+// first bound and fires during the second. Each case prints [PASS]/[FAIL] through run_case, and
+// report summarises at the end (see case_runner.hpp); the file is regressed by both weave_smoke_sc
+// and weave_smoke_svdpi.
 
 #include <stdexcept>
 #include <weave/weave.hpp>
@@ -144,6 +146,22 @@ WEAVE_TEST(sv_edge_semantics) {
       cancelled = true;
     }
     if (!cancelled) throw std::logic_error("case7: cancellation must not be reported as a timeout");
+  });
+
+  // case 8: the SystemVerilog twin of the bound — tests/weave_tb.sv calls wait_edge_for on its own
+  // edge, and this side decides both outcomes by (not) firing. The wait that must come back empty
+  // is the first one; the second one is released by a fire inside the bound. The zero-bound query
+  // is asserted over there too, where no C++ suspension is involved
+  run_case(__func__, "case8", [&] {
+    sv::Edge start{"bounded_start"};
+    sv::Edge expired{"bounded_expired"};
+    sv::Edge fire{"bounded_fire"};
+    sv::Edge hit{"bounded_hit"};
+    if (!start.bound()) return;  // No testbench (the SystemC backend)
+    start.fire();                // Release the testbench's bounded-wait probe
+    expired.wait();              // Returns once its first bound expired and it reported no hit
+    fire.fire();                 // Now let the second bound be released by a fire
+    hit.wait();                  // Returns once it reported the hit
   });
 
   report(__func__);
