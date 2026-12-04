@@ -105,10 +105,11 @@ the named binder), SV had only the binder.
 
 Same semantics as `Pulse`, including the negative half: nothing is latched, so a fire with no waiter
 is lost and a waiter that started after a fire never sees it — `generation()` is how a caller
-reconciles the edge it missed. `hit` is decided by the generation rather than by the wait status,
+reconciles the edge it missed. `hit` is decided by the fire count rather than by the wait status,
 because the status leg observes the time-slot sticky flag, which cannot tell a fire older than the
-wait from a fresh one. A fire *or* a close releases the wait, and both count as a hit;
-`is_closed()` separates them.
+wait from a fresh one. A fire *or* a close releases the wait, and both count as a hit; the count
+moves only on a fire, so `generation()` means the fire count here too, and a close is what
+`is_closed()` reports.
 
 `close()` is the reason the class exists: it releases the waiters it finds, then destroys the id it
 owned, so a per-object event does not accumulate for the run's lifetime. The order matters — an id

@@ -93,9 +93,10 @@ DPI 边界（`src/backend/svdpi.cpp` + `sv/weave_pkg.sv`）：
 | —（句柄的最后一份引用） | `p.close()`：先放走等待者，再销毁事件 |
 
 语义与 `Pulse` 一致，包括反过来的那一半：什么都不锁存，没有等待者时 fire 会丢失，fire 之后才开
-始的等待者永远看不到它——`generation()` 就是调用方事后对账的手段。`hit` 由 generation 判定而不是
+始的等待者永远看不到它——`generation()` 就是调用方事后对账的手段。`hit` 由 fire 计数判定而不是
 由等待状态判定：状态那一路看的是时间片内的 sticky 标志，分不清“比本次等待更早的一次 fire”与
-刚刚的 fire。fire 与 close 都会放行等待，二者都算 hit，用 `is_closed()` 区分。
+刚刚的 fire。fire 与 close 都会放行等待，二者都算 hit；但计数只在 fire 时前进，所以 `generation()`
+在这里同样就是 fire 次数，close 由 `is_closed()` 报出。
 
 `close()` 正是这个类存在的理由：它先放走当下的等待者，再销毁自己持有的 id，于是“每个对象一个事件”
 不会在整个 run 里一直堆积。顺序不能颠倒——id 不能在还有等待者登记的情况下消失（端口契约第 3 条）

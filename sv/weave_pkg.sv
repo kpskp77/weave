@@ -517,19 +517,21 @@ package weave_pkg;
   // a waiter that started after a fire never sees it. `generation()` lets a caller detect the fire it
   // missed.
   //
-  // `hit` is decided by the generation, not by the wait status: the status leg uses the time-slot
+  // `hit` is decided by the fire count, not by the wait status: the status leg uses the time-slot
   // sticky flag, which cannot tell a fire older than the wait apart from a fresh one (see the
-  // suspension model at the top of this file).
+  // suspension model at the top of this file). `fires` moves only on a fire, so `generation()` means
+  // the same thing as in C++; a close releases the waiters and is reported by `is_closed()`.
   //
   // close() releases the waiters it finds and only then destroys the event — an id must not vanish
   // under a registered waiter (port guarantee 3). The last waiter out rings a drain event, so the
   // handshake is an event, not a sleep.
   class weave_pulse;
-    int id = -1;
-    longint gen = 0;
-    int waiters = 0;
-    int drain_id = -1;
-    bit closed = 1'b0;
+    // No user of this class has any business poking at these: the surface is the methods below.
+    local int id = -1;
+    local longint fires = 0;
+    local int waiters = 0;
+    local int drain_id = -1;
+    local bit closed = 1'b0;
 
     function new();
       id = weave_sv_create_event();
@@ -540,12 +542,12 @@ package weave_pkg;
     endfunction
 
     function longint generation();
-      return gen;
+      return fires;
     endfunction
 
     function void fire();
       if (closed) return;
-      gen++;
+      fires++;
       weave_sv_trigger(id);
     endfunction
 
@@ -561,8 +563,9 @@ package weave_pkg;
 
     // Bounded form, the twin of the C++ `bool Pulse::wait(duration)`: the bound is a duration in
     // femtoseconds (weave_ns/weave_us/...), and a sub-tick duration rounds up to one tick. A fire *or*
-    // a close releases the wait and counts as a hit — is_closed() separates the two. A non-positive
-    // bound is a query, answered without suspending and never as a hit, because nothing is latched.
+    // a close releases the wait and counts as a hit — the generation moves only on a fire, so a
+    // close is recognised by is_closed(). A non-positive bound is a query, answered without
+    // suspending and never as a hit, because nothing is latched.
     task wait_pulse_for(input longint timeout_fs, output bit hit);
       int status;
       longint ticks;
@@ -571,10 +574,10 @@ package weave_pkg;
       if (closed) return;
       ticks = weave_sv_to_ticks(timeout_fs);
       if (ticks <= 0) return;
-      base = gen;
+      base = fires;
       waiters++;
       weave_sv_wait(id, ticks, -1, status);
-      hit = (gen != base) ? 1'b1 : 1'b0;
+      hit = ((fires != base) || closed) ? 1'b1 : 1'b0;
       leave();
     endtask
 
@@ -584,7 +587,6 @@ package weave_pkg;
       int status;
       if (closed) return;
       closed = 1'b1;
-      gen++;
       weave_sv_trigger(id);
       if (waiters > 0) begin
         drain_id = weave_sv_create_event();

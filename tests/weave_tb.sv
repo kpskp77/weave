@@ -217,9 +217,13 @@ module weave_tb;
         // closed pulse run before the handshake fires, so the state cannot be observed too early.
         fork
           begin
+            gen = p.generation();
             pulse_parked.fire();
-            p.wait_pulse();
+            p.wait_pulse_for(weave_us(1), hit);
+            if (!hit) $fatal(1, "a close must release a parked waiter as a hit");
             if (!p.is_closed()) $fatal(1, "a released waiter did not see the close");
+            // A close is not a fire: the generation counts fires, as in C++, and stays put.
+            if (p.generation() != gen) $fatal(1, "a close moved the fire count");
             p.fire();  // Late fire: a no-op, never a write to a destroyed id
             p.wait_pulse_for(weave_ns(1), hit);
             if (hit) $fatal(1, "a closed pulse must answer without a hit");
