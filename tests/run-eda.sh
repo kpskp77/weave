@@ -20,7 +20,8 @@
 # swallowed has to be visible as one. Each --expect <text> adds a fixed-string match the log must
 # also satisfy (the payload's own wording and the identity that declared it).
 #
-# Flow: locate vcs ($VCS_HOME/bin/vcs or PATH) → compile sv/weave_pkg.sv + tests/weave_tb.sv
+# Flow: locate vcs ($VCS_HOME/bin/vcs or PATH) → compile sv/weave_pkg.sv (which includes the
+# sv/weave_*.svh fragments, hence +incdir) + tests/weave_tb.sv
 # in a dedicated work directory next to the payload → run simv with the payload via
 # -sv_root/-sv_lib → judge Pass by the output marker "WEAVE TEST PASSED" (the $fatal failure
 # path in the tb does not necessarily exit non-zero, so the marker is authoritative).
@@ -83,7 +84,7 @@ mkdir -p -- "$work"
 echo "[svdpi-test] compiling $base (vcs: $vcs)"
 if ! (cd "$work" &&
   timeout 900 "$vcs" -full64 -sverilog -LDFLAGS "-Wl,--export-dynamic" \
-    "$root/sv/weave_pkg.sv" "$root/tests/weave_tb.sv" >compile.log 2>&1 </dev/null); then
+    "+incdir+$root/sv" "$root/sv/weave_pkg.sv" "$root/tests/weave_tb.sv" >compile.log 2>&1 </dev/null); then
   echo "[svdpi-test] FAIL: vcs compile failed, see $work/compile.log" >&2
   tail -n 8 "$work/compile.log" >&2
   exit 2
