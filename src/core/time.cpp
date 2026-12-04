@@ -42,8 +42,6 @@ duration from_ticks(std::int64_t ticks) noexcept {
   }
 }
 
-}  // namespace detail
-
 std::int64_t now_ticks() noexcept {
   // Monotonic clamp: the contract only promises a query, not a perfectly monotonic one, and every
   // consumer of the clock (deadline arithmetic, elapsed-time measurement) would misbehave on a
@@ -59,8 +57,10 @@ std::int64_t now_ticks() noexcept {
   return last;
 }
 
+}  // namespace detail
+
 duration now() noexcept {
-  return detail::from_ticks(now_ticks());
+  return detail::from_ticks(detail::now_ticks());
 }
 
 void wait_until(time_point deadline) {

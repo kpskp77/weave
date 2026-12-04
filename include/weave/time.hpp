@@ -170,15 +170,15 @@ duration operator/(duration, T) = delete;
 //
 // Reading the clock is the port's 7th primitive — the only non-suspending one. Every
 // deadline-bearing primitive above the core (periodic scheduling, timeout diagnostics, deadline
-// arithmetic) is built on it, which is why it belongs to the contract even though nothing suspends.
-
-// Current backend time in ticks. Never throws and never decreases: a backend query failure is
-// frozen at the last observed value (0 before the first successful query), so callers may rely
-// on monotonicity.
-std::int64_t now_ticks() noexcept;
+// arithmetic) is built on it, which is why it belongs to the port contract even though nothing
+// suspends. The tick count itself stays below this header: its unit is the backend's
+// (port::ticks_per_sec, not part of the public contract), so a raw number would be unusable here —
+// it could neither be converted to a duration nor compared with anything the public API accepts.
 
 // Current simulation time as a duration since the epoch. Saturates at INT64_MAX instead of
-// throwing — this is a clock query, not arithmetic on caller-supplied values.
+// throwing — this is a clock query, not arithmetic on caller-supplied values. Never decreases: a
+// backend query failure is frozen at the last observed value (0 before the first successful
+// query), so callers may rely on monotonicity.
 duration now() noexcept;
 
 // An absolute point in time, stored as a duration since the epoch. The converting constructor is
@@ -241,8 +241,7 @@ constexpr bool operator>=(time_point lhs, time_point rhs) {
 // form is `sleep(max(0, deadline - now()))`). A deadline at or before now() returns **without
 // suspending** — not even a 0-tick yield: there is nothing to wait for, and a caller that wants to
 // yield must say `sleep(0)`. Like every suspension point it must be called from a task context
-// (outside one it throws std::logic_error); `now()`/`now_ticks()` are the parts callable from
-// anywhere.
+// (outside one it throws std::logic_error); `now()` is callable from anywhere.
 void wait_until(time_point deadline);
 
 namespace literals {

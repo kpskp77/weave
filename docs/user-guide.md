@@ -52,8 +52,7 @@ in zero simulation time. A body that leaves weave's suspension model is the exce
 block (see [architecture](architecture.md#suspension-outside-weave-foreign-blocking-and-ownerless-waits))
 lets the clock run on while nobody is waiting on it.
 
-- `now()` / `now_ticks()` — read the clock; callable from anywhere, never suspends, never
-  decreases.
+- `now()` — read the clock; callable from anywhere, never suspends, never decreases.
 - `wait_until(deadline)` — suspend until an absolute `time_point`; an expired deadline returns
   immediately, without even a yield.
 - Arithmetic on durations throws on overflow instead of wrapping (`std::overflow_error`,
@@ -375,7 +374,6 @@ the note under each is the part of the contract most often misread.
 class duration { /* int64 femtoseconds */ };
 namespace literals { operator""_fs/_ps/_ns/_us/_ms/_s; }
 duration operator+ - * / ...;                 // Overflow throws; float operands deleted
-std::int64_t now_ticks() noexcept;
 duration now() noexcept;
 class time_point { ... };                     // duration since simulation start
 void wait_until(time_point deadline);

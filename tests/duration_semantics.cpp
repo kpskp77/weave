@@ -4,7 +4,7 @@
 // The first six cases are pure value arithmetic; the last two use event passing to confirm that a
 // computed delay is really carried by the backend (no deadlock, not mistaken for "no timeout leg"),
 // while synchronisation stays fully event-driven. Cases 9-12 cover absolute time (time_point
-// arithmetic, the now/now_ticks clock query and wait_until).
+// arithmetic, the now clock query and wait_until).
 // Each case prints [PASS]/[FAIL] through run_case, and report summarises at the end (see
 // case_runner.hpp).
 
@@ -186,22 +186,18 @@ WEAVE_TEST(duration_semantics) {
       throw std::logic_error("case9: default time_point must be the epoch");
   });
 
-  // case 10: the clock query (now / now_ticks) — non-decreasing, consistent with sleep: a
-  // suspension advances it by at least the requested delay and by at most one rounding-up tick
+  // case 10: the clock query (now) — non-decreasing, consistent with sleep: a suspension advances
+  // it by at least the requested delay and by at most one rounding-up tick
   run_case(__func__, "case10", [&] {
     const duration t0 = now();
-    const std::int64_t k0 = now_ticks();
-    if (now() < t0 || now_ticks() < k0)
-      throw std::logic_error("case10: the clock must not go backwards");
+    if (now() < t0) throw std::logic_error("case10: the clock must not go backwards");
 
     sleep(3_ns);
     const duration t1 = now();
-    const std::int64_t k1 = now_ticks();
     if (t1 - t0 < 3_ns)
       throw std::logic_error("case10: sleep must advance the clock by at least the delay");
     if (t1 - t0 > 3_ns + 1_ps)
       throw std::logic_error("case10: sleep must not overshoot by more than one tick");
-    if (k1 <= k0) throw std::logic_error("case10: tick query must advance with the delay");
 
     // A sub-tick delay is rounded up, never dropped: the clock advances by one tick at most.
     const duration before = now();
@@ -217,9 +213,9 @@ WEAVE_TEST(duration_semantics) {
   run_case(__func__, "case11", [&] {
     Event ran;
     auto t = create_task("child_sets_event", [&] { ran.set(); });
-    const std::int64_t before = now_ticks();
+    const duration before = now();
     wait_until(now() - 1_ms);
-    if (now_ticks() != before)
+    if (now() != before)
       throw std::logic_error("case11: an expired deadline must not advance time");
     if (ran.is_set()) throw std::logic_error("case11: an expired deadline must not even yield");
     ran.wait();

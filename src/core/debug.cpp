@@ -1,7 +1,7 @@
 // Wait-graph diagnostics: walk the task bookkeeping and report who is blocked where, for how long.
-// Backend-agnostic — the elapsed time comes from the clock query (port::now_ticks via
-// weave::now_ticks), never from a wall clock: simulation time is virtual, and in SVDPI a wall clock
-// has no relation to it at all.
+// Backend-agnostic — the elapsed time comes from the internal tick clock (detail::now_ticks),
+// never from a wall clock: simulation time is virtual, and in SVDPI a wall clock has no relation
+// to it at all.
 //
 // dump() reports through simlog ("weave.debug", info) instead of stderr: the lines are about
 // simulation state, so they carry the same sim-time stamp as the rest of the trace and obey the
@@ -20,7 +20,7 @@ namespace debug {
 
 Snapshot snapshot() {
   Snapshot snap;
-  const std::int64_t now = weave::now_ticks();
+  const std::int64_t now = detail::now_ticks();
   for (std::size_t i = 0; i < detail::g_tasks.size(); ++i) {
     const detail::TaskRecord& r = detail::g_tasks[i];
     if (detail::terminal(r.state)) continue;

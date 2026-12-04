@@ -29,7 +29,7 @@ differences from asyncio are listed under [known deviations](#known-deviations).
 | `task.id()` | `id(task)` | Stable, monotonically increasing, never recycled; -1 for an invalid handle |
 | `current_task()` | `asyncio.current_task()` | `optional<Task>`; `nullopt` outside a task context (harness chain, done callbacks); non-suspending |
 | `sleep(d)` | `await asyncio.sleep(t)` | `sleep(0)` yields for zero time |
-| `now()` / `now_ticks()` | `loop.time()` | Absolute simulation time; no suspension, non-decreasing |
+| `now()` | `loop.time()` | Absolute simulation time; no suspension, non-decreasing |
 | `time_point` + `wait_until(tp)` | `loop.call_at` | `wait_until(now() + d)` ≡ `sleep(d)`; an expired deadline returns without suspending |
 | `Event` | `asyncio.Event` | set/clear races use edge semantics; the flag is sticky |
 | `Pulse` | — | Pure edge (no asyncio counterpart, so C++ naming): `fire()` wakes only the waiters present right now and keeps no flag; a fire before your `wait()` is *not* remembered; `generation()` lets a caller reconcile missed edges |

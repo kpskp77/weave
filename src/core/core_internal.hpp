@@ -170,10 +170,13 @@ int backend_wait(int ev_id, std::int64_t timeout_ticks, Ownerless ownerless = Ow
 void dispatch_completed(TaskRecord& r);
 void add_done_callback(int id, std::function<void()> cb);
 
-// Defined in time.cpp: femtoseconds → backend ticks (rounded up; 0 stays 0) and its inverse
-// (truncating; used by the wait-graph diagnostics to age a blocked task in simulation time).
+// Defined in time.cpp: femtoseconds → backend ticks (rounded up; 0 stays 0), its inverse
+// (truncating; used by the wait-graph diagnostics to age a blocked task in simulation time), and
+// the monotonic-clamped tick clock. The clock is internal because a tick has no unit the public
+// API owns; the public clock is now(), which converts at the same tick rate.
 std::int64_t to_ticks(duration d);
 duration from_ticks(std::int64_t ticks);
+std::int64_t now_ticks() noexcept;
 
 }  // namespace detail
 }  // namespace weave

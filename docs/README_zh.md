@@ -25,7 +25,7 @@ Weave 的 API 语义**遵循 asyncio**，下表为完整对照；与 asyncio 的
 | `task.id()` | `id(task)` | 稳定、单调递增、不回收；无效句柄为 -1 |
 | `current_task()` | `asyncio.current_task()` | 返回 `optional<Task>`；无任务上下文（harness 链、done 回调）为 `nullopt`；不挂起 |
 | `sleep(d)` | `await asyncio.sleep(t)` | `sleep(0)` 让出一次、时间不前进 |
-| `now()` / `now_ticks()` | `loop.time()` | 绝对仿真时间；不挂起，单调不减 |
+| `now()` | `loop.time()` | 绝对仿真时间；不挂起，单调不减 |
 | `time_point` + `wait_until(tp)` | `loop.call_at` | `wait_until(now() + d)` ≡ `sleep(d)`；已到期的截止时间不挂起就返回 |
 | `Event` | `asyncio.Event` | set/clear 竞争按边沿语义处理；标志会保持（sticky） |
 | `Pulse` | — | 纯边沿（asyncio 无对应物，故用 C++ 命名）：`fire()` 只唤醒此刻在场的等待者、不留标志；先 fire 后 wait **不会**被记住；`generation()` 供调用方核对是否漏了边沿 |

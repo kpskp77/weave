@@ -44,7 +44,7 @@
 之间 `now()` 不会前进，因为 body 本身不消耗仿真时间。越出 weave 挂起模型的 body 是例外——外部阻塞
 （见[架构](architecture_zh.md#weave-管不到的挂起外部阻塞与无主等待)）期间时钟照走，只是没有人在等它。
 
-- `now()` / `now_ticks()` —— 读时钟；任何上下文都能调，不挂起，永不回退。
+- `now()` —— 读时钟；任何上下文都能调，不挂起，永不回退。
 - `wait_until(deadline)` —— 挂起到绝对时刻 `time_point`；截止时间已过则立即返回，连让出都没有。
 - duration 算术溢出时抛异常而不是回绕（`std::overflow_error`，除零抛 `std::domain_error`）。
   超出范围的字面量直接编译失败。
@@ -350,7 +350,6 @@ harness 链里也能安全调用。快照能描述挂死，不能证明存在环
 class duration { /* int64 飞秒 */ };
 namespace literals { operator""_fs/_ps/_ns/_us/_ms/_s; }
 duration operator+ - * / ...;                 // 溢出抛异常；浮点操作数被禁用
-std::int64_t now_ticks() noexcept;
 duration now() noexcept;
 class time_point { ... };                     // 距仿真起点的时长
 void wait_until(time_point deadline);
