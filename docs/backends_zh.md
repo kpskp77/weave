@@ -57,12 +57,16 @@ DPI 边界（`src/backend/svdpi.cpp` + `sv/weave_pkg.sv`）：
 的退路就是期限，而无主调用者的典型就是测试台进程。两种形式给出同样两种答案——被释放，或者先到时
 限——而且非正的上界都不挂起就作答，因为边沿不锁存。
 
-上界在两侧都是 tick 数，而 SystemVerilog 那边必须把这件事写明白：`time` 实参跨作用域传递时就是
+上界在两侧都是时长，只是 SystemVerilog 得换个办法把单位说清楚：`time` 实参跨作用域传递时就是
 **调用方**时间单位的裸整数，SystemVerilog 不做任何换算，所以 `timeunit 1ns` 的模块里写下
-`10ns`，到了 ps 包中变成 `10`，小一千倍。因此 `weave_edge::wait_edge_for` 收 `longint
-timeout_ticks`，由 `weave_ps` / `weave_ns` / `weave_us` / `weave_ms` 把显式单位换算到后端时间
-基，任何 timescale 下都对。C++ 不需要这类辅助函数：`duration` 字面量（`10_ns`）自带单位参与
-换算——两边的写法差的不只是语法。
+`10ns`，到了 ps 包中变成 `10`，小一千倍（在 VCS 上实测过）。因此 SV 表面用的单位与 C++
+`duration` 相同——有符号 int64 飞秒——由 `weave_ns` / `weave_us` / `weave_ms` / `weave_s`
+在任何作用域里构造出来：C++ 侧写 `10_ns`，这边就是 `weave_ns(10)`。两种单位只在一处相遇：
+`weave_sv_to_ticks`（上取整，非正时长给 0 tick）与 `weave_sv_from_ticks`（在 int64 两端饱和），
+二者与 `detail::to_ticks` / `detail::from_ticks` 逐条对应。`weave_sv_now_fs()` 用同一单位报出时
+钟，于是 `weave_sv_now_fs() + weave_ns(10)` 就是一个期限，两个相减就是一段时长。DPI 边界以下——
+`weave_sv_*` 这组 import、timer service——仍然以 tick 计数；超范围的时长直接结束 run，不会回绕，
+与 C++ 字面量超范围在编译期报错是同一个裁决。
 
 只有单向的 id 交换是廉价的——测试台读不到 C++ 变量，C++ 也没有测试台函数的符号——所以让“名字”
 承担绑定，id 随之流动：C++ 的 `sv::Edge` 构造时登记自己创建（或已存在的）id，`weave_edge::new`

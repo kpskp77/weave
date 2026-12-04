@@ -281,7 +281,7 @@ bool hit = clk.wait(10_ns);  // 先到时限则为 false
 
 ```systemverilog
 bit hit;
-clk.wait_edge_for(weave_ns(10), hit);  // 上界是 tick 数：ps 包里写 10ns 只等于 10 个 tick
+clk.wait_edge_for(weave_ns(10), hit);  // 时长以飞秒计：C++ 侧的 10_ns 在这里写作 weave_ns(10)
 ```
 
 成功的样子：两侧观察到同样的边沿。名字即绑定——创建顺序无所谓，`bound()` 告诉 C++ 侧测试台

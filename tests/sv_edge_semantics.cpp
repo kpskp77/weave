@@ -4,12 +4,13 @@
 // starts (SystemVerilog-first binding: C++ adopts their ids) and adopts "cpp_first" after C++
 // registered it (C++-first binding). Case8 is the other direction of the same API: the testbench's
 // own bounded wait (weave_edge::wait_edge_for) is driven from C++, which fires nothing inside the
-// first bound and fires during the second. Case9 pins the bound's unit: the argument is a tick
-// count, and the testbench module it lands in declares timeunit 1ns while weave_pkg declares 1ps,
-// so a caller writing `10ns` there would be 1000x off (tests/weave_tb.sv `weave_ns_consumer`
-// asserts it via weave_ns/weave_ps, and C++ cross-checks the same interval with now()). Each case
-// prints [PASS]/[FAIL] through run_case, and report summarises at the end (see case_runner.hpp);
-// the file is regressed by both weave_smoke_sc and weave_smoke_svdpi.
+// first bound and fires during the second. Case9 pins the bound's unit: the argument is a duration
+// in femtoseconds, and the testbench module it lands in declares timeunit 1ns while weave_pkg
+// declares 1ps, so a duration written as a time literal there would be 1000x off (tests/weave_tb.sv
+// `weave_ns_consumer` asserts it via weave_ns/weave_ps and the fs↔tick conversion, and C++
+// cross-checks the same interval with now()). Each case prints [PASS]/[FAIL] through run_case, and
+// report summarises at the end (see case_runner.hpp); the file is regressed by both weave_smoke_sc
+// and weave_smoke_svdpi.
 
 #include <stdexcept>
 #include <string>
@@ -173,14 +174,15 @@ WEAVE_TEST(sv_edge_semantics) {
     sv::Edge done{"unit_done"};
     if (!start.bound()) return;  // No testbench (the SystemC backend)
     const time_point t0 = now();
-    start.fire();  // Release the 1ns consumer's tick-unit probe
+    start.fire();  // Release the 1ns consumer's time-unit probe
     done.wait();   // Returns once its three bounds elapsed as the units say
-    // The same interval, measured on this side: 10ns + 500ps + 10 raw ticks. Equal deltas is the
-    // cross-language proof that a bound means ticks, not the caller's timeunit.
+    // The same interval, measured on this side: 10ns + 500ps + the one tick a 1 fs bound rounded up
+    // to. Equal deltas is the cross-language proof that a bound means a duration, not the caller's
+    // timeunit.
     const duration elapsed = now() - t0;
-    if (elapsed != 10_ns + 500_ps + 10_ps)
-      throw std::logic_error("case9: the tick-unit bound elapsed " +
-                             std::to_string(elapsed.count()) + " fs, not 10510000");
+    if (elapsed != 10_ns + 500_ps + 1_ps)
+      throw std::logic_error("case9: the time-unit bound elapsed " +
+                             std::to_string(elapsed.count()) + " fs, not 10501000");
   });
 
   report(__func__);

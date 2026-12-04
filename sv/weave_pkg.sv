@@ -6,8 +6,9 @@
 //   import (SV→C++): weave_start bootstrap, weave_task_main task body, weave_test_status
 //
 // Convention: this package's timeunit determines the conversion base for #() and the 1s literal;
-// the C++ side derives the fs→tick conversion from it (rounding up). A task suspension is an SV
-// process suspension, and the C++ call stack freezes with it.
+// both sides derive the fs→tick conversion from it (rounding up) — C++ in detail::to_ticks, SV in
+// weave_sv_to_ticks/from_ticks, the only place femtoseconds and ticks meet. A task suspension is an
+// SV process suspension, and the C++ call stack freezes with it.
 //
 // Suspension model — why weave_sv_wait contains no fork:
 //   The port contract (src/core/port.hpp, guarantee 4) asks for edge semantics: a wait may report
@@ -226,33 +227,85 @@ package weave_pkg;
     return 1s;
   endfunction
 
-  // ── tick units ──────────────────────────────────────────────────────────
-  // A `time` argument crosses a scope boundary as a bare integer in the CALLER's timeunit;
-  // SystemVerilog converts nothing (verified on VCS: a 10ns literal passed from a 1ns module
-  // arrives here as 10, i.e. 1000× short of its 10^10 ticks). A bound is therefore a tick count,
-  // and these helpers are the unit-safe way to write one — the unit is explicit, and the ratio to
-  // this package's timeunit is derived from the same 1s literal the tick base comes from.
+  // ── time: one unit, femtoseconds ────────────────────────────────────────
+  // A duration is a signed int64 count of femtoseconds on both sides — the unit of the C++
+  // `duration` (include/weave/time.hpp) and of every SV argument that carries a duration. Ticks are
+  // this package's time resolution: they appear inside the wait/timer layer, and
+  // weave_sv_to_ticks / weave_sv_from_ticks are the only place the two meet.
   //
-  // The fine end is limited by the timeunit: a 1ns package cannot express a sub-ns duration, and
-  // the integer division yields 0 there (a bound of 0 never suspends) rather than a silent round.
-  function automatic longint weave_ticks_per_us();
-    return 1s / 1000000;
+  // A duration cannot ride on a `time` argument: a `time` value crosses a scope boundary as a bare
+  // integer in the CALLER's timeunit, and SystemVerilog converts nothing (verified on VCS: a 10ns
+  // literal passed from a 1ns module arrives here as 10, i.e. 1000× short of its 10^10 ticks).
+  // These constructors are therefore the only unit-safe way to write one, from any scope.
+  //
+  // Bounds mirror the C++ pair (src/core/time.cpp): to_ticks rounds up — a positive duration always
+  // waits at least one tick, so a sub-tick bound never turns into "do not wait" — and clamps a
+  // non-positive duration to 0 ticks; from_ticks saturates at the int64 ends instead of wrapping
+  // (int64 fs is ~2.56 h of simulated time).
+  //
+  // Every literal below is width-sized on purpose: an unsized decimal is 32-bit in VCS, and
+  // 10^15 truncates to a negative int — the same trap tests/weave_tb.sv documents on its own
+  // comparison.
+  localparam longint WEAVE_FS_PER_SEC = 64'd1000000000000000;
+  localparam longint WEAVE_FS_MAX = 64'h7FFF_FFFF_FFFF_FFFF;
+  localparam longint WEAVE_FS_MIN = 64'h8000_0000_0000_0000;
+
+  // Femtoseconds per tick: the inverse of the line above, exact for every timeunit that divides a
+  // second into 10^k (1ps → 1000).
+  function automatic longint weave_sv_fs_per_tick();
+    return WEAVE_FS_PER_SEC / weave_sv_ticks_per_sec();
+  endfunction
+
+  // Unit constructors, the spelling of the C++ literals (10_ns ↔ weave_ns(10)). An out-of-range
+  // count ends the run, the same verdict an out-of-range C++ literal gets at compile time — the
+  // count is never allowed to wrap.
+  function automatic longint weave_sv_scaled_fs(input longint n, input longint fs_per_unit);
+    if (n > 0 && n > WEAVE_FS_MAX / fs_per_unit)
+      weave_sv_fatal($sformatf("weave: duration exceeds int64 femtoseconds (~2.56 h): %0d", n));
+    if (n < 0 && n < WEAVE_FS_MIN / fs_per_unit)
+      weave_sv_fatal($sformatf("weave: duration exceeds int64 femtoseconds (~2.56 h): %0d", n));
+    return n * fs_per_unit;
+  endfunction
+
+  function automatic longint weave_s(input longint n);
+    return weave_sv_scaled_fs(n, WEAVE_FS_PER_SEC);
   endfunction
 
   function automatic longint weave_ms(input longint n);
-    return n * weave_ticks_per_us() * 1000;
+    return weave_sv_scaled_fs(n, 64'd1000000000000);
   endfunction
 
   function automatic longint weave_us(input longint n);
-    return n * weave_ticks_per_us();
+    return weave_sv_scaled_fs(n, 64'd1000000000);
   endfunction
 
   function automatic longint weave_ns(input longint n);
-    return n * weave_ticks_per_us() / 1000;
+    return weave_sv_scaled_fs(n, 64'd1000000);
   endfunction
 
   function automatic longint weave_ps(input longint n);
-    return n * weave_ticks_per_us() / 1000000;
+    return weave_sv_scaled_fs(n, 64'd1000);
+  endfunction
+
+  function automatic longint weave_fs(input longint n);
+    return n;
+  endfunction
+
+  // Duration → ticks: quotient plus remainder rather than (fs + per - 1) / per, because that
+  // addition itself can overflow near the top of the range.
+  function automatic longint weave_sv_to_ticks(input longint fs);
+    longint per;
+    if (fs <= 0) return 0;
+    per = weave_sv_fs_per_tick();
+    return fs / per + ((fs % per) != 0 ? 1 : 0);
+  endfunction
+
+  function automatic longint weave_sv_from_ticks(input longint ticks);
+    longint per;
+    per = weave_sv_fs_per_tick();
+    if (ticks > WEAVE_FS_MAX / per) return WEAVE_FS_MAX;
+    if (ticks < WEAVE_FS_MIN / per) return WEAVE_FS_MIN;
+    return ticks * per;
   endfunction
 
   // Current simulation time in ticks (timeunit=1ps → $time already counts in 1ps units).
@@ -260,6 +313,12 @@ package weave_pkg;
   // value would round the DPI return into a float.
   function automatic longint weave_sv_now_ticks();
     return longint'($time);
+  endfunction
+
+  // The same instant in the duration unit, so `weave_sv_now_fs() + weave_ns(10)` is a deadline in
+  // the arithmetic the C++ side uses, and `deadline - weave_sv_now_fs()` a remaining duration.
+  function automatic longint weave_sv_now_fs();
+    return weave_sv_from_ticks(weave_sv_now_ticks());
   endfunction
 
   function automatic void weave_sv_set_root_done_ev(input int ev_id);
@@ -430,21 +489,21 @@ package weave_pkg;
     endtask
 
     // Bounded form, the twin of the C++ `bool sv::Edge::wait(duration)`: hit = 1 when a fire released
-    // the wait, 0 when the bound ran out first. `bound` is a time value, so write a unit-suffixed
-    // literal (10ns, not 10000) — the simulator scales it, and the tick count weave_sv_wait takes is
-    // exactly this package's `time` resolution. A bound of zero is a query, answered without
-    // suspending: an edge latches nothing, so there is never anything to report. No abort leg: a
-    // testbench process has no task identity to cancel through.
-    // The bound is a tick count, not a duration: see weave_ps/weave_ns/weave_us/weave_ms, which
-    // scale an explicit unit to the backend time base from any testbench timescale. A non-positive
-    // bound answers without suspending.
-    task wait_edge_for(input longint timeout_ticks, output bit hit);
+    // the wait, 0 when the bound ran out first. The bound is a duration in femtoseconds, the unit of
+    // the C++ side — write it with weave_ns/weave_us/weave_ms (10_ns ↔ weave_ns(10)), which are
+    // unit-safe from any testbench timescale. A sub-tick duration rounds up to one tick, so a
+    // positive bound always waits; a non-positive one is a query, answered without suspending (an
+    // edge latches nothing, so there is never anything to report). No abort leg: a testbench process
+    // has no task identity to cancel through.
+    task wait_edge_for(input longint timeout_fs, output bit hit);
       int status;
-      if (timeout_ticks <= 0) begin
+      longint ticks;
+      ticks = weave_sv_to_ticks(timeout_fs);
+      if (ticks <= 0) begin
         hit = 1'b0;
         return;
       end
-      weave_sv_wait(id, timeout_ticks, -1, status);
+      weave_sv_wait(id, ticks, -1, status);
       hit = (status == 0) ? 1'b1 : 1'b0;
     endtask
   endclass

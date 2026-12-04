@@ -301,7 +301,7 @@ bool hit = clk.wait(10_ns);  // false when the bound expired first
 
 ```systemverilog
 bit hit;
-clk.wait_edge_for(weave_ns(10), hit);  // A tick count: 10ns would mean 10 ticks in a 1 ps package
+clk.wait_edge_for(weave_ns(10), hit);  // A duration in fs: 10_ns on the C++ side is weave_ns(10)
 ```
 
 Success looks like: both sides observe the same edges. The name is the binding — creation order

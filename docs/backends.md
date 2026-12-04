@@ -62,14 +62,19 @@ cancel through, so a deadline is the only way out of a wait nobody fires, and a 
 the archetypal ownerless caller. Both forms answer the same two ways — released, or the bound ran
 out first — and both answer a non-positive bound without suspending, since an edge latches nothing.
 
-A bound is a tick count on both sides, and the SystemVerilog spelling has to say so: a `time`
-argument crosses a scope boundary as a bare integer in the *caller's* timeunit — SystemVerilog
-converts nothing, so a `10ns` literal written in a module with `timeunit 1ns` arrives in the 1 ps
-package as `10`, a thousand times short. `weave_edge::wait_edge_for` therefore takes
-`longint timeout_ticks`, and `weave_ps` / `weave_ns` / `weave_us` / `weave_ms` scale an explicit
-unit into the backend time base from any scope. C++ needs no such helper: a `duration` literal
-(`10_ns`) carries its unit into the conversion, which is why the two spellings differ by more than
-syntax.
+A bound is a duration on both sides, and SystemVerilog has to be told the unit another way: a
+`time` argument crosses a scope boundary as a bare integer in the *caller's* timeunit —
+SystemVerilog converts nothing, so a `10ns` literal written in a module with `timeunit 1ns` arrives
+in the 1 ps package as `10`, a thousand times short (verified on VCS). The SV surface therefore
+speaks the same unit as the C++ `duration` — a signed int64 count of femtoseconds — and `weave_ns` /
+`weave_us` / `weave_ms` / `weave_s` build one from any scope: `10_ns` on the C++ side is
+`weave_ns(10)` here. The two units meet in exactly one place: `weave_sv_to_ticks` (round up, a
+non-positive duration → 0 ticks) and `weave_sv_from_ticks` (saturate at the int64 ends), which mirror
+`detail::to_ticks` / `detail::from_ticks`. `weave_sv_now_fs()` reports the clock in the same unit, so
+`weave_sv_now_fs() + weave_ns(10)` is a deadline and a difference of two is a duration. Everything
+below the DPI boundary — the `weave_sv_*` imports, the timer service — still counts ticks, and an
+out-of-range duration ends the run instead of wrapping, the verdict an out-of-range C++ literal gets
+at compile time.
 
 Only one direction of id exchange is cheap — a testbench cannot read a C++ variable, and C++ holds
 no symbol for a testbench function — so the *name* carries the binding and the id follows: a C++
