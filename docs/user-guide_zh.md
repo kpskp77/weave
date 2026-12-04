@@ -63,7 +63,10 @@
 
 `Task` 是**句柄**：拷贝句柄拷的是引用，不是任务。`id()` 是稳定身份（从不复用）；`get_name()`
 是你传入的诊断名。`current_task()` 返回正在执行的任务；在**任务上下文**之外——harness 链、done
-回调、后端 bootstrap 代码——返回 `nullopt`，而在那里调用阻塞式接口会抛 `std::logic_error`。
+回调、后端 bootstrap 代码——返回 `nullopt`。在那里，事件类等待（`sleep`、`Event`/`Pulse`/`sv::Edge`
+等待、`gather`，以及构建在 `Event` 之上的 `Lock`/`Semaphore`/`Barrier`/`Queue`/`Condition`）可以
+照常使用；任务生命周期调用（`Task::await`、`wait_for`、`timeout`、`wait`、`as_completed::next`、
+`TaskGroup::wait`）会结束运行。
 
 ### 取消是协作式的
 
@@ -104,8 +107,8 @@
 - **可恢复的误用抛异常。** 修一修还能重来的协议错误——未持锁时 `Lock::release`、信号量超量
   release、`as_completed::next` 已无任务可取、无效句柄——在改动任何状态之前抛
   `std::logic_error`（或 `Queue*` / `BrokenBarrierError` 等类型）。
-- **可证明的契约违例直接结束仿真。** 无任务上下文时调用阻塞接口、对自己 `Task::await()`、在
-  组内子任务里调 `TaskGroup::wait()`：核心打印
+- **可证明的契约违例直接结束仿真。** 无任务上下文时调用需要任务记录的生命周期接口、对自己
+  `Task::await()`、在组内子任务里调 `TaskGroup::wait()`、任务 body 里 `shield()` 自己：核心打印
   `weave: fatal: <what> (site <file:line>, task N '<name>')`，dump 等待图，再走后端的失败通道
   （`$fatal` / `SC_REPORT_FATAL`）终止仿真。没有异常可捕——诊断一旦被吞，看起来就只是
   “跑得慢”。
@@ -138,7 +141,7 @@
 | 级联取消 | 一组相关任务一起取消，通常不带 msg |
 | 交接 | `release()` 在同一次调用内把所有权直接交给队首 |
 | 插队 | 新到的调用者抢在排队等待者前面拿到资源；weave 原语杜绝插队 |
-| 无主等待 | 任务上下文之外的叶子等待（如测试台进程）；不可取消，但会出现在 `debug::snapshot()` 里，也能用 `wait(duration)` 限定等待时间 |
+| 无主等待 | 任务上下文之外的事件类等待（如测试台进程）；不可取消，但会出现在 `debug::snapshot()` 里，也能用原语的超时形式（如 `Event::wait(duration)`）限定等待时间 |
 | 等待图 | 此刻哪个任务阻塞在哪个事件上；`debug::snapshot()` 会打印它 |
 | 代理任务 | `shield()` 返回的任务：镜像内部任务的终态，但替它吸收取消 |
 | generation | `Pulse` 的 fire 计数，用于发现错过的边沿 |
@@ -497,7 +500,12 @@ class ExceptionGroup : public std::exception { /* exceptions() 按完成顺序 *
 ```cpp
 namespace debug {
   struct Waiter { int task_id; std::string task_name; int ev_id; duration since; };
-  struct Snapshot { std::vector<Waiter> waiters; std::vector<std::string> pending_tasks; };
+  struct OwnerlessWaiter { std::string primitive; int ev_id; duration since; };
+  struct Snapshot {
+    std::vector<Waiter> waiters;
+    std::vector<std::string> pending_tasks;
+    std::vector<OwnerlessWaiter> ownerless_waiters;
+  };
   Snapshot snapshot();
   std::vector<UnretrievedFailure> take_unretrieved_failures();
   void dump(const char* tag = "weave") noexcept;

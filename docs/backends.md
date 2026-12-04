@@ -110,8 +110,9 @@ at compile time.
 
 Only one direction of id exchange is cheap — a testbench cannot read a C++ variable, and C++ holds
 no symbol for a testbench function — so the *name* carries the binding and the id follows: a C++
-`sv::Edge` constructor registers the id it creates, `weave_edge::new` asks for it by name
-(`weave_sv_edge_id_`) and publishes its own only when C++ was not there yet (`weave_sv_edge_bind_`).
+`sv::Edge` constructor registers an id under its name, creating one only when C++ is the first side;
+`weave_edge::new` asks for it by name (`weave_sv_edge_id_`) and publishes its own only when C++ has
+not created one yet (`weave_sv_edge_bind_`).
 Either creation order therefore works, and `bound()` reports whether the testbench has claimed the
 name — always false under the SystemC backend, where an `Edge` is a plain `sc_event`, which is how a
 backend-agnostic payload decides whether to take its cross-language branch (cases1 and 4 in
@@ -156,25 +157,30 @@ How to run it by hand (for manual debugging; `just example-all` / `just test-all
 steps automatically):
 
 ```bash
-vcs -full64 -sverilog +incdir+sv sv/weave_pkg.sv tests/weave_tb.sv \
-    -sv_lib build/linux/x86_64/release/weave \
-    -sv_lib build/linux/x86_64/release/weave_examples_svdpi
-./simv   # expected output: "WEAVE TEST PASSED"
+vcs -full64 -sverilog -LDFLAGS "-Wl,--export-dynamic" \
+    +incdir+sv sv/weave_pkg.sv tests/weave_tb.sv
+# the payload links libweave.so, so the loader needs the build directory
+LD_LIBRARY_PATH=build/linux/x86_64/release ./simv -sv_root build/linux/x86_64/release \
+    -sv_lib libweave -sv_lib libweave_examples_svdpi
+# expected output: "WEAVE TEST PASSED"
 ```
 
 Automated regression: `tests/run-eda.sh` is the only VCS runner (a bash script in the simlog
-arrangement), executed by two phony xmake targets that differ only in payload:
+arrangement), executed by four phony xmake targets that differ only in payload and judgement:
 
 | Target | `-sv_lib` payload | Contents | Entry |
 |---|---|---|---|
 | `weave_smoke_svdpi_vcs` | `libweave_smoke_svdpi` | `tests/` assertion bodies | `just test-all` |
+| `weave_smoke_fatal_svdpi_vcs` | `libweave_fatal_svdpi` | a core contract violation (inverted judgement) | `just test-all` |
+| `weave_smoke_fatal_user_svdpi_vcs` | `libweave_fatal_user_svdpi` | a caller's `weave::fatal` verdict (inverted) | `just test-all` |
 | `weave_examples_svdpi_vcs` | `libweave_examples_svdpi` | `examples/` programs | `just example-all` |
 
 Being phony, the targets carry no link step, so each declares its payload as a normal
 `add_deps` (unlike the former C++ driver binary, which could not link the payload because of its
 undefined DPI symbols). The script locates vcs (`VCS_HOME`/`PATH`), compiles `sv/weave_pkg.sv` (which pulls in its fragments) plus
 `tests/weave_tb.sv`, runs simv with the payload, and judges Pass by the output marker
-`WEAVE TEST PASSED`; when vcs cannot be found it prints SKIP and exits with 0.
+`WEAVE TEST PASSED`; when vcs cannot be found it prints
+`[svdpi-test] skipped: no vcs on PATH` and exits with 0 (it probes `vcs` only, not IES).
 
 ## The SystemC backend
 
@@ -216,9 +222,12 @@ references that the dynamic linker resolves to that same copy at load time. Cons
 - Consumers need **no** `-fvisibility=default` and **no** `-rdynamic` (the repository's
   `weave_examples_sc` target has neither, and it still works in release mode with
   `-fvisibility=hidden`);
-- How to check: `nm -D <exe> | grep _ZTIN5weave` should be all `U` (undefined), with `D`/`V`
-  definitions appearing only in `libweave.so`; if `what()` is ever moved back to an inline
-  definition, definitions reappear here and `catch` regresses to mismatch;
+- How to check: the boundary types must stay undefined in the consumer —
+  `nm -D <exe> | grep _ZTIN5weave` should show `U` for `CancelledError`, `TimeoutError`,
+  `ExceptionGroup` and `BrokenBarrierError`, with their definitions only in `libweave.so`. A
+  payload that throws and catches its own `Queue*` exception may show that type's typeinfo as
+  `V`, so do not require a blanket "all `U`"; if `what()` is ever moved back to an inline
+  definition, definitions of the boundary types reappear and `catch` regresses to mismatch;
 - The cost: `CancelledError` thereby becomes a polymorphic type (with a virtual destructor, no
   longer trivially copyable); its invariants reduce to "borrowed view, no heap members, nothrow
   copy" (the `static_assert`s in `task.hpp` watch exactly these three things).
@@ -226,7 +235,8 @@ references that the dynamic linker resolves to that same copy at load time. Cons
 **Fatal report across the ABI**: the unrecoverable path (see the "Why contract violations are fatal"
 section of [architecture](architecture.md)) never throws, so it has no typeinfo to share. It leaves
 through `port::fatal`, which is backend-specific and therefore lives in the backend DSO: SVDPI calls
-`weave_sv_fatal_` (an `export "DPI-C" function` in `sv/weave_fatal.svh`, `$fatal(1, …)` — a function and
+`weave_sv_fatal_` (declared `export "DPI-C"` in `sv/weave_dpi.svh`, defined in `sv/weave_fatal.svh`,
+`$fatal(1, …)` — a function and
 not a task, so an SV function can call it too), SystemC calls
 `SC_REPORT_FATAL`. Both terminate the process, so no frame of the consumer's ever unwinds — which is
 precisely why a consumer cannot make a contract violation disappear.
@@ -271,13 +281,14 @@ the backend is the only layer that can tell the two parties apart.
   scope_sc_thread_semantics.cpp pins this). A scalar plus save/restore inside `port::wait` would only
   have isolated coroutines that suspend *through* the port, and would leave the parked task's value
   behind for anyone else.
-- Ownerless suspension: `port::wait` accepts `abort_id < 0` (no cancel leg) for exactly the leaf
-  waits that may run outside a task body (`sleep`, `Event::wait`, `Pulse::wait`, `sv::Edge::wait`).
+- Ownerless suspension: `port::wait` accepts `abort_id < 0` (no cancel leg) for exactly the
+  event-based waits that may run outside a task body (`sleep`, `Event`/`Pulse`/`sv::Edge` waits,
+  `gather`, and the `Event`-backed primitives `Lock`/`Semaphore`/`Barrier`/`Queue`/`Condition`).
   SystemC builds the wait without the abort leg; SV's `weave_sv_wait_` already handled
-  `abort_id < 0` because the package's own `weave_edge::wait_edge` uses that form. Everything else —
-  combinators and ownership-carrying primitives — still rejects an ownerless caller with
-  `std::logic_error("weave: blocking primitive outside task context")`: they hand a `TaskRecord` to a
-  queue head or need the cancel leg, so an ownerless waiter would never be handed off.
+  `abort_id < 0` because the package's own `weave_edge::wait_edge` uses that form. The
+  task-lifecycle operations (`Task::await`, `wait_for`, `timeout`, `wait`, `as_completed::next`,
+  `TaskGroup::wait`) still reject an ownerless caller — but through `detail::fatal_report`, not an
+  exception: they need the caller's `TaskRecord`, and a throw would unwind through a DPI export.
 - Consumption side (SVDPI) — the backend owns the DPI scope: every suspension, and
   `current_task()`, calls back into the package, and the engine resolves such a call through the DPI
   scope of the *calling process*. A consumer's testbench process imports its own package, usually not

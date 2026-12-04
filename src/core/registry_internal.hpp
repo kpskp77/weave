@@ -5,7 +5,7 @@
 namespace weave {
 namespace detail {
 
-// Creates and spawns the root task (the first registered test).
+// Creates and spawns the root task, which runs every registered test serially.
 // Returns the root task's done event id; -1 when no test is registered.
 int run_registered_test();
 

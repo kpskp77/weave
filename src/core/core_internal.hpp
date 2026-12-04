@@ -118,13 +118,13 @@ extern std::vector<OwnerlessWait> g_ownerless_waits;
 // can therefore never overwrite it. Non-suspending and non-throwing, unlike current().
 int current_id() noexcept;
 
-// Whether a suspension may happen outside a task context. Only leaf waits (sleep / Event::wait /
-// Pulse::wait / sv::Edge::wait) allow it: they are a bare backend wait, so an ownerless caller
-// loses nothing but cancellation — it still appears in the diagnostics through
-// g_ownerless_waits, and it may bound its wait with a timeout leg. Every combinator and every
-// ownership-carrying primitive (Lock/Semaphore/Barrier/Queue, Task::await, wait_for/timeout,
-// gather, ...) keeps rejecting it — they hand a TaskRecord to a queue head or need the cancel leg,
-// which an ownerless caller does not have.
+// Whether a suspension may happen outside a task context. Event-based waits (sleep, Event/Pulse/
+// sv::Edge waits, gather, and the Event-backed primitives Lock/Semaphore/Barrier/Queue/Condition)
+// allow it: they are a bare backend wait, so an ownerless caller loses nothing but cancellation —
+// it still appears in the diagnostics through g_ownerless_waits, and it may bound its wait with a
+// timeout leg. The task-lifecycle operations (Task::await, wait_for, timeout, wait,
+// as_completed::next, TaskGroup::wait) reject it: they need the caller's TaskRecord, so the
+// violation is reported through fatal_report.
 enum class Ownerless { Forbid, Allow };
 
 // "where the violation was detected" for fatal_report's site clause: file:line, plus the primitive

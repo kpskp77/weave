@@ -81,9 +81,9 @@ static_assert(std::is_nothrow_copy_constructible_v<CancelledError> &&
               "CancelledError must be cheap to throw: nothrow copy, no heap members");
 
 // A wait that can never be satisfied because the waiter is part of what it waits for is *not* an
-// exception: only the edges visible in the core are diagnosable — `Task::await()` on itself and
-// `TaskGroup::wait()` called from one of the group's own children — because those are the only
-// "who waits for whom" relations the bookkeeping knows. A cycle through Event set/wait (who will
+// exception: only the edges visible in the core are diagnosable — `Task::await()` on itself,
+// `TaskGroup::wait()` called from one of the group's own children, and `shield()` on the running
+// task — because those are the only "who waits for whom" relations the bookkeeping knows. A cycle through Event set/wait (who will
 // set the event this task is blocked on) is not expressible in the API surface, so it is not
 // diagnosed: that hang has to be surveyed instead (debug::snapshot(), see docs/architecture.md,
 // "Deadlock diagnostics").

@@ -12,7 +12,7 @@ C++ 测试逻辑 (WEAVE_TEST)
         │  公共 API (include/weave/)
         ▼
 核心状态管理 (src/core/) ── task/event/sync/time/registry + locks/queue/semaphore/barrier
-        │  唯一依赖：port.hpp（6 个原语 + 不挂起的 now_ticks / owner_task 查询
+        │  唯一依赖：port.hpp（7 个原语 + 不挂起的 now_ticks / owner_task 查询
         │  + set_owner_task 身份写入 + weave_task_main_ 派发入口）
         ▼
 后端适配器 (src/backend/) ── svdpi.cpp（默认）/ systemc.cpp
@@ -29,7 +29,7 @@ C++ 测试逻辑 (WEAVE_TEST)
 
 ## 端口契约
 
-`src/core/port.hpp` 的文件头注释是契约的完整描述，四条保证如下：
+`src/core/port.hpp` 的文件头注释是契约的完整描述，五条保证如下：
 
 1. **进程模型**：`spawn(id)` 创建一个仿真进程来执行 `weave_task_main_(id)`；子进程要等父进程走到下一个
    挂起点（或结束）才运行——等同于 asyncio `create_task` 的“已调度，但不立即执行”。
@@ -43,8 +43,10 @@ C++ 测试逻辑 (WEAVE_TEST)
 3. **一次性事件**：`create/trigger/destroy`；`trigger` 绝不能指向一个已被销毁的 id。
 4. **唯一的挂起点** `wait(ev, timeout, abort, status)`：事件、超时、取消三条通道竞争，同一时刻有多条
    就绪时**取消优先**。`ev_id < 0` 表示没有事件通道，`timeout_ticks < 0` 表示没有超时通道，
-   `abort_id < 0` 表示没有取消通道（此时 status 绝不会报 2）——无主叶子等待用的就是这个形式；
+   `abort_id < 0` 表示没有取消通道（此时 status 绝不会报 2）——无主等待用的就是这个形式；
    三条通道全关的等待会被拒绝。
+5. **致命终止**：`fatal(msg)` 通过后端自己的失败通道报告不可恢复的违例，且永不返回；它是一次运行的
+   最后一次 port 调用。
 
 ## 关键设计决策
 
@@ -157,17 +159,19 @@ weave 中断不了它，就不该装作能。
   CANCELLED——标志一直置到返回也会被兑现（见“为什么取消是协作式的”）——分块真正换来的是**在边界上
   就停**，而不是等整段跑完；收尾要等多久也由它决定，所以块的大小就是你承诺的响应粒度。
 
-**无主等待**是同一个问题的另一半，`backend_wait` 按“这个原语需不需要身份”来区分。叶子等待（`sleep`、
-`Event::wait`、`Pulse::wait`、`sv::Edge::wait`）允许没有身份：它退化为一次普通的后端等待，没有
-取消通道。它依旧可见：不属于任何任务，所以单独记在快照自己的无主列表里
-（`debug::snapshot().ownerless_waiters`，`debug::dump` 会打印），不会为它编造一个任务身份；终止
-报告上写的就是原语名和已等待时长。它唯一丢掉的是取消能力，而这一点在无主站点上本来就不存在——
-手上根本没有 `Task` 句柄，取消也无从发起。要退出无主等待，用带时限的 `wait(duration)` 即可，超时
-通道同样不需要身份。除此之外的一切——所有组合子、`Task::await`、
-带所有权的原语（`Lock`、`Semaphore`、`Barrier`、`Queue`）——对无主调用方一律**直接终止运行**：这类
-原语要么得把 `TaskRecord` 交给队首，要么得有取消通道；而在无主的调用点上抛异常，要么经使用方自己的
-DPI export 退栈（未定义行为），要么被人接住，最后照样打印通过标记。同一条终止路径也覆盖 body 返回
-**之后**的挂起（done 回调）：那会把终态记录挂进等待图，而且永远取消不了。身份本身由后端按仿真进程
+**无主等待**是同一个问题的另一半，`backend_wait` 按“这个操作需要从身份里拿到什么”来区分。不需要
+调用方记录的等待允许没有身份：`sleep`、`Event::wait`、`Pulse::wait`、`sv::Edge::wait`、`gather`，
+以及构建在 `Event` 之上的原语（`Lock`、`Semaphore`、`Barrier`、`Queue`、`Condition`）。它退化为一次
+普通的后端等待，没有取消通道；它依旧可见——不属于任何任务，所以单独记在快照自己的无主列表里
+（`debug::snapshot().ownerless_waiters`，`debug::dump` 会打印），不会为它编造任务身份；终止报告上
+写的就是原语名和已等待时长。它唯一丢掉的是取消能力，而这一点在无主站点上本来就不存在——手上根本
+没有 `Task` 句柄，取消也无从发起。原语的超时形式（`Event::wait(duration)`、`Pulse::wait(duration)`、
+`sv::Edge::wait(duration)`）同样不需要身份就能给等待设上限。任务生命周期操作——`Task::await`、
+`wait_for`、`timeout`、`wait`、`as_completed::next`、`TaskGroup::wait`——需要调用方的 `TaskRecord`
+来登记、观察任务或等待它落地，对无主调用方一律**直接终止运行**：在这种站点上抛异常，要么经使用方自己的 DPI
+export 退栈（未定义行为），要么被人接住，最后照样打印通过标记。done 回调运行时没有任务上下文
+（`weave_task_main_` 调用它们之前先把身份写成 0），所以同一条界线在这里也适用：基于事件的等待允许，
+生命周期调用终止运行。身份本身由后端按仿真进程
 保存（见下文“死锁诊断”的“相关的一致性规则”），正因如此，非任务的 `SC_THREAD` 才能在一个任务挂起
 期间回调进 weave，看到的是 `current_task() == nullopt`，而不是那个挂起任务的名字。
 
@@ -213,7 +217,7 @@ id 和句柄 id 比一下）、在组内某个子任务里调用 `TaskGroup::wai
 刻意**不**诊断的是经过 `Event` 的环：API 层面根本表达不出“谁会 set 我正在等的事件”——`Event` 是值
 对象，谁都可以 `set()`——core 硬要建这张图，只能靠猜。这类挂死只能“勘察”，无法“证明”：
 `debug::snapshot()`（include/weave/debug.hpp）导出等待图——唯一的阻塞点会记下 `TaskRecord::wait_ev`
-和 `wait_since`，快照因此能指出谁阻塞在哪个后端事件上、按仿真时间阻塞了多久，而且这两项由守卫回收，
+和 `wait_since`，快照因此能指出谁阻塞在哪个后端事件上、按仿真时间阻塞了多久，而且 `wait_ev` 由守卫回收，
 取消抛出时不会留下过期的等待者；`debug::dump()` 把图打印出来，由人或失败的测试来判断。同样的限制也
 适用于互相 `Task::await` 的环（`a` 等 `b`、`b` 等 `a`），以及经另一个任务的 `shield` 绕出来的环
 （`a` 屏蔽 `b`，而 `b` 在等 `a`）：这些边没有任何地方记录，core 只看得到终态事件。
@@ -223,8 +227,9 @@ id 和句柄 id 比一下）、在组内某个子任务里调用 `TaskGroup::wai
 测试台调用库的导出函数、同时另一个任务正处于冻结状态时，它看到的是“最后挂起的那个任务”。派发入口
 在 body 前后写入身份（`port::set_owner_task`，并保存旧值，使同一栈上嵌套的 body 结束后原样归还），
 并在 done 回调运行前清空，因此 `current_task()` 的含义就是“此刻正在执行的任务”，任务上下文之外返回
-`nullopt`。叶子等待（`sleep`、`Event::wait`、`Pulse::wait`、`sv::Edge::wait`）允许完全没有身份地
-运行：它退化为一次普通后端等待，没有取消通道，在快照里记入无主列表，而不是任务等待图。
+`nullopt`。事件类等待（`sleep`、`Event`/`Pulse`/`sv::Edge` 等待、`gather`、`Lock`、`Semaphore`、
+`Barrier`、`Queue`、`Condition`）允许完全没有身份地运行：它退化为一次普通后端等待，没有取消通道，
+在快照里记入无主列表，而不是任务等待图。上文的生命周期操作在这里终止运行。
 
 ### 契约违例为何直接终止运行
 
@@ -234,12 +239,13 @@ id 和句柄 id 比一下）、在组内某个子任务里调用 `TaskGroup::wai
 仿真器退栈进入那个 export 是未定义行为，weave 拦不住。类型层次在这里也没用——`catch (...)` 总是写
 得出来。
 
-所以 port 多了第五个原语 `port::fatal`：`detail::fatal_report`（src/core/task.cpp）把诊断拼好，
+所以 port 还有 `port::fatal`，它是运行结束前的最后一次 port 调用：`detail::fatal_report`
+（src/core/task.cpp）把诊断拼好，
 以 `critical` 级别写进 simlog——致命诊断本身就是关于仿真状态的报告，理应和其余 trace 走同一个流、
 同一个仿真时间戳（`WEAVE_SITE` 提供 `file:line`）：
 
 ```
-[           0 ps][weave.debug][critical] weave: fatal: a task cannot await itself (site src/core/task.cpp:185, task 2 'fatal_semantics')
+[           0 ps][weave.debug][critical] weave: fatal: a task cannot await itself (site src/core/task.cpp:222, task 2 'fatal_semantics')
 ```
 
 这样它才进得了仿真器自己的记录（SVDPI 的 sink 走 `vpi_printf`，所以 `simv -l run.log` 里能看到），
@@ -252,10 +258,12 @@ weave sink 都静音，诊断依然在——两条路都不会让一次运行被
 `tests/expect_fatal.sh` 和 `tests/run-eda.sh --expect-fatal` 以**反向**预期判定——诊断行必须出现，
 通过标记必须不出现。
 
-五处致命站点：可诊断的等待环（`Task::await()` 自己、组内子任务里的 `TaskGroup::wait()`、任务 body 里
-`shield()` 自己）、在没有 weave 任务的进程里调用阻塞原语、body 返回之后的挂起（done 回调）。其余
-调用方能恢复的误用——`Lock`/`Semaphore` 协议错误、`as_completed`/`TaskGroup` 误用、无效任务句柄——
-都在任何状态被改动之前抛出，仍然是普通的 `std::logic_error`。
+致命站点：三个可诊断的等待环（`Task::await()` 自己、组内子任务里的 `TaskGroup::wait()`、任务 body 里
+`shield()` 自己）、在没有 weave 任务的进程里调用需要 `TaskRecord` 的生命周期操作，以及防御性检查——
+仍带着终态身份的阻塞点。派发入口在 done 回调之前清空身份，所以回调里的事件类等待就是普通的无主
+等待；在那里调生命周期操作则终止运行。其余调用方能恢复的误用——`Lock`/`Semaphore` 协议错误、
+`as_completed`/`TaskGroup` 误用、无效任务句柄——都在任何状态被改动之前抛出，仍然是普通的
+`std::logic_error`。
 
 整条管线只有一个原语，不是两个：`detail::fatal_report(site, what)`（src/core/task.cpp）就是全部，
 `site` 说明这是谁的判断——core 的前提被破坏时传 `WEAVE_SITE`；公开的 `weave::fatal(why)`
@@ -286,7 +294,8 @@ asyncio.Event 的解法一样（它在 `set()` 时直接给当时 `_waiters` 里
 这段清理交给 `detail::on_scope_exit` 这类守卫：它的析构函数既不抛异常也不挂起——会挂起的守卫等于把
 清理变成第二个阻塞点，也就是退栈过程中第二个能被取消的地方。守卫覆盖到哪一步，取决于
 `CancelledError` 会不会逃出这个栈帧：`Event::wait()` / `Pulse::wait()` 是把异常抛出函数的，所以
-清标志和销毁事件这一对放在同一个守卫里（`src/core/sync.cpp` 里 asyncio.wait 组合子也是同一对写法）；
+解链和销毁这一对放在同一个守卫里；`src/core/sync.cpp` 里的 asyncio.wait 组合子（以及
+`AsCompleted::next`）多一个 `waiting` 标志，必须先清掉再销毁，因此它的守卫把两件事一起管；
 `TaskGroup::wait()` 就地捕获取消，等子任务全部结束才重抛，其间没有东西能逃出去，于是只给销毁这一步
 加守卫。
 
@@ -333,7 +342,8 @@ pulse 之后才开始等的等待者，会消费掉一个本不属于它的边�
    tick，而负 tick 在端口那边表示“没有超时通道”，放过去就是永久阻塞。
 2. **有符号量，非正时延按 0 处理**：`d1 - d2` 可以是负的（差值和偏移都是合法值），但交给 `sleep` /
    `wait_for` 的非正时延一律当 0 tick（≡ asyncio 的 `delay <= 0`，让出一次；因此 `wait_for` 会
-   立刻超时并取消任务）。钳制发生在 `to_ticks()`，它是负 tick 抵达后端前唯一的关口。
+   立刻超时并取消任务）。钳制发生在 `to_ticks()`，它是公共 API 和 SV 转换得到的时长进入后端的唯一
+   关口；core 内部传的 `-1` 哨兵不是时长，不会经过它。
 3. **只做整数缩放**：不碰浮点乘除，因为仿真时间必须可复现——浮点比例会在两端引入舍入差异；真需要
    比例就在整数域里换算（`n * d / 8`）。浮点操作数由 `= delete` 的模板在**编译期拒绝**（否则
    `d * 1.5` 会经隐式转换悄悄变成 `d * 1`，与内建类型的行为不同，还没有任何提示）；除以整数时向零
@@ -347,7 +357,7 @@ pulse 之后才开始等的等待者，会消费掉一个本不属于它的边�
 weave/time.hpp     duration（int64 飞秒）+ 字面量
 weave/task.hpp     Task / create_task / sleep / CancelledError
 weave/event.hpp    Event / Pulse
-weave/sv.hpp       sv::Edge（具名跨语言边沿；无依赖）
+weave/sv.hpp       sv::Edge（具名跨语言边沿；为时长构建在 time 之上）
 weave/debug.hpp    debug::snapshot / debug::dump / debug::take_unretrieved_failures
 weave/locks.hpp    Lock / LockGuard / Condition（通信原语，构建在 Event 之上）
 weave/queue.hpp    Queue<T> / PriorityQueue<T> / LifoQueue<T> + QueueEmpty / QueueFull /
@@ -367,7 +377,7 @@ weave.hpp          伞头：仅包含这一个文件即可获得完整公共 API
 `barrier.hpp` 不引入任何其他 weave 头（只引入 `<memory>` 这类依赖，以及 queue 需要的
 `weave/event.hpp`），因为共享的 `Event` / `Condition` 机制在它们各自的 `src/core/*.cpp` 翻译单元里。
 真正存在的包含链只向下指（`task → time`、`sync → task + time`、`queue → event`、
-`debug → task + time`、`sv → 无`）。
+`debug → time`、`sv → time`）。
 
 核心内部状态只存在于 `src/core/*_internal.hpp`（绝不出现在公共头里，也绝不出现在 src/ 之外）。
 

@@ -13,7 +13,7 @@ C++ test logic (WEAVE_TEST)
         │  public API (include/weave/)
         ▼
 core bookkeeping (src/core/) ── task/event/sync/time/registry + locks/queue/semaphore/barrier
-        │  only dependency: port.hpp (6 primitives + the non-suspending now_ticks / owner_task
+        │  only dependency: port.hpp (7 primitives + the non-suspending now_ticks / owner_task
         │  queries + the set_owner_task identity write + the weave_task_main_ dispatch entry)
         ▼
 backend adapters (src/backend/) ── svdpi.cpp (default) / systemc.cpp
@@ -34,7 +34,7 @@ simulation kernel (VCS/IES driven automatically, SystemC locally; another DPI si
 
 ## The port contract
 
-The header comment of `src/core/port.hpp` is the complete description of the contract; the four
+The header comment of `src/core/port.hpp` is the complete description of the contract; the five
 guarantees in summary:
 
 1. **Process model**: `spawn(id)` creates a simulation process that executes `weave_task_main_(id)`;
@@ -55,8 +55,10 @@ guarantees in summary:
 4. **Single suspension point** `wait(ev, timeout, abort, status)`: a three-legged race
    (event/timeout/cancel), with the **cancel leg winning** same-slot conflicts. `ev_id < 0` drops
    the event leg, `timeout_ticks < 0` drops the timeout leg, and `abort_id < 0` drops the cancel leg
-   (status then never reports 2) — the shape an ownerless leaf wait uses. A wait with all three legs
+   (status then never reports 2) — the shape an ownerless wait uses. A wait with all three legs
    off is rejected.
+5. **Fatal termination**: `fatal(msg)` reports an unrecoverable violation through the backend's own
+   failure channel and never returns; it is the last port call of a run.
 
 ## Key design decisions
 
@@ -205,20 +207,22 @@ Two cheaper alternatives are preferred when the blocking can be reshaped at all:
   the chunk size is the responsiveness you are promising.
 
 **Ownerless waits** are the second tier of the same problem, and `backend_wait` splits them by what
-the primitive does with the identity. Leaf waits (`sleep`, `Event::wait`, `Pulse::wait`,
-`sv::Edge::wait`) are allowed without one: they become a plain backend wait with no abort leg. They
-stay visible to the diagnostics — in the snapshot's own ownerless list
+the operation needs from the identity. A wait that needs no caller record is allowed without one:
+`sleep`, `Event::wait`, `Pulse::wait`, `sv::Edge::wait`, `gather`, and the primitives built on
+`Event` (`Lock`, `Semaphore`, `Barrier`, `Queue`, `Condition`). It becomes a plain backend wait with
+no abort leg, and it stays visible to the diagnostics — in the snapshot's own ownerless list
 (`debug::snapshot().ownerless_waiters`, printed by `debug::dump`) rather than as a task node, since
-no identity is invented for them; the fatal report then names the primitive and the wait age. What
-they lose is cancellation, which at an ownerless site is not a loss: there is no `Task` handle
-anyone could cancel through. A bounded leaf wait (`wait(duration)`) is what leaves one, and it needs
-no identity either — the timeout leg alone is enough. Everything else — every
-combinator, `Task::await`, ownership-carrying primitives (`Lock`, `Semaphore`, `Barrier`, `Queue`) —
-rejects an ownerless caller with a **fatal**: such a primitive hands a `TaskRecord` to a queue head
-or needs the cancel leg, and at an ownerless site an exception would unwind into the consumer's own
-DPI export (undefined behaviour) or be caught, leaving a run that still prints its pass marker. The
-same fatal covers a suspension *after* the body returned (a done callback), which would attach a
-terminal record to the wait graph and could never be cancelled. Identity itself is per process
+no identity is invented for it; the fatal report then names the primitive and the wait age. What it
+loses is cancellation, which at an ownerless site is not a loss: there is no `Task` handle anyone
+could cancel through. The timeout form of the primitive (`Event::wait(duration)`,
+`Pulse::wait(duration)`, `sv::Edge::wait(duration)`) still bounds the wait without an identity. The
+task-lifecycle operations — `Task::await`, `wait_for`, `timeout`, `wait`, `as_completed::next`,
+`TaskGroup::wait` — need the caller's `TaskRecord` to register, observe or land the task, and reject
+an ownerless caller with a **fatal**: at such a site an exception would unwind into the consumer's own
+DPI export (undefined behaviour) or be caught, leaving a run that still prints its pass marker.
+Done callbacks run with no task context (`weave_task_main_` publishes 0 before invoking them), so
+the same split applies there: event-based waits are allowed, lifecycle calls are fatal. Identity
+itself is per process
 (see "Related hygiene" under "Deadlock diagnostics"), which is what lets a non-task `SC_THREAD` call
 into weave while a task is parked and see `current_task() == nullopt` instead of the parked task's
 name.
@@ -272,9 +276,9 @@ blocked on" is not expressible in the API surface — `Event` is a value object 
 `set()` — so any attempt to build that graph from the core would be guesswork. That class of hang can only be
 surveyed, not proved: `debug::snapshot()` (include/weave/debug.hpp) exports the wait graph — the
 single blocking point records `TaskRecord::wait_ev` and `wait_since`, so a snapshot can say who is
-blocked on which backend event and for how long in simulation time, and retracts both through a guard
-so the cancellation throw cannot leave a stale waiter behind — and `debug::dump()` prints it,
-letting a human or a failing test decide. The same limit applies to a mutual
+blocked on which backend event and for how long in simulation time, and retracts `wait_ev` through a
+guard so the cancellation throw cannot leave a stale waiter behind (`wait_since` is not cleared) —
+and `debug::dump()` prints it, letting a human or a failing test decide. The same limit applies to a mutual
 `Task::await` cycle (`a` awaits `b` while `b` awaits `a`) and to a cycle built through another
 task's shield (`a` shields `b` while `b` awaits `a`): the edge is not recorded anywhere, only the
 terminal-state event is.
@@ -285,10 +289,11 @@ disturb the identity of a process that called into C++ from simulation code — 
 library export while another task is frozen used to see whatever task suspended last. The dispatch
 entry publishes the identity around the body (`port::set_owner_task`, saving the previous value so a
 body nested on the same stack gives it back) and clears it before done callbacks run, so
-`current_task()` means "the task executing right now" and returns `nullopt` outside a body. A leaf
-wait (`sleep`, `Event::wait`, `Pulse::wait`, `sv::Edge::wait`) is allowed to run with no identity at
-all: it becomes a plain backend wait with no cancel leg, and it appears in the snapshot's ownerless
-list instead of the task wait graph.
+`current_task()` means "the task executing right now" and returns `nullopt` outside a body. An
+event-based wait (`sleep`, `Event`/`Pulse`/`sv::Edge` waits, `gather`, `Lock`, `Semaphore`,
+`Barrier`, `Queue`, `Condition`) is allowed to run with no identity at all: it becomes a plain
+backend wait with no cancel leg, and it appears in the snapshot's ownerless list instead of the
+task wait graph. The task-lifecycle operations listed above are fatal there.
 
 ### Why contract violations are fatal
 
@@ -299,13 +304,13 @@ prints. At an ownerless site the situation is worse: the caller may be a consume
 through its own `export "DPI-C"`, and unwinding through the simulator into that export is undefined
 behaviour weave cannot guard. Type hierarchies do not help here — `catch (...)` exists.
 
-So the port has a fifth primitive, `port::fatal`: `detail::fatal_report` (src/core/task.cpp)
+So the port also has `port::fatal`, the last call of a run: `detail::fatal_report` (src/core/task.cpp)
 composes the diagnosis, logs it through simlog at `critical` — a fatal diagnosis is a report about
 simulation state, so it belongs in the same stream, with the same sim-time stamp, as the rest of the
 trace (`WEAVE_SITE` supplies `file:line`):
 
 ```
-[           0 ps][weave.debug][critical] weave: fatal: a task cannot await itself (site src/core/task.cpp:185, task 2 'fatal_semantics')
+[           0 ps][weave.debug][critical] weave: fatal: a task cannot await itself (site src/core/task.cpp:222, task 2 'fatal_semantics')
 ```
 
 which is what puts it into the simulator's own transcript (SVDPI's sink prints through `vpi_printf`,
@@ -321,11 +326,13 @@ status. The regression pins exactly that: `tests/fatal_semantics.cpp`
 expectation by `tests/expect_fatal.sh` and `tests/run-eda.sh --expect-fatal` — the headline must be
 present, the pass marker must be absent.
 
-The five fatal sites: a diagnosed wait cycle (`Task::await()` on itself, `TaskGroup::wait()` from one
-of the group's own children, `shield()` on the running task), a blocking primitive in a process
-running no weave task, and a suspension after the body returned (a done callback). Everything else that a caller can recover from
-— `Lock`/`Semaphore` protocol errors, `as_completed`/`TaskGroup` misuse, an invalid task handle — is
-thrown before any state is mutated and stays an ordinary `std::logic_error`.
+The fatal sites: the three diagnosed wait cycles (`Task::await()` on itself, `TaskGroup::wait()` from
+one of the group's own children, `shield()` on the running task), a task-lifecycle blocking call in
+a process running no weave task, and, defensively, a blocking point that still carries a terminal
+task identity. The dispatch entry clears the identity before done callbacks, so a callback doing an
+event-based wait is an ordinary ownerless wait; a lifecycle call there is fatal. Everything else a
+caller can recover from — `Lock`/`Semaphore` protocol errors, `as_completed`/`TaskGroup` misuse, an
+invalid task handle — is thrown before any state is mutated and stays an ordinary `std::logic_error`.
 
 There is one run-ending primitive, not two: `detail::fatal_report(site, what)` (src/core/task.cpp) is
 the whole pipeline, and `site` says whose verdict it carries — `WEAVE_SITE` for a broken premise of
@@ -362,9 +369,10 @@ reasoning stays in the header comment of `src/core/event.cpp`.
 That cleanup is held by `detail::on_scope_exit`, a guard whose destructors neither throw nor suspend
 — a guard that could suspend would turn cleanup into a second blocking point, i.e. a second place to
 be cancelled inside an unwind. How much the guard covers depends on whether a `CancelledError` can
-escape the frame: `Event::wait()` / `Pulse::wait()` throw out of the function, so the flag reset and
-the destruction are one pair inside a single guard (the asyncio.wait combinator in
-`src/core/sync.cpp` has the same pair), while `TaskGroup::wait()` catches the cancellation in place
+escape the frame: `Event::wait()` / `Pulse::wait()` throw out of the function, so the unlink-and-destroy
+cleanup is one guard; the asyncio.wait combinator in `src/core/sync.cpp` (and `AsCompleted::next`)
+has an extra `waiting` flag that must be cleared before destroying, so its guard carries both, while
+`TaskGroup::wait()` catches the cancellation in place
 and rethrows only after its children have drained — nothing can escape between those steps, so only
 the event destruction needs guarding.
 
@@ -426,7 +434,8 @@ be computed from runtime variables (`rounds * 100_ns`). Three constraints:
    (differences/offsets are legitimate values), but a non-positive duration handed to `sleep` /
    `wait_for` is always treated as 0 ticks (≡ asyncio's `delay <= 0`, which yields once; `wait_for`
    therefore times out immediately and cancels the task). The clamp point is `to_ticks()`, the sole
-   gate through which a negative tick could reach the backend.
+   gate for durations entering from the public API or the SV conversion; the core's internal `-1`
+   sentinels are not durations and never reach it.
 3. **Integer scaling only**: no floating-point multiply/divide, because simulation time must be
    reproducible — a floating-point ratio introduces rounding differences on both ends; when a ratio
    is needed, convert in the integer domain first (`n * d / 8`). Floating-point operands are
@@ -442,7 +451,7 @@ Dependencies point downwards, and every public header must compile standalone:
 weave/time.hpp     duration (int64 femtoseconds) + literals
 weave/task.hpp     Task / create_task / sleep / CancelledError
 weave/event.hpp    Event / Pulse
-weave/sv.hpp       sv::Edge (named cross-language edge; no dependencies)
+weave/sv.hpp       sv::Edge (named cross-language edge; built on time for duration)
 weave/debug.hpp    debug::snapshot / debug::dump / debug::take_unretrieved_failures
 weave/locks.hpp    Lock / LockGuard / Condition (communication primitive, built on Event)
 weave/queue.hpp    Queue<T> / PriorityQueue<T> / LifoQueue<T> + QueueEmpty / QueueFull /
@@ -463,7 +472,7 @@ weave.hpp          umbrella: including this file alone yields the whole public A
 `semaphore.hpp` / `barrier.hpp` pull in no other weave header (only `<memory>`-class dependencies
 and `weave/event.hpp` for the queue), because the shared `Event` / `Condition` machinery lives in
 their `src/core/*.cpp` TUs. The include chain that does exist points downwards only (`task → time`,
-`sync → task + time`, `queue → event`, `debug → task + time`, `sv → nothing`).
+`sync → task + time`, `queue → event`, `debug → time`, `sv → time`).
 
 Core internal state lives only in `src/core/*_internal.hpp` (never in public headers, never outside
 src/).

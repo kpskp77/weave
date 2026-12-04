@@ -138,25 +138,29 @@ wait 不挂起就作答，迟到的 `fire()` 只是空操作，不会写到已�
 手动运行方式（用于调试；`just example-all` / `just test-all` 会自动执行同样的步骤）：
 
 ```bash
-vcs -full64 -sverilog +incdir+sv sv/weave_pkg.sv tests/weave_tb.sv \
-    -sv_lib build/linux/x86_64/release/weave \
-    -sv_lib build/linux/x86_64/release/weave_examples_svdpi
-./simv   # 预期输出："WEAVE TEST PASSED"
+vcs -full64 -sverilog -LDFLAGS "-Wl,--export-dynamic" \
+    +incdir+sv sv/weave_pkg.sv tests/weave_tb.sv
+# payload 依赖 libweave.so，动态加载器要能找到构建目录
+LD_LIBRARY_PATH=build/linux/x86_64/release ./simv -sv_root build/linux/x86_64/release \
+    -sv_lib libweave -sv_lib libweave_examples_svdpi
+# 预期输出："WEAVE TEST PASSED"
 ```
 
-自动化回归：`tests/run-eda.sh` 是唯一的 VCS 运行脚本（沿用 simlog 项目的做法），由两个只有
-payload 不同的 phony xmake 目标驱动：
+自动化回归：`tests/run-eda.sh` 是唯一的 VCS 运行脚本（沿用 simlog 项目的做法），由四个 phony
+xmake 目标驱动；它们只有 payload 与判定方向不同：
 
 | 目标 | `-sv_lib` payload | 内容 | 入口 |
 |---|---|---|---|
 | `weave_smoke_svdpi_vcs` | `libweave_smoke_svdpi` | `tests/` 断言体 | `just test-all` |
+| `weave_smoke_fatal_svdpi_vcs` | `libweave_fatal_svdpi` | core 契约违例（反向判定） | `just test-all` |
+| `weave_smoke_fatal_user_svdpi_vcs` | `libweave_fatal_user_svdpi` | 调用方的 `weave::fatal`（反向判定） | `just test-all` |
 | `weave_examples_svdpi_vcs` | `libweave_examples_svdpi` | `examples/` 程序 | `just example-all` |
 
 由于是 phony 目标，不存在链接步骤，因此各自用普通的 `add_deps` 声明对 payload 的依赖（旧的
 C++ 驱动二进制则无法链接 payload——其中的 DPI 符号是未定义的）。脚本自行定位 vcs
 （`VCS_HOME` / `PATH`）、编译 `sv/weave_pkg.sv`（它会 include 各片段）与 `tests/weave_tb.sv`、
-带上 payload 运行 simv，并以输出中是否出现 `WEAVE TEST PASSED` 判定通过；找不到 vcs 时打印 SKIP
-并以 0 退出。
+带上 payload 运行 simv，并以输出中是否出现 `WEAVE TEST PASSED` 判定通过；找不到 vcs 时打印
+`[svdpi-test] skipped: no vcs on PATH` 并以 0 退出（只探测 `vcs`，不探测 IES）。
 
 ## SystemC 后端
 
@@ -191,9 +195,11 @@ linkage：每个用到该类型的翻译单元都会发出一个弱定义；又�
 
 - 使用方**不需要** `-fvisibility=default`，也**不需要** `-rdynamic`（仓库里的 `weave_examples_sc`
   两者都没有，且在 `-fvisibility=hidden` 的 release 模式下依然可用）；
-- 检查方式：`nm -D <exe> | grep _ZTIN5weave` 应全为 `U`（未定义），`D`/`V` 定义只出现在
-  `libweave.so` 中；一旦把 `what()` 改回内联定义，这些定义就会重新出现在可执行文件里，`catch` 也会
-  退化为不匹配；
+- 检查方式：边界类型在使用方必须保持未定义——`nm -D <exe> | grep _ZTIN5weave` 中
+  `CancelledError`、`TimeoutError`、`ExceptionGroup`、`BrokenBarrierError` 应为 `U`，定义只出现在
+  `libweave.so` 中；payload 自己抛出并接住的 `Queue*` 类型可能出现 `V`，所以不要把“全部为 `U`”当作
+  判据。一旦把 `what()` 改回内联定义，边界类型的定义就会重新出现在可执行文件里，`catch` 也会退化为
+  不匹配；
 - 代价：`CancelledError` 因此成为多态类型（带有虚析构，不再可平凡拷贝）；其不变量归结为“借用视图、
   无堆成员、拷贝不抛”（`task.hpp` 中的 `static_assert` 正好守着这三点）。
 
@@ -202,8 +208,8 @@ linkage：每个用到该类型的翻译单元都会发出一个弱定义；又�
 
 **跨 ABI 的 fatal 报告**：不可恢复路径（见 [architecture](architecture_zh.md) 的“契约违例为何直接
 终止运行”）从不抛异常，因此没有 typeinfo 需要共享。它经 `port::fatal` 离开，而这是后端相关的，因而
-实现在后端 DSO 中：SVDPI 调用 `weave_sv_fatal_`（`sv/weave_fatal.svh` 中的
-`export "DPI-C" function`，内部 `$fatal(1, …)`；用 function 而非 task，这样 testbench 里同为
+实现在后端 DSO 中：SVDPI 调用 `weave_sv_fatal_`（`export "DPI-C"` 声明在 `sv/weave_dpi.svh`，
+定义在 `sv/weave_fatal.svh`，内部 `$fatal(1, …)`；用 function 而非 task，这样 testbench 里同为
 function 的辅助例程也能调用它），SystemC 调用 `SC_REPORT_FATAL`。两者都直接终止进程，使用方的任何
 栈帧都不会退栈——这正是使用方无法把契约违例“消化掉”的原因。
 
@@ -235,11 +241,12 @@ function 的辅助例程也能调用它），SystemC 调用 `SC_REPORT_FATAL`。
   （`tests/scope_sc_thread_semantics.cpp` 专门覆盖这一点）。用标量加 `port::wait` 内的保存/恢复，
   只能隔离“通过端口挂起”的协程，并且会把冻结任务的旧值留在那里给后来者读到。
 - 无主挂起：`port::wait` 接受 `abort_id < 0`（没有取消一路），只给那些可能跑在任务 body 之外的
-  叶子等待使用（`sleep`、`Event::wait`、`Pulse::wait`、`sv::Edge::wait`）。SystemC 构造不带 abort
-  一路的等待；SV 的 `weave_sv_wait_` 本来就支持 `abort_id < 0`，包自己的 `weave_edge::wait_edge`
-  用的也是这种形式。其余全部——组合子与携带所有权的原语——仍以
-  `std::logic_error("weave: blocking primitive outside task context")` 拒绝无主调用方：它们要么把
-  `TaskRecord` 交给队首，要么需要取消一路，无主等待者永远不会被交接。
+  事件类等待使用（`sleep`、`Event`/`Pulse`/`sv::Edge` 等待、`gather`，以及构建在 `Event` 之上的
+  `Lock`/`Semaphore`/`Barrier`/`Queue`/`Condition`）。SystemC 构造不带 abort 一路的等待；SV 的
+  `weave_sv_wait_` 本来就支持 `abort_id < 0`，包自己的 `weave_edge::wait_edge` 用的也是这种形式。
+  任务生命周期操作（`Task::await`、`wait_for`、`timeout`、`wait`、`as_completed::next`、
+  `TaskGroup::wait`）仍然拒绝无主调用方，但走的是 `detail::fatal_report` 而不是异常：它们需要调用方
+  的 `TaskRecord`，而抛异常会穿过 DPI export 退栈。
 - 消费侧（SVDPI）——DPI 作用域由后端自己负责：每次挂起、以及会向后端询问的 `current_task()`，都要
   回调进包，而引擎是按**调用进程**的 DPI 作用域解析这次回调的。消费者的测试台进程只 import 自己的
   package（通常不是 `weave_pkg`），所以没有这层处理时，第一次这样的回调就会让 VCS 2018.09 以

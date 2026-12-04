@@ -35,6 +35,7 @@ differences from asyncio are listed under [known deviations](#known-deviations).
 | `Pulse` | — | Pure edge (no asyncio counterpart, so C++ naming): `fire()` wakes only the waiters present right now and keeps no flag; a fire before your `wait()` is *not* remembered; `generation()` lets a caller reconcile missed edges; the testbench has the same class as `weave_pulse` (`fire` / `wait_pulse` / `wait_pulse_for` / `generation` / `close`, which destroys the event) |
 | `sv::Edge` | — | Named cross-language edge (no asyncio counterpart, so C++ naming): `sv::Edge e{"clk"}` binds C++ and the SystemVerilog `weave_edge` to one event by name, in either creation order; `fire()`/`wait()` have `Pulse` semantics (a fire before the peer waits is lost); `bound()` tells whether the testbench claimed the name (false on the SystemC backend) |
 | `Lock` | `asyncio.Lock` | FIFO hand-off; `LockGuard` ≡ `async with lock` |
+| `Condition` | `asyncio.Condition` | Lock + `wait`/`notify`/`notify_all`; `wait()` re-acquires the lock before returning |
 | `Semaphore` | `asyncio.Semaphore` | Counting semaphore; `SemaphoreGuard` ≡ `async with semaphore` |
 | `BoundedSemaphore` | `asyncio.BoundedSemaphore` | Same as Semaphore; releasing past the bound throws `std::logic_error` (≡ `ValueError`); `BoundedSemaphoreGuard` ≡ `async with bounded_semaphore` |
 | `Barrier` | `asyncio.Barrier` | Fixed-party rendezvous |
@@ -52,7 +53,7 @@ differences from asyncio are listed under [known deviations](#known-deviations).
 | `ExceptionGroup` | `ExceptionGroup` (raised by `asyncio.TaskGroup`) | Aggregates a `TaskGroup`'s child failures, in completion order; even a single failure is wrapped |
 | `TimeoutError` | `TimeoutError` | Timeout signal; derives from `std::exception` |
 | `BrokenBarrierError` | `asyncio.BrokenBarrierError` | Barrier-broken/reset signal; derives from `std::runtime_error` (≡ `RuntimeError`) |
-| `QueueEmpty` / `QueueFull` / `QueueShutDown` | `asyncio.QueueEmpty` / `asyncio.QueueFull` / `asyncio.QueueShutDown` | Thrown by the `*_nowait` forms; derive from `std::runtime_error` (≡ `RuntimeError`) |
+| `QueueEmpty` / `QueueFull` / `QueueShutDown` | `asyncio.QueueEmpty` / `asyncio.QueueFull` / `asyncio.QueueShutDown` | `QueueEmpty`/`QueueFull` by the `*_nowait` forms, `QueueShutDown` also by blocking `put()`/`get()`; derive from `std::runtime_error` (≡ `RuntimeError`) |
 | `weave::fatal(why)` | — | Ends the run (no asyncio counterpart, so C++ naming): prints `weave: fatal: <why> (task N '<name>')`, dumps the wait graph and terminates through the backend's failure channel (`$fatal` / `SC_REPORT_FATAL`); never throws, never returns |
 | `WEAVE_TEST` + registry | pytest / assorted runners | No asyncio counterpart; driven by the backend bootstrap entry point |
 
@@ -61,16 +62,20 @@ differences from asyncio are listed under [known deviations](#known-deviations).
 Beyond the mapping table there are five structural differences; most misuse stems from these:
 
 - **Contract violations end the run**: the violations the core can prove are unrecoverable — a
-  diagnosed wait cycle, a blocking call in a process that runs no task, a suspension after a body
-  returned — terminate the simulation (`$fatal` / `SC_REPORT_FATAL`) after printing
+  diagnosed wait cycle (`Task::await()` on itself, `TaskGroup::wait()` from its own child,
+  `shield()` on the running task) and a task-lifecycle blocking call in a process that runs no task
+  — terminate the simulation (`$fatal` / `SC_REPORT_FATAL`) after printing
   `weave: fatal: <what> (site <file:line>, task N '<name>')` and dumping the wait graph. They are
   deliberately not exceptions: a `catch (...)` anywhere would turn a guaranteed hang into a run that
   merely looks slow, and at an ownerless site the unwind would go straight into the simulator
   through the consumer's own DPI export. Misuse the caller can recover from (`Lock`/`Semaphore`
   protocol errors, combinator misuse) still throws `std::logic_error`.
-- **No coroutine / await**: the combinators are ordinary blocking calls, not awaitables, and need a
-  task context (outside one they throw `std::logic_error`). Nothing returns a future: the default
-  `gather(...)` blocks until the tasks land or the first failure/cancellation and returns nothing.
+- **No coroutine / await**: the combinators are ordinary blocking calls, not awaitables. Event-based
+  operations — `sleep`, `Event`/`Pulse`/`sv::Edge` waits, `gather`, and `Lock`/`Semaphore`/`Barrier`/
+  `Queue`/`Condition` — also work without a task context; the task-lifecycle operations (`Task::await`,
+  `wait_for`, `timeout`, `wait`, `as_completed::next`, `TaskGroup::wait`) need one and end the run
+  through the fatal path otherwise. Nothing returns a future: the default `gather(...)` blocks until
+  the tasks land or the first failure/cancellation and returns nothing.
 - **No event loop object**: scheduling is carried by the simulation kernel. A task created by
   `create_task` starts running only **after the parent reaches its next real suspension point (or
   finishes)**, matching asyncio's `create_task` timing.
@@ -85,7 +90,8 @@ Beyond the mapping table there are five structural differences; most misuse stem
   the loop, and executor work cannot be stopped once started — except that weave's deadline legs are
   driven by the kernel, so `wait_for` still fires at `d` and only its landing waits out the block.
   Route such a region through `shield` (or convert the notification into an
-  `Event` / `sv::Edge`); outside a task body only leaf waits may suspend. See
+  `Event` / `sv::Edge`); outside a task body event-based waits (including `Lock`, `Semaphore`,
+  `Barrier`, `Queue` and `Condition`) may suspend, while task-lifecycle calls are fatal. See
   [architecture](docs/architecture.md#suspension-outside-weave-foreign-blocking-and-ownerless-waits).
   The mirror image is worse: a weave blocking point reached **under** simulator frames (a C++ body
   calls an SV export, which imports back into C++) cannot deliver a cancellation at all, because
@@ -122,7 +128,7 @@ A deadlock never times out, so the last resort is `weave::debug`: `debug::snapsh
 task wait graph — which backend event each live task is blocked on, and for how long in **simulation**
 time — and `debug::dump(tag)` logs it through simlog (`weave.debug`, info level), one line per
 task, plus one line per ownerless wait (a testbench process, `sc_main` or a non-task `SC_THREAD`
-parked in a leaf wait — those carry no task identity, so they get their own list). Neither suspends
+parked in an ownerless wait — those carry no task identity, so they get their own list). Neither suspends
 nor changes state, so both are callable from a done callback or the harness
 chain, and the dump shares the core trace's stream, sim-time stamp and `SIMLOG_LEVEL` switch
 (`SIMLOG_LEVEL="weave*=debug"` for the lifecycle trace). A snapshot describes a hang;
@@ -153,11 +159,11 @@ weave and every library it depends on are published as xmake packages in one rep
 Register the repository once — globally, or per project inside `xmake.lua`:
 
 ```console
-$ xrepo add-repo eda https://github.com:kpskp77/xmake-repo.git
+$ xrepo add-repo eda https://github.com/kpskp77/xmake-repo.git
 ```
 
 ```lua
-add_repositories("eda https://github.com:kpskp77/xmake-repo.git")
+add_repositories("eda https://github.com/kpskp77/xmake-repo.git")
 ```
 
 Then require weave; the `backend` config picks the kernel it is built against and pulls the matching
@@ -223,11 +229,13 @@ verified to compile cleanly under C++17/20/23.
 ## Directory layout
 
 ```
-include/weave/    Public API: weave.hpp (umbrella) + time/task/event/locks/semaphore/barrier/sync/test[/sc]
+include/weave/    Public API: weave.hpp (umbrella) + time/task/event/locks/semaphore/barrier/queue/
+                  sync/debug/sv/test[/sc]
 src/core/         Backend-agnostic core + port.hpp backend contract + config.hpp (internal macro)
 src/backend/      Backend adapters (exactly one, selected by macro): svdpi.cpp (default) / systemc.cpp
 sv/               SVDPI backend protocol, SV side (event table, three-legged wait, spawn)
-examples/         Per-domain demos of the whole public API + one end-to-end case (just example-all regression)
+examples/         Per-domain demos (tasks/time/events/locks/semaphores/barriers/queues/sync) + one
+                  end-to-end case (just example-all regression)
 tests/            Semantic self-check assertion bodies + the VCS runner script (tests/run-eda.sh)
                   with its SV testbench top (just test-all regression)
 docs/             user-guide.md / architecture.md / backends.md and their Chinese versions

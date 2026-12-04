@@ -114,8 +114,8 @@ int backend_wait(int ev_id, std::int64_t timeout_ticks, Ownerless ownerless,
       // into the simulator (undefined behaviour) or be swallowed and leave the run hanging.
       fatal_report(WEAVE_SITE,
                    "blocking primitive outside task context: this process runs no weave task "
-                   "(non-task processes may only use sleep/Event::wait/Pulse::wait/"
-                   "sv::Edge::wait)");
+                   "(non-task processes may only use event-based waits: sleep, Event/Pulse/"
+                   "sv::Edge, gather, Lock/Semaphore/Barrier/Queue/Condition)");
     // Ownerless leaf wait: the process runs no task body (a testbench process, a backend bootstrap
     // callback), so there is no TaskRecord to mark and nothing that could cancel the wait — the
     // abort leg is left out instead of attached to some task's event. It is still registered in the

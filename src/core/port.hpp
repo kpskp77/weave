@@ -18,12 +18,12 @@
 //   4. wait is the only suspension point: a three-legged race (event / timeout / cancel), with
 //      the cancel leg winning same-slot conflicts; status 0=event hit 1=timeout 2=cancelled.
 //      ev_id < 0 means no event leg; timeout_ticks < 0 means no timeout leg; abort_id < 0 means no
-//      cancel leg (status then never reports 2) — the shape an ownerless suspension uses.
+//      cancel leg (status then never reports 2) — the shape an ownerless wait uses.
 //   5. fatal is the last port call of a run: the core has detected an unrecoverable contract
-//      violation (a diagnosed wait cycle, a suspension with no task to suspend). It reports the
-//      message through the backend's own failure channel and terminates the simulation on the
-//      spot — it must never return and never unwind into the caller, so the run cannot continue
-//      past the violation and cannot be mistaken for a pass.
+//      violation (a diagnosed wait cycle, a task-lifecycle call with no task to suspend). It
+//      reports the message through the backend's own failure channel and terminates the simulation
+//      on the spot — it must never return and never unwind into the caller, so the run cannot
+//      continue past the violation and cannot be mistaken for a pass.
 //
 // Two queries are part of the contract as well: now_ticks and owner_task, neither of which
 // suspends. now_ticks must report the same tick unit ticks_per_sec describes — every absolute

@@ -73,7 +73,10 @@ its next blocking point — the same timing as asyncio's `create_task`. A task m
 `Task` is a **handle**: copying it copies the reference, not the task. `id()` is a stable identity
 (never recycled); `get_name()` is the diagnostic name you passed. `current_task()` returns the
 executing task, or `nullopt` outside a **task context** — the harness chain, done callbacks, and
-backend bootstrap code run without one, and blocking calls there throw `std::logic_error`.
+backend bootstrap code run without one. Event-based waits (`sleep`, `Event`/`Pulse`/`sv::Edge`
+waits, `gather`, and the `Event`-backed primitives `Lock`/`Semaphore`/`Barrier`/`Queue`/`Condition`)
+are allowed there; task-lifecycle calls (`Task::await`, `wait_for`, `timeout`, `wait`,
+`as_completed::next`, `TaskGroup::wait`) end the run.
 
 ### Cancellation is cooperative
 
@@ -119,8 +122,9 @@ they do not depend on the caller's handle outliving the scope.
 - **Recoverable misuse throws.** Protocol errors you can fix and retry — `Lock::release` while not
   held, `Semaphore` over-release, `as_completed::next` with nothing pending, an invalid handle —
   throw `std::logic_error` (or the `Queue*` / `BrokenBarrierError` types) before anything mutates.
-- **Proven contract violations end the run.** A blocking call with no task context, `Task::await()`
-  on itself, `TaskGroup::wait()` from its own child: the core prints
+- **Proven contract violations end the run.** A task-lifecycle blocking call with no task context,
+  `Task::await()` on itself, `TaskGroup::wait()` from its own child, `shield()` on the running task:
+  the core prints
   `weave: fatal: <what> (site <file:line>, task N '<name>')`, dumps the wait graph and terminates
   through the backend's failure channel (`$fatal` / `SC_REPORT_FATAL`). There is no exception to
   catch — a swallowed diagnosis is indistinguishable from a slow run.
@@ -153,7 +157,7 @@ registered tests serially in name order; any failure fails the run.
 | cascade cancellation | Cancelling a group of related tasks together, usually without a message |
 | hand-off | `release()` passing ownership directly to the queue head, inside the same call |
 | barging | A newly arriving caller taking a resource ahead of queued waiters; weave primitives prevent it |
-| ownerless wait | A leaf wait outside a task context (e.g. a testbench process); not cancellable, but reported by `debug::snapshot()` and boundable with `wait(duration)` |
+| ownerless wait | An event-based wait outside a task context (e.g. a testbench process); not cancellable, but reported by `debug::snapshot()` and boundable with the primitive's timeout form (e.g. `Event::wait(duration)`) |
 | wait graph | Which task is blocked on which event right now; `debug::snapshot()` exports it |
 | proxy task | The task `shield()` returns: mirrors the inner task but absorbs cancellation |
 | generation | `Pulse`'s fire counter, for detecting missed edges |
@@ -525,7 +529,12 @@ The subtle part, per combinator:
 ```cpp
 namespace debug {
   struct Waiter { int task_id; std::string task_name; int ev_id; duration since; };
-  struct Snapshot { std::vector<Waiter> waiters; std::vector<std::string> pending_tasks; };
+  struct OwnerlessWaiter { std::string primitive; int ev_id; duration since; };
+  struct Snapshot {
+    std::vector<Waiter> waiters;
+    std::vector<std::string> pending_tasks;
+    std::vector<OwnerlessWaiter> ownerless_waiters;
+  };
   Snapshot snapshot();
   std::vector<UnretrievedFailure> take_unretrieved_failures();
   void dump(const char* tag = "weave") noexcept;

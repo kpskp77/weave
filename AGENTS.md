@@ -48,12 +48,13 @@ just example-all  # example regression, both backends
 - Single backend by hand: `xmake f --backend=svdpi && xmake run weave_smoke_svdpi_vcs`, then
   `xmake f --backend=systemc && xmake run weave_smoke_sc`, then `xmake f --backend=svdpi`.
 - A new self-check target (a `weave_smoke_*` binary, or a `weave_smoke_*` phony target with an
-  `on_run` script such as `weave_smoke_svdpi_vcs`) goes into the `test-all` recipe of the `justfile`.
+  `on_run` script such as `weave_smoke_svdpi_vcs`) goes into `test-sc` or `test-vcs` in the
+  `justfile` (`test-all` only chains them).
 - Do not add custom xmake tasks: the build targets live in `xmake.lua`, the recipes in `justfile`.
 - `tests/` and `examples/` stay separated: examples link `libweave.so` only via `add_deps("weave")`
   and never inline core sources; no example is compiled into a `weave_smoke_*` payload, and vice
   versa.
-- Without VCS/IES, `tests/run-eda.sh` printing SKIP and returning 0 counts as a compile-only pass.
+- Without VCS, `tests/run-eda.sh` printing SKIP and returning 0 counts as a compile-only pass.
 
 ## Definition of done
 
@@ -68,23 +69,23 @@ just example-all  # example regression, both backends
 
 ### Blocking and cancellation
 
-- Through `backend_wait` you publish `TaskRecord::wait_ev` / `wait_since` and retract them through a
-  guard.
+- Through `backend_wait` you publish `TaskRecord::wait_ev` / `wait_since`; the guard retracts
+  `wait_ev` (`wait_since` is the age report and is not cleared).
 - `cancel(msg)` arms `cancel_armed`, records the msg, triggers the private abort event. Nothing else.
   `CancelledError(msg)` is injected at the blocking point.
 - Cascade cancellation of siblings passes an empty msg; injection and the rethrow at `await` keep the
   original.
-- Type hierarchy is frozen: `CancelledError` does not derive from `std::exception`; `TimeoutError`
-  derives from `std::runtime_error`.
+- Type hierarchy is frozen: `CancelledError` does not derive from `std::exception`; `TimeoutError`,
+  `ExceptionGroup` and `BrokenBarrierError` derive from `std::exception`.
 - `what()` and `~BrokenBarrierError` stay out-of-line. `CancelledError` stays polymorphic with a
   virtual destructor.
 
 ### Failures that end the run
 
 - Route them through `detail::fatal_report(WEAVE_SITE, what)` → `port::fatal`. Never `throw`, never
-  a bare `stderr` write. That covers: a blocking call with no task context (or after the body
-  returned), `Task::await()` on itself, `TaskGroup::wait()` from its own child, `shield()` on the
-  running task.
+  a bare `stderr` write. That covers: a task-lifecycle blocking call with no task context (or,
+  defensively, after the body returned), `Task::await()` on itself, `TaskGroup::wait()` from its own
+  child, `shield()` on the running task.
 - `fatal_report(nullptr, …)` is reserved for the public `weave::fatal`: a consumer's own
   unrecoverable verdict, never a core site.
 - Recoverable misuse throws `std::logic_error` before mutating anything: `Lock`/`Semaphore` protocol
@@ -223,7 +224,8 @@ stylua <changed .xmake>                                                    # .st
 - `add_requires` only at top-level scope in `xmake.lua`. For set_values options use
   `get_config(name) == "..."`, not `has_config(name, value)`.
 - No `-fvisibility=default` / `-rdynamic`. Verify cross-DSO `catch`: `nm -D <exe> | grep _ZTIN5weave`
-  must be all `U`.
+  must show `U` for the boundary types (`CancelledError`, `TimeoutError`, `ExceptionGroup`,
+  `BrokenBarrierError`); a payload's own thrown-and-caught `Queue*` may be `V`.
 - Every DPI import in `src/backend/svdpi.cpp` goes through the scope guard (cached
   `svGetScopeFromName("weave_pkg")`, caller's scope restored). Same for new imports.
 - Never let an exception leave an `import "DPI-C"`. A weave blocking point reachable under simulator

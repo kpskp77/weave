@@ -31,6 +31,7 @@ Weave 的 API 语义**遵循 asyncio**，下表是完整对照；与 asyncio 的
 | `Pulse` | — | 纯边沿（asyncio 没有对应设施，因此采用 C++ 命名）：`fire()` 只唤醒此刻在场的等待者，不留标志；先 fire 后 wait **不会**被记住；`generation()` 供调用方核对是否漏了边沿；测试台侧有同名类 `weave_pulse`（`fire` / `wait_pulse` / `wait_pulse_for` / `generation` / `close`，其中 `close` 销毁事件） |
 | `sv::Edge` | — | 具名跨语言边沿（asyncio 没有对应设施，因此采用 C++ 命名）：`sv::Edge e{"clk"}` 用名字把 C++ 与 SV 的 `weave_edge` 绑到同一个事件上，两种创建顺序都成立；`fire()`/`wait()` 与 `Pulse` 同语义（先 fire 后 wait 会丢失）；`bound()` 表示测试台是否已认领该名字（SystemC 后端恒为 false） |
 | `Lock` | `asyncio.Lock` | FIFO 交接；`LockGuard` ≡ `async with lock` |
+| `Condition` | `asyncio.Condition` | Lock + `wait`/`notify`/`notify_all`；`wait()` 返回前会重新持有锁 |
 | `Semaphore` | `asyncio.Semaphore` | 计数信号量；`SemaphoreGuard` ≡ `async with semaphore` |
 | `BoundedSemaphore` | `asyncio.BoundedSemaphore` | 与 Semaphore 相同；释放超过上界会抛 `std::logic_error`（≡ `ValueError`）；`BoundedSemaphoreGuard` ≡ `async with bounded_semaphore` |
 | `Barrier` | `asyncio.Barrier` | 固定参与方数量的会合点 |
@@ -48,7 +49,7 @@ Weave 的 API 语义**遵循 asyncio**，下表是完整对照；与 asyncio 的
 | `ExceptionGroup` | `ExceptionGroup`（由 `asyncio.TaskGroup` 抛出） | 聚合 `TaskGroup` 的子任务失败，按完成顺序排列；只有一个失败时也会打包成组 |
 | `TimeoutError` | `TimeoutError` | 超时信号；派生自 `std::exception` |
 | `BrokenBarrierError` | `asyncio.BrokenBarrierError` | 屏障被破坏或重置的信号；派生自 `std::runtime_error`（≡ `RuntimeError`） |
-| `QueueEmpty` / `QueueFull` / `QueueShutDown` | `asyncio.QueueEmpty` / `asyncio.QueueFull` / `asyncio.QueueShutDown` | 由 `*_nowait` 形式抛出；派生自 `std::runtime_error`（≡ `RuntimeError`） |
+| `QueueEmpty` / `QueueFull` / `QueueShutDown` | `asyncio.QueueEmpty` / `asyncio.QueueFull` / `asyncio.QueueShutDown` | `QueueEmpty`/`QueueFull` 由 `*_nowait` 形式抛出，`QueueShutDown` 还会由阻塞版 `put()`/`get()` 抛出；派生自 `std::runtime_error`（≡ `RuntimeError`） |
 | `weave::fatal(why)` | — | 主动终止运行（asyncio 没有对应设施，因此采用 C++ 命名）：打印 `weave: fatal: <why> (task N '<name>')`、dump 等待图，再经后端的失败通道（`$fatal` / `SC_REPORT_FATAL`）终止；不抛异常，也不返回 |
 | `WEAVE_TEST` + 注册表 | pytest / 各类 runner | asyncio 没有对应设施；由后端 bootstrap 入口点驱动 |
 
@@ -57,15 +58,18 @@ Weave 的 API 语义**遵循 asyncio**，下表是完整对照；与 asyncio 的
 除映射表之外还有五处结构性差异，绝大多数误用都源于此：
 
 - **契约违例直接终止运行**：core 能够证明的违例不可恢复——可诊断的等待环、在没有 weave 任务的进程里
-  调用阻塞原语、body 返回之后仍然挂起——都会先打印
+  调用需要任务记录的生命周期原语、对自己 `Task::await()`、在组内子任务里调 `TaskGroup::wait()`、
+  对自己调 `shield()`——都会先打印
   `weave: fatal: <what> (site <file:line>, task N '<name>')`、dump 等待图，然后终止仿真（`$fatal` /
   `SC_REPORT_FATAL`）。这些违例刻意不走异常：随便一个 `catch (...)` 都会把必然的挂死变成一次“只是有点
   慢”的运行；而在没有任务归属的调用点上退栈，会直接穿过使用方自己的 DPI export。调用方能够恢复的
   误用（`Lock`/`Semaphore` 协议错误、组合子误用）仍然抛 `std::logic_error`。
 
-- **没有协程，也没有 await**：组合子是普通的阻塞调用，不是 awaitable，并且必须在任务上下文中调用
-  （在任务外调用会抛 `std::logic_error`）。所有组合子都不返回 future：默认的 `gather(...)` 会阻塞到
-  任务结束或出现首个失败/取消，并且不返回值。
+- **没有协程，也没有 await**：组合子是普通的阻塞调用，不是 awaitable。事件类操作——`sleep`、
+  `Event`/`Pulse`/`sv::Edge` 等待、`gather`，以及 `Lock`/`Semaphore`/`Barrier`/`Queue`/`Condition`
+  ——没有任务上下文也能用；任务生命周期操作（`Task::await`、`wait_for`、`timeout`、`wait`、
+  `as_completed::next`、`TaskGroup::wait`）则需要，否则走 fatal 终止。所有组合子都不返回 future：
+  默认的 `gather(...)` 会阻塞到任务结束或出现首个失败/取消，并且不返回值。
 - **没有事件循环对象**：调度由仿真内核负责。`create_task` 创建的任务，要等**父任务到达下一个真正的
   挂起点（或结束）之后**才开始运行，与 asyncio `create_task` 的时序一致。
 - **取消不会拆栈**：`cancel()` 只置位标志并唤醒任务，`CancelledError` 在阻塞点注入，于是调用栈按普通
@@ -76,7 +80,8 @@ Weave 的 API 语义**遵循 asyncio**，下表是完整对照；与 asyncio 的
   等待图里没有节点），`wait_for` / `TaskGroup` 的收尾也只能等它返回之后才完成。asyncio 也一样——
   协程里跑同步阻塞代码会把事件循环卡死，交给执行器的活跑起来也停不下——差别只在 weave 的期限腿由
   内核驱动，`wait_for` 照样在 `d` 到点，只有最后等它落地这一段要等外部阻塞结束。这类区域应当交给
-  `shield`，或者把通知改成等 `Event` / `sv::Edge`；在任务之外则只允许叶子等待。见
+  `shield`，或者把通知改成等 `Event` / `sv::Edge`；在任务之外，事件类等待（包括 `Lock`、
+  `Semaphore`、`Barrier`、`Queue`、`Condition`）可以挂起，任务生命周期调用则直接终止运行。见
   [架构](architecture_zh.md#weave-管不到的挂起外部阻塞与无主等待)。反过来嵌套更糟：阻塞点位于
   **仿真器栈帧之下**（C++ body 调 SV export，export 又 import 回 C++）时，取消根本递不进去——
   抛出得穿过使用方自己的 `import "DPI-C"`，IEEE 1800 §35.9.2 禁止这样做，VCS 会以 `DPI-UED`
@@ -136,11 +141,11 @@ weave 以及它依赖的每一个库，都以 xmake 包的形式发布在同一�
 先注册仓库（全局注册一次，或在 `xmake.lua` 里按项目注册）：
 
 ```console
-$ xrepo add-repo eda https://github.com:kpskp77/xmake-repo.git
+$ xrepo add-repo eda https://github.com/kpskp77/xmake-repo.git
 ```
 
 ```lua
-add_repositories("eda https://github.com:kpskp77/xmake-repo.git")
+add_repositories("eda https://github.com/kpskp77/xmake-repo.git")
 ```
 
 然后依赖 weave；`backend` 配置决定它针对哪个内核构建，并顺带把对应的包拉进来：
@@ -196,11 +201,13 @@ payload；示例完全按用户的方式构建（只用公共头、链接 `libwe
 ## 目录结构
 
 ```
-include/weave/    公共 API：weave.hpp（伞头）+ time/task/event/locks/semaphore/barrier/sync/test[/sc]
+include/weave/    公共 API：weave.hpp（伞头）+ time/task/event/locks/semaphore/barrier/queue/
+                  sync/debug/sv/test[/sc]
 src/core/         与后端无关的核心 + port.hpp 后端契约 + config.hpp（内部宏）
 src/backend/      后端适配器（恰好一个，由宏选择）：svdpi.cpp（默认）/ systemc.cpp
 sv/               SVDPI 后端协议的 SV 侧（事件表、三路 wait、spawn）
-examples/         按领域划分的公共 API 演示 + 一个端到端用例（just example-all 回归）
+examples/         按领域划分的演示（任务/时间/事件/锁/信号量/屏障/队列/组合子）+ 一个端到端用例
+                  （just example-all 回归）
 tests/            语义自检断言体 + VCS 运行脚本（tests/run-eda.sh）及其 SV 测试顶层（just test-all 回归）
 docs/             user-guide.md / architecture.md / backends.md 及各自中文版
                   （user-guide_zh.md / architecture_zh.md / backends_zh.md），另有 README_zh.md

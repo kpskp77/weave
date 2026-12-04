@@ -265,8 +265,9 @@ time_point now() noexcept;
 // Suspends until backend time reaches `deadline` (≡ asyncio `loop.call_at`; the equivalent delay
 // form is `sleep(max(0, deadline - now()))`). A deadline at or before now() returns **without
 // suspending** — not even a 0-tick yield: there is nothing to wait for, and a caller that wants to
-// yield must say `sleep(0)`. Like every suspension point it must be called from a task context
-// (outside one it throws std::logic_error); `now()` is callable from anywhere.
+// yield must say `sleep(0)`. It is the deadline form of `sleep`, so it shares sleep's context
+// rules: an event-based wait, usable outside a task body, where the deadline is the only way to
+// leave it. `now()` is callable from anywhere.
 void wait_until(time_point deadline);
 
 namespace literals {
