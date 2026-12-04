@@ -11,6 +11,7 @@
 #include <cstdint>
 #include <stdexcept>
 #include <string>
+#include <type_traits>
 #include <weave/weave.hpp>
 
 #include "case_runner.hpp"
@@ -19,6 +20,14 @@ using namespace weave;
 using namespace weave::literals;
 using weave_test::report;
 using weave_test::run_case;
+
+// The point/span distinction is enforced by the type system: a duration never becomes a deadline
+// implicitly (that is what would let wait_until(5_ms) read as "t = 5 ms"). Only the explicit
+// time_point(duration) constructor crosses from a span to an instant.
+static_assert(!std::is_convertible_v<duration, time_point>,
+              "duration must not implicitly convert to time_point");
+static_assert(std::is_constructible_v<time_point, duration>,
+              "time_point must be explicitly constructible from duration");
 
 WEAVE_TEST(duration_semantics) {
   // case 1: addition/subtraction and compound assignment — concatenating/differencing two spans,
@@ -189,18 +198,18 @@ WEAVE_TEST(duration_semantics) {
   // case 10: the clock query (now) — non-decreasing, consistent with sleep: a suspension advances
   // it by at least the requested delay and by at most one rounding-up tick
   run_case(__func__, "case10", [&] {
-    const duration t0 = now();
+    const time_point t0 = now();
     if (now() < t0) throw std::logic_error("case10: the clock must not go backwards");
 
     sleep(3_ns);
-    const duration t1 = now();
+    const time_point t1 = now();
     if (t1 - t0 < 3_ns)
       throw std::logic_error("case10: sleep must advance the clock by at least the delay");
     if (t1 - t0 > 3_ns + 1_ps)
       throw std::logic_error("case10: sleep must not overshoot by more than one tick");
 
     // A sub-tick delay is rounded up, never dropped: the clock advances by one tick at most.
-    const duration before = now();
+    const time_point before = now();
     sleep(1_fs);
     const duration step = now() - before;
     if (step < 1_fs || step > 1_ps)
@@ -213,7 +222,7 @@ WEAVE_TEST(duration_semantics) {
   run_case(__func__, "case11", [&] {
     Event ran;
     auto t = create_task("child_sets_event", [&] { ran.set(); });
-    const duration before = now();
+    const time_point before = now();
     wait_until(now() - 1_ms);
     if (now() != before)
       throw std::logic_error("case11: an expired deadline must not advance time");

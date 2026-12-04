@@ -56,7 +56,7 @@ WEAVE_TEST(svdpi_scope_semantics) {
   run_case(__func__, "queries", [&] {
     const svScope scope = foreign_scope();
     ForeignScope foreign(scope);
-    if (now() < duration{}) throw std::logic_error("case1: now reported a negative clock");
+    if (now() < time_point{}) throw std::logic_error("case1: now reported a negative clock");
     if (!current_task().has_value()) throw std::logic_error("case1: task identity lost");
     if (svGetScope() != scope) throw std::logic_error("case1: weave did not restore the DPI scope");
   });

@@ -228,7 +228,7 @@ WEAVE_TEST(event_semantics) {
   // not touched by a later set() (the same invariant case4 pins for the unbounded form)
   run_case(__func__, "case11", [&] {
     Event ev;
-    const duration t0 = now();
+    const time_point t0 = now();
     bool woke = true;
     auto t = create_task("timed_out_waiter", [&] { woke = ev.wait(1_ms); });
     t.await();

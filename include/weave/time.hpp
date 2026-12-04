@@ -147,6 +147,29 @@ constexpr int64_t operator/(duration lhs, duration rhs) {
   return detail::checked_div(lhs.count(), rhs.count());
 }
 
+// Ordering: compare the femtosecond counts directly (a negative span sorts before a zero or
+// positive one). Defined on duration itself rather than reached through an implicit conversion —
+// the latter would compare two delays as if they were instants: the numbers match, the meaning does
+// not.
+constexpr bool operator==(duration lhs, duration rhs) {
+  return lhs.count() == rhs.count();
+}
+constexpr bool operator!=(duration lhs, duration rhs) {
+  return !(lhs == rhs);
+}
+constexpr bool operator<(duration lhs, duration rhs) {
+  return lhs.count() < rhs.count();
+}
+constexpr bool operator>(duration lhs, duration rhs) {
+  return rhs < lhs;
+}
+constexpr bool operator<=(duration lhs, duration rhs) {
+  return !(rhs < lhs);
+}
+constexpr bool operator>=(duration lhs, duration rhs) {
+  return !(lhs < rhs);
+}
+
 // Floating-point operands are always **rejected at compile time**: if `d * 1.5` went through an
 // implicit conversion to the integer overload it would silently become `d * 1` (a different
 // result from the built-in int64_t * 1.5, with no hint whatsoever). The deleted templates are
@@ -168,26 +191,22 @@ duration operator/(duration, T) = delete;
 // exist: consecutive statements between two suspension points observe the same `now()` (the
 // simulators' own time does not advance either until someone suspends).
 //
-// Reading the clock is the port's 7th primitive — the only non-suspending one. Every
-// deadline-bearing primitive above the core (periodic scheduling, timeout diagnostics, deadline
-// arithmetic) is built on it, which is why it belongs to the port contract even though nothing
-// suspends. The tick count itself stays below this header: its unit is the backend's
-// (port::ticks_per_sec, not part of the public contract), so a raw number would be unusable here —
-// it could neither be converted to a duration nor compared with anything the public API accepts.
-
-// Current simulation time as a duration since the epoch. Saturates at INT64_MAX instead of
-// throwing — this is a clock query, not arithmetic on caller-supplied values. Never decreases: a
-// backend query failure is frozen at the last observed value (0 before the first successful
-// query), so callers may rely on monotonicity.
-duration now() noexcept;
+// Reading the clock is one of the port's two non-suspending queries (port::now_ticks, alongside
+// owner_task). Every deadline-bearing primitive above the core (periodic scheduling, timeout
+// diagnostics, deadline arithmetic) is built on it, which is why it belongs to the port contract
+// even though nothing suspends. The tick count itself stays below this header: its unit is the
+// backend's (port::ticks_per_sec, not part of the public contract), so a raw number would be
+// unusable here — it could neither be converted to a duration nor compared with anything the
+// public API accepts.
 
 // An absolute point in time, stored as a duration since the epoch. The converting constructor is
-// deliberately implicit so a deadline reads naturally: `wait_until(now() + 1_ms)` (a duration
-// used where a deadline is expected is always "time since t = 0", never a delay).
+// explicit: a duration is a delay, and silently turning `wait_until(5_ms)` into "t = 5 ms" would
+// invert the meaning the two types exist to keep apart. Write `wait_until(now() + 5_ms)` for a
+// deadline relative to now, or `time_point(5_ms)` to state the same deadline absolutely.
 class time_point {
 public:
   constexpr time_point() = default;
-  constexpr time_point(duration since_epoch) : since_epoch_(since_epoch) {}
+  constexpr explicit time_point(duration since_epoch) : since_epoch_(since_epoch) {}
 
   constexpr duration time_since_epoch() const { return since_epoch_; }
 
@@ -236,6 +255,12 @@ constexpr bool operator<=(time_point lhs, time_point rhs) {
 constexpr bool operator>=(time_point lhs, time_point rhs) {
   return !(lhs < rhs);
 }
+
+// Current simulation time. Saturates at INT64_MAX instead of throwing — this is a clock query, not
+// arithmetic on caller-supplied values. Never decreases: a backend query failure is frozen at the
+// last observed value (0 before the first successful query), so callers may rely on monotonicity.
+// Never suspends, so it is callable from any context.
+time_point now() noexcept;
 
 // Suspends until backend time reaches `deadline` (≡ asyncio `loop.call_at`; the equivalent delay
 // form is `sleep(max(0, deadline - now()))`). A deadline at or before now() returns **without

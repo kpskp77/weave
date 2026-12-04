@@ -42,7 +42,9 @@ duration from_ticks(std::int64_t ticks) noexcept {
   }
 }
 
-std::int64_t now_ticks() noexcept {
+}  // namespace detail
+
+time_point now() noexcept {
   // Monotonic clamp: the contract only promises a query, not a perfectly monotonic one, and every
   // consumer of the clock (deadline arithmetic, elapsed-time measurement) would misbehave on a
   // value going backwards. A backend that fails the query leaves the clock frozen at the last
@@ -54,17 +56,11 @@ std::int64_t now_ticks() noexcept {
   } catch (...) {
     // Query unavailable: keep the last observed time (no exception may cross a DPI boundary).
   }
-  return last;
-}
-
-}  // namespace detail
-
-duration now() noexcept {
-  return detail::from_ticks(detail::now_ticks());
+  return time_point(detail::from_ticks(last));
 }
 
 void wait_until(time_point deadline) {
-  const duration remaining = deadline.time_since_epoch() - now();
+  const duration remaining = deadline - now();
   // Explicit early return rather than relying on to_ticks' 0-clamp: sleep(0) is a real yield, while
   // an expired deadline must not suspend at all.
   if (remaining.count() <= 0) return;

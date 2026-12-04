@@ -122,7 +122,7 @@ int backend_wait(int ev_id, std::int64_t timeout_ticks, Ownerless ownerless,
     // ownerless list so debug::snapshot/dump can report it; the ticket (not an index) keeps the
     // retraction correct if another ownerless wait is registered meanwhile.
     const std::uint64_t ticket = next_ownerless_ticket();
-    g_ownerless_waits.push_back(OwnerlessWait{ticket, primitive, ev_id, now_ticks()});
+    g_ownerless_waits.push_back(OwnerlessWait{ticket, primitive, ev_id, now()});
     auto retract = on_scope_exit([ticket] {
       auto& waits = g_ownerless_waits;
       waits.erase(std::remove_if(waits.begin(), waits.end(),
@@ -155,7 +155,7 @@ int backend_wait(int ev_id, std::int64_t timeout_ticks, Ownerless ownerless,
   // every way out of this function — the cancellation throw included, which is why it is a guard
   // rather than a statement after port::wait.
   me.wait_ev = ev_id;
-  me.wait_since = now_ticks();
+  me.wait_since = now();
   auto retract = on_scope_exit([&me] { me.wait_ev = -1; });
   // No identity juggling around the suspension: the identity is owned by the backend per process,
   // so a slice of another task (in its own process) cannot overwrite it, and this process is parked

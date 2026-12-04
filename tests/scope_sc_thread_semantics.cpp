@@ -121,7 +121,7 @@ WEAVE_TEST(scope_sc_thread_semantics) {
     bool woke = false;
 
     sc_core::sc_spawn([&] {
-      const duration t0 = now();
+      const time_point t0 = now();
       timed_out = !silent.wait(1_us);
       waited = now() - t0;
       parked.set();

@@ -29,7 +29,7 @@ WEAVE_TEST(sv_edge_semantics) {
     sv::Edge request{"cl_request"};
     sv::Edge ack{"cl_ack"};
     if (!request.bound() || !ack.bound()) return;  // No testbench (the SystemC backend)
-    const duration t0 = now();
+    const time_point t0 = now();
     request.fire();  // Ask; the testbench answers on the same edge 10ns later
     request.wait();
     if (now() - t0 != 10_ns)
@@ -172,7 +172,7 @@ WEAVE_TEST(sv_edge_semantics) {
     sv::Edge start{"unit_start"};
     sv::Edge done{"unit_done"};
     if (!start.bound()) return;  // No testbench (the SystemC backend)
-    const duration t0 = now();
+    const time_point t0 = now();
     start.fire();  // Release the 1ns consumer's tick-unit probe
     done.wait();   // Returns once its three bounds elapsed as the units say
     // The same interval, measured on this side: 10ns + 500ps + 10 raw ticks. Equal deltas is the

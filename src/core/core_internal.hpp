@@ -76,12 +76,12 @@ struct TaskRecord {
   std::string cancel_msg;
   std::vector<std::function<void()>> done_callbacks;
   // Current suspension point for the wait-graph diagnostics (include/weave/debug.hpp): the backend
-  // event the task is held on and the clock reading at which it blocked. wait_ev stays -1 for a
+  // event the task is held on and the simulation time at which it blocked. wait_ev stays -1 for a
   // PENDING/RUNNING task, so a snapshot can tell "blocked" from "not blocked" without a second
   // state field; the pair is cleared on every exit path from backend_wait, including the
   // cancellation throw.
   int wait_ev = -1;
-  std::int64_t wait_since = 0;
+  time_point wait_since;
 };
 
 // Defined in task.cpp. Index = id - 1: ids increase from 1 and are never recycled, hence a
@@ -106,7 +106,7 @@ struct OwnerlessWait {
   std::uint64_t ticket = 0;
   const char* primitive = nullptr;
   int ev_id = -1;  // Backend event id, or -1 for a timer-only wait (sleep)
-  std::int64_t since_ticks = 0;
+  time_point since;
 };
 
 // Defined in task.cpp. Read by debug::snapshot and debug::dump (the fatal report included), written
@@ -170,13 +170,10 @@ int backend_wait(int ev_id, std::int64_t timeout_ticks, Ownerless ownerless = Ow
 void dispatch_completed(TaskRecord& r);
 void add_done_callback(int id, std::function<void()> cb);
 
-// Defined in time.cpp: femtoseconds → backend ticks (rounded up; 0 stays 0), its inverse
-// (truncating; used by the wait-graph diagnostics to age a blocked task in simulation time), and
-// the monotonic-clamped tick clock. The clock is internal because a tick has no unit the public
-// API owns; the public clock is now(), which converts at the same tick rate.
+// Defined in time.cpp: femtoseconds → backend ticks (rounded up; 0 stays 0) and its truncating
+// inverse, used by now() to put the backend's tick reading back into the public unit.
 std::int64_t to_ticks(duration d);
 duration from_ticks(std::int64_t ticks);
-std::int64_t now_ticks() noexcept;
 
 }  // namespace detail
 }  // namespace weave

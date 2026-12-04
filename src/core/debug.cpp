@@ -1,7 +1,6 @@
 // Wait-graph diagnostics: walk the task bookkeeping and report who is blocked where, for how long.
-// Backend-agnostic — the elapsed time comes from the internal tick clock (detail::now_ticks),
-// never from a wall clock: simulation time is virtual, and in SVDPI a wall clock has no relation
-// to it at all.
+// Backend-agnostic — the elapsed time comes from the simulation clock (now()), never from a wall
+// clock: simulation time is virtual, and in SVDPI a wall clock has no relation to it at all.
 //
 // dump() reports through simlog ("weave.debug", info) instead of stderr: the lines are about
 // simulation state, so they carry the same sim-time stamp as the rest of the trace and obey the
@@ -20,7 +19,7 @@ namespace debug {
 
 Snapshot snapshot() {
   Snapshot snap;
-  const std::int64_t now = detail::now_ticks();
+  const time_point at = now();
   for (std::size_t i = 0; i < detail::g_tasks.size(); ++i) {
     const detail::TaskRecord& r = detail::g_tasks[i];
     if (detail::terminal(r.state)) continue;
@@ -35,17 +34,17 @@ Snapshot snapshot() {
     w.ev_id = r.wait_ev;
     // Negative elapsed is a clock quirk, not a fact about the wait: report "just started" instead
     // of a negative duration.
-    w.since = detail::from_ticks(std::max<std::int64_t>(0, now - r.wait_since));
+    w.since = std::max(duration{}, at - r.wait_since);
     snap.waiters.push_back(std::move(w));
   }
   // Non-task waiters: no TaskRecord, so they are collected separately rather than given a
-  // fabricated task id. A wait registered before now_ticks() was read may look one tick old — the
+  // fabricated task id. A wait registered before now() was read may look one tick old — the
   // max(0, ...) clamp covers that (and a clock quirk), the same way it does for tasks.
   for (const detail::OwnerlessWait& ow : detail::g_ownerless_waits) {
     OwnerlessWaiter w;
     w.primitive = ow.primitive != nullptr ? ow.primitive : "ownerless wait";
     w.ev_id = ow.ev_id;
-    w.since = detail::from_ticks(std::max<std::int64_t>(0, now - ow.since_ticks));
+    w.since = std::max(duration{}, at - ow.since);
     snap.ownerless_waiters.push_back(std::move(w));
   }
   return snap;
