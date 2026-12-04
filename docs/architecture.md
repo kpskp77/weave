@@ -194,7 +194,7 @@ Two cheaper alternatives are preferred when the blocking can be reshaped at all:
 
 - **Convert the notification instead of blocking on it**: let the SV side fire a shared
   `weave_edge` (`weave_edge::fire()`) instead of calling into a blocking export; the C++ side waits
-  on `sv::Edge::wait()` (or on an `Event::set()`). The wait is then a weave wait, so cancellation
+  on `sv::Edge::wait()` (or on an `Event::wait()`). The wait is then a weave wait, so cancellation
   and timeouts apply directly and no proxy is needed.
 - **Poll cooperatively between chunks**: a body that can break its work into steps may call
   `sleep(0)` between them. It passes through the blocking point, so an armed cancellation is
