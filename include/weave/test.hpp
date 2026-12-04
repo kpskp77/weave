@@ -1,7 +1,7 @@
 #pragma once
 
 // Test registration. Users define tests via WEAVE_TEST(name) { ... };
-// they are run by the backend bootstrap entry point (SVDPI: weave_start, reached from the
+// they are run by the backend bootstrap entry point (SVDPI: weave_start_, reached from the
 // package's weave_run task; SystemC: weave::sc::run()). All registered tests run serially in name
 // order (any failure fails the whole run); plusarg selection is left as a future extension.
 

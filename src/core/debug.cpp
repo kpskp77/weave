@@ -67,7 +67,7 @@ std::vector<UnretrievedFailure> take_unretrieved_failures() {
     } catch (const std::exception& e) {
       f.what = e.what();
     } catch (...) {
-      // A foreign throw (weave_task_main stores whatever is not CancelledError); there is no
+      // A foreign throw (weave_task_main_ stores whatever is not CancelledError); there is no
       // portable type name to show, so report the fact itself.
       f.what = "non-std exception";
     }

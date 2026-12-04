@@ -26,7 +26,7 @@ instead of guessing.
   `Event` or a preceding blocking point.
 - Port surface frozen: `spawn`, `create_event`, `trigger`, `destroy_event`, `ticks_per_sec`, `wait`
   (suspending); `now_ticks`, `owner_task` (queries); `set_owner_task` (identity write);
-  `weave_task_main` (dispatch). No DPI/SystemC/thread API in `src/core/`.
+  `weave_task_main_` (dispatch). No DPI/SystemC/thread API in `src/core/`.
 - Backend selection is the compile-time macro in `src/core/config.hpp` only. Public headers never
   branch on it.
 - A new backend is one macro-guarded `src/backend/*.cpp` plus a bootstrap entry point, with zero
@@ -137,7 +137,8 @@ just example-all  # example regression, both backends
 | New public diagnostic header (debug/…) | `include/weave/debug.hpp` + `src/core/debug.cpp` + umbrella include |
 | New event-domain primitive (Pulse/…) | `include/weave/event.hpp` + `src/core/event.cpp` |
 | New cross-language surface (sv/…) | `include/weave/sv.hpp` + `src/core/sv.cpp` + umbrella include |
-| New SV-side public class | `sv/weave_pkg.sv` + a probe in `tests/weave_tb.sv` driven by a `tests/sv_edge_semantics.cpp` case |
+| New SV-side public class | `sv/weave_<domain>.svh` (guarded) + its `` `include `` line in `sv/weave_pkg.sv` + a probe in `tests/weave_tb.sv` driven by a `tests/sv_edge_semantics.cpp` case |
+| New SV subject (state, helpers, a service) | its own guarded `sv/weave_<domain>.svh` + its `` `include `` line in `sv/weave_pkg.sv` |
 | New sync primitive (TaskGroup/shield/as_completed/…) | `include/weave/sync.hpp` + `src/core/sync.cpp` |
 | New communication primitive (Queue/Lock/Semaphore/…) | New public header `include/weave/<domain>.hpp` + include it from the umbrella |
 | New backend | `src/backend/<name>.cpp` (macro-guarded) + macro in `src/core/config.hpp` + xmake mapping |
@@ -151,6 +152,12 @@ just example-all  # example regression, both backends
 
 ## Naming
 
+- SVDPI has no package-level access control, so the two SV sides are spelled: a testbench-facing
+  name has no trailing underscore (`weave_run`, `weave_edge`, `weave_pulse`, `weave_ns`,
+  `weave_sv_now_fs`), every other SV identifier — package variable, function, task, DPI symbol on
+  either side of the boundary, class member — ends in exactly one and is `local` when it is a class
+  member. The C++ declaration of a DPI symbol spells the same suffixed name; never a `c_name`
+  mapping.
 - A primitive with an asyncio counterpart reuses its name, including the `Error` suffix
   (`CancelledError`, `TimeoutError`, `BrokenBarrierError`). Never a bare state noun. Check asyncio
   first, do not invent.
@@ -183,8 +190,8 @@ stylua <changed .xmake>                                                    # .st
 ```
 
 - Format only the files you changed.
-- Do not run verible on `sv/weave_pkg.sv` (its `->` statements break the parser); keep it manually
-  consistent with the same parameters.
+- Do not run verible on `sv/weave_pkg.sv` or the `sv/weave_*.svh` fragments (their `->` statements
+  break the parser); keep them manually consistent with the same parameters.
 
 ## Docs and commits
 
@@ -205,9 +212,9 @@ stylua <changed .xmake>                                                    # .st
 - A triggered event's state lingers: `backend_wait` destroys and recreates `abort_ev` after injecting
   cancellation, and combinators on raw port events keep a waiting flag so a trigger always has a
   waiter.
-- The SV wait is a synchronous registry write in `weave_sv_trigger` plus
-  `if (w_state[wd] == 0) @(w_evt[wd])` on the waiter's own event. Never `fork … join_any`, never `@ev`
-  on an event-table entry, never a level-sensitive `wait (w_state[wd] != 0)`.
+- The SV wait is a synchronous registry write in `weave_sv_trigger_` plus
+  `if (w_state_[wd] == 0) @(w_evt_[wd])` on the waiter's own event. Never `fork … join_any`, never `@ev`
+  on an event-table entry, never a level-sensitive `wait (w_state_[wd] != 0)`.
 - Timeouts only via the persistent timer service; deadlines in a min-heap, never a per-wake `foreach`
   scan, never a per-wait `#delay` leg.
 - `sc_main` needs C linkage (see `tests/sc_main.cpp`).

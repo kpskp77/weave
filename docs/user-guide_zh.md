@@ -268,9 +268,9 @@ clk.wait();          // 阻塞到测试台发出这条边沿
 ```
 
 ```systemverilog
-// 测试台侧（sv/weave_pkg.sv）
+// 测试台侧（sv/weave_edge.svh）
 weave_edge clk = new("clk");
-clk.fire();          // 或：->ev_table[clk.id]
+clk.fire();          // 触发与等待都走对象，id_ 不对外
 ```
 
 两边都不必干等到天荒：没有人 fire 时，两侧都提供了带上界的等待。

@@ -6,7 +6,7 @@
 //
 // Semantics every backend must guarantee:
 //   1. Process model: spawn(id) creates an independent simulation process that executes
-//      weave_task_main(id) (SVDPI: a fork...join_none process; SystemC: an sc_spawn dynamic
+//      weave_task_main_(id) (SVDPI: a fork...join_none process; SystemC: an sc_spawn dynamic
 //      process). The child is scheduled only after the parent hits its next suspension point
 //      (or finishes) — consistent with asyncio create_task's "scheduled, not run
 //      immediately".
@@ -32,17 +32,17 @@
 // stack: that is the only place where the answer exists (see the declaration below).
 //
 // Backend bootstrap entry points (not part of the port contract, each backend picks its own form):
-//   SVDPI  : extern "C" void weave_start()        —— called from systemverilog
-//   SystemC : int weave::sc::run()                 —— called from sc_main
+//   SVDPI  : extern "C" void weave_start_()  —— called from systemverilog
+//   SystemC: int weave::sc::run()            —— called from sc_main
 
 #include <cstdint>
 
-extern "C" void weave_task_main(int task_id);  // Task dispatch entry, implemented by the core
+extern "C" void weave_task_main_(int task_id);  // Task dispatch entry, implemented by the core
 
 namespace weave {
 namespace port {
 
-// Creates a simulation process that executes weave_task_main(task_id) (see the process model
+// Creates a simulation process that executes weave_task_main_(task_id) (see the process model
 // above).
 void spawn(int task_id);
 
@@ -74,7 +74,7 @@ std::int64_t now_ticks();
 // them apart, which is why the identity lives here and not in core bookkeeping.
 int owner_task();
 
-// Publishes owner_task's value; 0 clears it. Called by the core's dispatch entry (weave_task_main)
+// Publishes owner_task's value; 0 clears it. Called by the core's dispatch entry (weave_task_main_)
 // around every task body, and by nothing else.
 void set_owner_task(int task_id);
 

@@ -135,7 +135,7 @@ int backend_wait(int ev_id, std::int64_t timeout_ticks, Ownerless ownerless,
   }
   TaskRecord& me = g_tasks[static_cast<std::size_t>(id - 1)];
   if (terminal(me.state))
-    // The body already returned and the done callbacks are running (inside weave_task_main, after
+    // The body already returned and the done callbacks are running (inside weave_task_main_, after
     // the identity has been cleared for the outer context): a suspension here would attach a
     // terminal record to the wait graph and could never be cancelled.
     fatal_report(WEAVE_SITE,
@@ -322,12 +322,12 @@ CancelledError cancelled_with_msg(std::string_view msg) noexcept {
 
 // ── Task dispatch entry (called by each backend's processes) ────────────────────────────────────
 
-extern "C" void weave_task_main(int task_id) {
+extern "C" void weave_task_main_(int task_id) {
   auto& r = weave::detail::record(task_id);
   // The identity is the backend's, per simulation process (port::owner_task), so it is published
   // and restored here — through the port, because only the backend can write it. Saving the
   // previous value is what makes a body nested on this same stack (a harness calling
-  // weave_task_main from a cross-language callback) give the identity back to its caller; a slice
+  // weave_task_main_ from a cross-language callback) give the identity back to its caller; a slice
   // of a *different* task lives in its own process and cannot reach this value at all.
   const int saved_owner = weave::port::owner_task();
   weave::port::set_owner_task(task_id);

@@ -9,24 +9,25 @@
   // Two waits, mirroring the C++ pair: `wait_edge` (unbounded, needs the peer to fire) and
   // `wait_edge_for` (bounded — the only way out of a wait nobody fires).
   class weave_edge;
-    string name;
-    int id = -1;
+    // No user of this class has any business poking at these: the surface is the methods below.
+    local string name_;
+    local int id_ = -1;
 
     function new(string n);
-      name = n;
-      id   = weave_sv_edge_id(n);
-      if (id < 0) id = weave_sv_create_event();
-      weave_sv_edge_bind(n, id);  // Adopt-or-publish, and mark the name as claimed
+      name_ = n;
+      id_   = weave_sv_edge_id_(n);
+      if (id_ < 0) id_ = weave_sv_create_event_();
+      weave_sv_edge_bind_(n, id_);  // Adopt-or-publish, and mark the name as claimed
     endfunction
 
     function void fire();
-      weave_sv_trigger(id);
+      weave_sv_trigger_(id_);
     endfunction
 
     // Named wait_edge, not wait: `wait` is a SystemVerilog keyword and cannot be a method name.
     task wait_edge();
       int status;
-      weave_sv_wait(id, -1, -1, status);  // No timeout leg, no abort leg
+      weave_sv_wait_(id_, -1, -1, status);  // No timeout leg, no abort leg
     endtask
 
     // Bounded form, the twin of the C++ `bool sv::Edge::wait(duration)`: hit = 1 when a fire released
@@ -39,12 +40,12 @@
     task wait_edge_for(input longint timeout_fs, output bit hit);
       int status;
       longint ticks;
-      ticks = weave_sv_to_ticks(timeout_fs);
+      ticks = weave_sv_to_ticks_(timeout_fs);
       if (ticks <= 0) begin
         hit = 1'b0;
         return;
       end
-      weave_sv_wait(id, ticks, -1, status);
+      weave_sv_wait_(id_, ticks, -1, status);
       hit = (status == 0) ? 1'b1 : 1'b0;
     endtask
   endclass

@@ -7,11 +7,11 @@
 //
 // DPI boundary:
 //   imports (provided by SV): weave_sv_* — event table, three-legged wait, spawn, task identity
-//   exports (this file)     : weave_start / weave_test_status — tb bootstrap
-//                             weave_sv_edge_id / weave_sv_edge_bind — named cross-language
+//   exports (this file)     : weave_start_ / weave_test_status_ — tb bootstrap
+//                             weave_sv_edge_id_ / weave_sv_edge_bind_ — named cross-language
 //                             edges (include/weave/sv.hpp)
-//   exports (core)          : weave_task_main — task dispatch, reached indirectly by SV through
-//                             weave_sv_spawn's forked process
+//   exports (core)          : weave_task_main_ — task dispatch, reached indirectly by SV through
+//                             weave_sv_spawn_'s forked process
 
 #include <svdpi.h>
 
@@ -22,36 +22,36 @@
 #include "../core/registry_internal.hpp"
 
 extern "C" {
-// DPI imports (implemented in sv/weave_pkg.sv, provided by the SV side)
-void weave_sv_spawn(int task_id);
-void weave_sv_trigger(int ev_id);
-int weave_sv_create_event();
-void weave_sv_destroy_event(int ev_id);
-long long weave_sv_ticks_per_sec();
-long long weave_sv_now_ticks();
-// Task identity of the calling simulation process (0 = no task body); weave_sv_set_owner is called
+// DPI imports (implemented in the sv/weave_*.svh fragments, provided by the SV side)
+void weave_sv_spawn_(int task_id);
+void weave_sv_trigger_(int ev_id);
+int weave_sv_create_event_();
+void weave_sv_destroy_event_(int ev_id);
+long long weave_sv_ticks_per_sec_();
+long long weave_sv_now_ticks_();
+// Task identity of the calling simulation process (0 = no task body); weave_sv_set_owner_ is called
 // by the core dispatch entry and 0 clears the entry.
-int weave_sv_current_task();
-void weave_sv_set_owner(int task_id);
-void weave_sv_set_root_done_ev(int ev_id);
-int weave_sv_edge_id(const char* name);
-void weave_sv_edge_bind(const char* name, int ev_id);
-void weave_sv_wait(int ev_id, long long timeout_ticks, int abort_id, int* status);
-// Terminates the simulation through $fatal (see weave_sv_fatal in sv/weave_pkg.sv): the only way
-// the core can end a run it cannot continue, and the only one that keeps the report inside the
+int weave_sv_current_task_();
+void weave_sv_set_owner_(int task_id);
+void weave_sv_set_root_done_ev_(int ev_id);
+int weave_sv_edge_id_(const char* name);
+void weave_sv_edge_bind_(const char* name, int ev_id);
+void weave_sv_wait_(int ev_id, long long timeout_ticks, int abort_id, int* status);
+// Terminates the simulation through $fatal (see weave_sv_fatal_ in sv/weave_fatal.svh): the only
+// way the core can end a run it cannot continue, and the only one that keeps the report inside the
 // simulator's own failure channel.
-void weave_sv_fatal(const char* msg);
+void weave_sv_fatal_(const char* msg);
 }
 
 namespace weave {
 namespace port {
 
 // ── DPI scope fixing ────────────────────────────────────────────────────────────────────────────
-// The engine resolves a C++→SV call (an `export "DPI-C"` in sv/weave_pkg.sv) through the DPI scope
+// The engine resolves a C++→SV call (an `export "DPI-C"` in sv/weave_dpi.svh) through the DPI scope
 // of the calling process. A consumer's testbench process imports its own package, not weave_pkg, so
 // when C++ is reached through the consumer's own DPI import that scope has no `weave_sv_*` in it
 // and VCS 2018.09 aborts the whole run with
-//   Error-[DPI-DXFNF] … 'weave_sv_now_ticks' … is not defined or visible
+//   Error-[DPI-DXFNF] … 'weave_sv_now_ticks_' … is not defined or visible
 // on the first suspension or identity query. Every library embedding weave would otherwise have to
 // know, cache and restore weave's DPI scope around its own calls into weave — a backend detail
 // leaking into every consumer — so the backend does it here, at the only place that knows the
@@ -90,39 +90,39 @@ private:
 
 void spawn(int task_id) {
   const DpiScopeGuard scope;
-  weave_sv_spawn(task_id);
+  weave_sv_spawn_(task_id);
 }
 void trigger(int ev_id) {
   const DpiScopeGuard scope;
-  weave_sv_trigger(ev_id);
+  weave_sv_trigger_(ev_id);
 }
 int create_event() {
   const DpiScopeGuard scope;
-  return weave_sv_create_event();
+  return weave_sv_create_event_();
 }
 void destroy_event(int ev_id) {
   const DpiScopeGuard scope;
-  weave_sv_destroy_event(ev_id);
+  weave_sv_destroy_event_(ev_id);
 }
 std::int64_t ticks_per_sec() {
   const DpiScopeGuard scope;
-  return weave_sv_ticks_per_sec();
+  return weave_sv_ticks_per_sec_();
 }
 std::int64_t now_ticks() {
   const DpiScopeGuard scope;
-  return weave_sv_now_ticks();
+  return weave_sv_now_ticks_();
 }
 int owner_task() {
   const DpiScopeGuard scope;
-  return weave_sv_current_task();
+  return weave_sv_current_task_();
 }
 void set_owner_task(int task_id) {
   const DpiScopeGuard scope;
-  weave_sv_set_owner(task_id);
+  weave_sv_set_owner_(task_id);
 }
 void wait(int ev_id, std::int64_t timeout_ticks, int abort_id, int* status) {
   const DpiScopeGuard scope;
-  weave_sv_wait(ev_id, timeout_ticks, abort_id, status);
+  weave_sv_wait_(ev_id, timeout_ticks, abort_id, status);
 }
 
 void fatal(const char* msg) {
@@ -131,7 +131,7 @@ void fatal(const char* msg) {
   // continue. std::abort() only covers an engine whose $fatal returns anyway, so the [[noreturn]]
   // promise holds either way.
   const DpiScopeGuard scope;
-  weave_sv_fatal(msg);
+  weave_sv_fatal_(msg);
   std::abort();
 }
 
@@ -140,26 +140,26 @@ void fatal(const char* msg) {
 
 // ── DPI exports (called by the SV side) ────────────────────────────────────────
 
-extern "C" void weave_start() {
+extern "C" void weave_start_() {
   const int done_ev = weave::detail::run_registered_test();
   if (done_ev >= 0) {
-    weave_sv_set_root_done_ev(done_ev);
+    weave_sv_set_root_done_ev_(done_ev);
   }
 }
 
-extern "C" int weave_test_status() {
+extern "C" int weave_test_status_() {
   return weave::detail::root_status();
 }
 
 // Named cross-language edges (include/weave/sv.hpp): the testbench asks for the id C++ registered
 // under a name, and publishes the id it created itself. Declared to SystemVerilog in
-// sv/weave_pkg.sv as imports, so they must keep C linkage and a trivially convertible signature (a
+// sv/weave_dpi.svh as imports, so they must keep C linkage and a trivially convertible signature (a
 // DPI `string` argument arrives as a NUL-terminated const char*).
-extern "C" int weave_sv_edge_id(const char* name) {
+extern "C" int weave_sv_edge_id_(const char* name) {
   return weave::sv::lookup_edge(name);
 }
 
-extern "C" void weave_sv_edge_bind(const char* name, int ev_id) {
+extern "C" void weave_sv_edge_bind_(const char* name, int ev_id) {
   weave::sv::claim_edge(name, ev_id);
 }
 

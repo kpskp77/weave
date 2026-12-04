@@ -13,7 +13,7 @@ C++ 测试逻辑 (WEAVE_TEST)
         ▼
 核心状态管理 (src/core/) ── task/event/sync/time/registry + locks/queue/semaphore/barrier
         │  唯一依赖：port.hpp（6 个原语 + 不挂起的 now_ticks / owner_task 查询
-        │  + set_owner_task 身份写入 + weave_task_main 派发入口）
+        │  + set_owner_task 身份写入 + weave_task_main_ 派发入口）
         ▼
 后端适配器 (src/backend/) ── svdpi.cpp（默认）/ systemc.cpp
         │
@@ -31,7 +31,7 @@ C++ 测试逻辑 (WEAVE_TEST)
 
 `src/core/port.hpp` 的文件头注释是契约的完整描述，四条保证概述如下：
 
-1. **进程模型**：`spawn(id)` 创建一个仿真进程来执行 `weave_task_main(id)`；子进程要等父进程走到下一个
+1. **进程模型**：`spawn(id)` 创建一个仿真进程来执行 `weave_task_main_(id)`；子进程要等父进程走到下一个
    挂起点（或结束）才运行——等同于 asyncio `create_task` 的“已调度，但不立即执行”。
 2. **同一时刻只有一个活跃进程**：任意时刻至多一个进程在执行 C++ 状态维护代码，而且它不会被打断——
    任务主体一路跑到下一个阻塞点，中途没有任何进程能插进来。所以一个主体在两个阻塞点之间做的事，
@@ -59,7 +59,7 @@ C++ 测试逻辑 (WEAVE_TEST)
 `cancel()` 只干三件事：置位取消标志、记下 msg、触发私有的 abort 事件；真正的 `CancelledError` 是在
 阻塞点注入的。对任务进程使用 SV `disable` 或 `process::kill()` 是明令禁止的：在任意一点杀掉进程，
 C++ 调用栈都会从中间断开，RAII 展开不了，资源泄漏，内部状态也被破坏。（后端里唯一一处
-`disable fork` 属于定时器服务，见 `sv/weave_pkg.sv`：它只 disable 自己那段服务分支，碰不到别的
+`disable fork` 属于定时器服务，见 `sv/weave_timer.svh`：它只 disable 自己那段服务分支，碰不到别的
 等待者的栈帧。这是唯一有据可查的例外，不是疏漏。）这和 asyncio 的协作式取消是一回事：在 await 点抛出
 `CancelledError`，可以捕获，也可以不理——捕获后清理干净、正常返回的 body，最终状态就是 DONE。
 取消是请求，不是处决。请求没送到也一样算数：如果 body 正常结束时取消标志还置着（取消之后它再没碰到过
@@ -174,7 +174,7 @@ DPI export 退栈（未定义行为），要么被人接住，最后照样打印
 **仿真器栈帧之下的阻塞点**是第三种情况，和前两种不同：它不是“迟到”，而是直接毁掉整次运行。任务
 body 调用一个 `export "DPI-C"`，在里面又经 `import "DPI-C"` 回到 C++，就可能带着使用方的 SV 栈帧
 停在一个真正的 weave 等待上。这个等待是“有主”的——`WAITING`、`wait_ev` 已发布、取消通道已挂上——
-所以 `cancel()` 会触发 abort 事件，SV 进程在同一个时间片被唤醒（`weave_sv_wait` 算出
+所以 `cancel()` 会触发 abort 事件，SV 进程在同一个时间片被唤醒（`weave_sv_wait_` 算出
 `status = 2` 并返回）；能走到的也只到这一步——接下来要抛的 `CancelledError` 出不去。
 `backend_wait` 在回收守卫之后立刻抛异常，而它上面是 import 的 C++ 栈帧，再往上就是 DPI 边界。
 DPI 没有异常协议：IEEE 1800 §35.9.2 禁止 C++ 异常离开 imported subroutine，VCS 2018.09 会这样
@@ -244,7 +244,7 @@ C++ exceptions shall not propagate out of any imported subroutine.
 这样它才进得了仿真器自己的记录（SVDPI 的 sink 走 `vpi_printf`，所以 `simv -l run.log` 里能看到），
 也进得了使用方的文件 sink——直接写 `stderr` 两边都不会有。接着 `debug::dump("fatal")` 打印等待图，
 `detail::flush_trace()` 刷 sink，最后调 `port::fatal`，由各后端映射到自己的失败通道：SVDPI 调
-`sv/weave_pkg.sv` 里的 `weave_sv_fatal`（`$fatal(1, …)`，走既有的 DPI scope guard），SystemC 报
+`sv/weave_fatal.svh` 里的 `weave_sv_fatal_`（`$fatal(1, …)`，走既有的 DPI scope guard），SystemC 报
 `SC_REPORT_FATAL("weave", …)`。第二条通道会把同一行诊断再带一遍，所以就算 `SIMLOG_LEVEL` 把所有
 weave sink 都静音，诊断依然在——两条路都不会让一次运行被误当成通过。全程不展开栈，仿真以非零状态
 结束。回归测试盯的就是这一点：`tests/fatal_semantics.cpp`（故意自 await）编进独立的一组载荷，由

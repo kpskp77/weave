@@ -288,9 +288,9 @@ clk.wait();          // Blocks until the testbench fires the edge
 ```
 
 ```systemverilog
-// Testbench side (sv/weave_pkg.sv)
+// Testbench side (sv/weave_edge.svh)
 weave_edge clk = new("clk");
-clk.fire();          // Or: ->ev_table[clk.id]
+clk.fire();          // Fire and wait only through the object: its id_ stays private
 ```
 
 Neither language can wait forever on purpose: both sides offer a bounded wait for when nobody fires.

@@ -12,7 +12,7 @@
   //
   // `hit` is decided by the fire count, not by the wait status: the status leg uses the time-slot
   // sticky flag, which cannot tell a fire older than the wait apart from a fresh one (see the
-  // suspension model at the top of this file). `fires` moves only on a fire, so `generation()` means
+  // suspension model at the top of weave_pkg.sv). `fires_` moves only on a fire, so `generation()` means
   // the same thing as in C++; a close releases the waiters and is reported by `is_closed()`.
   //
   // close() releases the waiters it finds and only then destroys the event — an id must not vanish
@@ -20,38 +20,38 @@
   // handshake is an event, not a sleep.
   class weave_pulse;
     // No user of this class has any business poking at these: the surface is the methods below.
-    local int id = -1;
-    local longint fires = 0;
-    local int waiters = 0;
-    local int drain_id = -1;
-    local bit closed = 1'b0;
+    local int id_ = -1;
+    local longint fires_ = 0;
+    local int waiters_ = 0;
+    local int drain_id_ = -1;
+    local bit closed_ = 1'b0;
 
     function new();
-      id = weave_sv_create_event();
+      id_ = weave_sv_create_event_();
     endfunction
 
     function bit is_closed();
-      return closed;
+      return closed_;
     endfunction
 
     function longint generation();
-      return fires;
+      return fires_;
     endfunction
 
     function void fire();
-      if (closed) return;
-      fires++;
-      weave_sv_trigger(id);
+      if (closed_) return;
+      fires_++;
+      weave_sv_trigger_(id_);
     endfunction
 
     // Named wait_pulse, not wait: `wait` is a SystemVerilog keyword. Unbounded — a caller that must
     // not block uses wait_pulse_for, whose bound is the only way out of a wait nobody fires.
     task wait_pulse();
       int status;
-      if (closed) return;
-      waiters++;
-      weave_sv_wait(id, -1, -1, status);
-      leave();
+      if (closed_) return;
+      waiters_++;
+      weave_sv_wait_(id_, -1, -1, status);
+      leave_();
     endtask
 
     // Bounded form, the twin of the C++ `bool Pulse::wait(duration)`: the bound is a duration in
@@ -64,38 +64,38 @@
       longint ticks;
       longint base;
       hit = 1'b0;
-      if (closed) return;
-      ticks = weave_sv_to_ticks(timeout_fs);
+      if (closed_) return;
+      ticks = weave_sv_to_ticks_(timeout_fs);
       if (ticks <= 0) return;
-      base = fires;
-      waiters++;
-      weave_sv_wait(id, ticks, -1, status);
-      hit = ((fires != base) || closed) ? 1'b1 : 1'b0;
-      leave();
+      base = fires_;
+      waiters_++;
+      weave_sv_wait_(id_, ticks, -1, status);
+      hit = ((fires_ != base) || closed_) ? 1'b1 : 1'b0;
+      leave_();
     endtask
 
     // Idempotent. Releases the current waiters — they must wake up to observe the closed state — and
     // destroys the event, which is the whole point of owning the id.
     task close();
       int status;
-      if (closed) return;
-      closed = 1'b1;
-      weave_sv_trigger(id);
-      if (waiters > 0) begin
-        drain_id = weave_sv_create_event();
-        weave_sv_wait(drain_id, -1, -1, status);
-        weave_sv_destroy_event(drain_id);
-        drain_id = -1;
+      if (closed_) return;
+      closed_ = 1'b1;
+      weave_sv_trigger_(id_);
+      if (waiters_ > 0) begin
+        drain_id_ = weave_sv_create_event_();
+        weave_sv_wait_(drain_id_, -1, -1, status);
+        weave_sv_destroy_event_(drain_id_);
+        drain_id_ = -1;
       end
-      weave_sv_destroy_event(id);
-      id = -1;
+      weave_sv_destroy_event_(id_);
+      id_ = -1;
     endtask
 
     // One non-suspending step, so close() either finds a waiter still registered or finds the pulse
     // empty — never a half-decremented count.
-    local function void leave();
-      waiters--;
-      if (closed && waiters == 0 && drain_id >= 0) weave_sv_trigger(drain_id);
+    local function void leave_();
+      waiters_--;
+      if (closed_ && waiters_ == 0 && drain_id_ >= 0) weave_sv_trigger_(drain_id_);
     endfunction
   endclass
 

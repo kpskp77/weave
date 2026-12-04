@@ -14,7 +14,7 @@ C++ test logic (WEAVE_TEST)
         ▼
 core bookkeeping (src/core/) ── task/event/sync/time/registry + locks/queue/semaphore/barrier
         │  only dependency: port.hpp (6 primitives + the non-suspending now_ticks / owner_task
-        │  queries + the set_owner_task identity write + the weave_task_main dispatch entry)
+        │  queries + the set_owner_task identity write + the weave_task_main_ dispatch entry)
         ▼
 backend adapters (src/backend/) ── svdpi.cpp (default) / systemc.cpp
         │
@@ -37,7 +37,7 @@ simulation kernel (VCS/IES driven automatically, SystemC locally; another DPI si
 The header comment of `src/core/port.hpp` is the complete description of the contract; the four
 guarantees in summary:
 
-1. **Process model**: `spawn(id)` creates a simulation process that executes `weave_task_main(id)`;
+1. **Process model**: `spawn(id)` creates a simulation process that executes `weave_task_main_(id)`;
    the child runs only after the parent hits its next suspension point (or finishes) — ≡ asyncio's
    `create_task` "scheduled, not run immediately".
 2. **Single active process**: at any instant at most one process executes C++ bookkeeping, and it is
@@ -74,7 +74,7 @@ most natural fit for a simulation kernel.
 blocking point. Using SV `disable` / `process::kill()` on a *task* process is banned: killing at an
 arbitrary point tears the C++ call stack apart, RAII does not unwind, resources leak, and
 bookkeeping state is corrupted. (The single `disable fork` in the backend — the timer service's, see
-`sv/weave_pkg.sv` — only disables its own service-local legs and can never reach another waiter's
+`sv/weave_timer.svh` — only disables its own service-local legs and can never reach another waiter's
 frame; that is the documented exception, not a loophole.) This is isomorphic to asyncio's
 cooperative cancellation (`CancelledError` raised at await points, catchable and refusable — a body
 that catches it, cleans up and returns normally ends DONE, because cancellation is a request, not a
@@ -227,7 +227,7 @@ name.
 rather than merely late. A task body that calls an `export "DPI-C"` and, from inside it, an
 `import "DPI-C"` back into C++ can reach a real weave wait with the consumer's SV frames *above*
 the import. That wait is owned — `WAITING`, `wait_ev` published, abort leg attached — so `cancel()`
-triggers the abort event and the SV process wakes in the same time slot (`weave_sv_wait` computes
+triggers the abort event and the SV process wakes in the same time slot (`weave_sv_wait_` computes
 `status = 2` and returns); what cannot follow is the throw. `backend_wait` raises `CancelledError`
 right after the retraction guard, and the frames above it are the import's C++ frames and then the
 DPI transition. DPI has no exception protocol: IEEE 1800 §35.9.2 forbids a C++ exception leaving an
@@ -312,7 +312,7 @@ which is what puts it into the simulator's own transcript (SVDPI's sink prints t
 so `simv -l run.log` carries it) and into a consumer's file sinks — a bare `stderr` write would be
 missing from either. It then logs the wait graph through `debug::dump("fatal")`, flushes the simlog
 sinks (`detail::flush_trace()`) and calls `port::fatal`, which each backend maps onto its own failure
-channel: SVDPI calls `weave_sv_fatal` in `sv/weave_pkg.sv` (`$fatal(1, …)`, under the usual DPI scope
+channel: SVDPI calls `weave_sv_fatal_` in `sv/weave_fatal.svh` (`$fatal(1, …)`, under the usual DPI scope
 guard), SystemC reports `SC_REPORT_FATAL("weave", …)`. That second channel carries the same headline
 again, so the diagnosis survives even a `SIMLOG_LEVEL` that silences every weave sink — and it is why
 a run cannot be mistaken for a pass either way. Nothing unwinds; the simulation ends with a non-zero

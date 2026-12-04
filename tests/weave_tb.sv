@@ -20,8 +20,8 @@ endmodule
 // would reach the 1ps backend 1000x short. Durations are femtoseconds instead — weave_ns/weave_ps
 // build them from any scope — and this task proves it by measuring the elapsed time against the
 // package clock, plus the fs↔tick conversion itself. The clock queries are checked here too: `1s`
-// and `$time` are evaluated inside the package, so neither `weave_sv_ticks_per_sec` nor
-// `weave_sv_now_ticks` inherits this scope's unit.
+// and `$time` are evaluated inside the package, so neither `weave_sv_ticks_per_sec_` nor
+// `weave_sv_now_ticks_` inherits this scope's unit.
 module weave_ns_consumer;
   timeunit 1ns; timeprecision 1ps;
   import weave_pkg::*;
@@ -37,18 +37,18 @@ module weave_ns_consumer;
     // whatever timeunit this scope declared. Read here, from a 1ns scope, it must not shrink. The
     // literal is sized on purpose — an unsized decimal is 32-bit in VCS and truncates 10^12 to a
     // negative int, which fails the comparison while printing the right-looking value.
-    if (weave_sv_ticks_per_sec() != 64'd1000000000000)
-      $fatal(1, "weave_sv_ticks_per_sec read %0d from a 1ns scope", weave_sv_ticks_per_sec());
+    if (weave_sv_ticks_per_sec_() != 64'd1000000000000)
+      $fatal(1, "weave_sv_ticks_per_sec_ read %0d from a 1ns scope", weave_sv_ticks_per_sec_());
     // The same base read the other way round: a second is 10^15 fs, and this package's tick 10^3 fs.
-    if (weave_sv_from_ticks(weave_sv_ticks_per_sec()) != 64'd1000000000000000)
-      $fatal(1, "one second converted to %0d fs", weave_sv_from_ticks(weave_sv_ticks_per_sec()));
-    if (weave_sv_fs_per_tick() != 64'd1000)
-      $fatal(1, "one tick converted to %0d fs", weave_sv_fs_per_tick());
+    if (weave_sv_from_ticks_(weave_sv_ticks_per_sec_()) != 64'd1000000000000000)
+      $fatal(1, "one second converted to %0d fs", weave_sv_from_ticks_(weave_sv_ticks_per_sec_()));
+    if (weave_sv_fs_per_tick_() != 64'd1000)
+      $fatal(1, "one tick converted to %0d fs", weave_sv_fs_per_tick_());
     // The two rules to_ticks carries on the C++ side: round up, clamp a non-positive duration.
-    if (weave_sv_to_ticks(1) != 1) $fatal(1, "1 fs did not round up to one tick");
-    if (weave_sv_to_ticks(1000) != 1 || weave_sv_to_ticks(1001) != 2)
+    if (weave_sv_to_ticks_(1) != 1) $fatal(1, "1 fs did not round up to one tick");
+    if (weave_sv_to_ticks_(1000) != 1 || weave_sv_to_ticks_(1001) != 2)
       $fatal(1, "the fs->tick conversion does not round up at the tick boundary");
-    if (weave_sv_to_ticks(0) != 0 || weave_sv_to_ticks(-1) != 0)
+    if (weave_sv_to_ticks_(0) != 0 || weave_sv_to_ticks_(-1) != 0)
       $fatal(1, "a non-positive duration must convert to 0 ticks");
     t0 = weave_sv_now_fs();
     idle.wait_edge_for(weave_ns(10), hit);  // 10ns, from a scope that counts in ns
@@ -66,7 +66,7 @@ module weave_ns_consumer;
     idle.wait_edge_for(1, hit);  // 1 fs → one tick, i.e. 1000 fs on the clock
     if (hit) $fatal(1, "a 1 fs bound must report no hit");
     elapsed = weave_sv_now_fs() - t0;
-    expected = weave_ns(10) + weave_ps(500) + weave_sv_from_ticks(1);
+    expected = weave_ns(10) + weave_ps(500) + weave_sv_from_ticks_(1);
     if (elapsed != expected) $fatal(1, "the bounds elapsed %0d fs, not %0d", elapsed, expected);
     done_edge.fire();
   endtask
@@ -141,7 +141,7 @@ module weave_tb;
       begin : cpp_first_probe
         automatic weave_edge adopted;
         probe_gate.wait_edge();
-        if (weave_sv_edge_id("cpp_first") < 0) $fatal(1, "C++ did not register cpp_first first");
+        if (weave_sv_edge_id_("cpp_first") < 0) $fatal(1, "C++ did not register cpp_first first");
         adopted = new("cpp_first");  // Adopts, does not create
         adopted.fire();  // Echo on the same edge: the id is shared, not a copy
       end

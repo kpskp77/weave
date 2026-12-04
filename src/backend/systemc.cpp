@@ -47,7 +47,7 @@ namespace {
 std::unordered_map<int, std::unique_ptr<sc_core::sc_event>> g_events;
 int g_next_ev = 0;
 // Task identity per process (src/core/port.hpp — owner_task): the same table the SV package keeps
-// as p_owner[process], keyed by the process object instead. The whole simulation is one OS thread
+// as p_owner_[process], keyed by the process object instead. The whole simulation is one OS thread
 // and coroutines interleave on it, and a process need not be a task at all (a plain SC_THREAD or
 // the reporting process may call into weave while a task body is parked), so the identity must be
 // keyed by *who is asking*, never by what the last writer left behind. Absent = no task body.
@@ -74,7 +74,7 @@ double tick_seconds() {
 namespace port {
 
 void spawn(int task_id) {
-  sc_core::sc_spawn([task_id] { weave_task_main(task_id); });
+  sc_core::sc_spawn([task_id] { weave_task_main_(task_id); });
 }
 
 void trigger(int ev_id) {
@@ -158,7 +158,8 @@ void wait(int ev_id, std::int64_t timeout_ticks, int abort_id, int* status) {
     // condition — aborting through port::fatal rather than throwing keeps it out of any catch.
     fatal("weave: fatal: port::wait with no leg (systemc backend)");
   }
-  // On a same-slot conflict the cancel leg wins (consistent with weave_sv_wait in sv/weave_pkg.sv)
+  // On a same-slot conflict the cancel leg wins (consistent with weave_sv_wait_ in
+  // sv/weave_wait.svh)
   if (ab != nullptr && ab->triggered())
     *status = 2;
   else if (e != nullptr && e->triggered())

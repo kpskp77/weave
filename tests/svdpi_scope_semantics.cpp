@@ -3,7 +3,7 @@
 // A consumer's testbench process imports its own package (and usually not weave_pkg), so when C++
 // is reached through the consumer's own DPI import, the current DPI scope has no weave_sv_* in it
 // and VCS 2018.09 aborts the whole run with
-//   Error-[DPI-DXFNF] … 'weave_sv_current_task' … is not defined or visible
+//   Error-[DPI-DXFNF] … 'weave_sv_current_task_' … is not defined or visible
 // on the first suspension or identity query. src/backend/svdpi.cpp therefore switches the scope to
 // weave_pkg around every import it makes (and restores the caller's on the way out). This file pins
 // that by switching the scope to a module that deliberately imports nothing (the

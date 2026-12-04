@@ -7,7 +7,7 @@ document is for people who need to switch, integrate, or add a backend.
 
 | Macro | Backend | Bootstrap entry | Status |
 |---|---|---|---|
-| `WEAVE_BACKEND_SVDPI` (default) | SystemVerilog DPI (VCS/IES/Xcelium) | `extern "C" void weave_start()`, called from the `weave_run` task in sv/weave_pkg.sv | Verified on a real VCS kernel (weave_smoke_svdpi_vcs; auto-SKIPs without VCS) |
+| `WEAVE_BACKEND_SVDPI` (default) | SystemVerilog DPI (VCS/IES/Xcelium) | `extern "C" void weave_start_()`, called from the `weave_run` task in sv/weave_run.svh | Verified on a real VCS kernel (weave_smoke_svdpi_vcs; auto-SKIPs without VCS) |
 | `WEAVE_BACKEND_SYSTEMC` | SystemC (xmake-repo 3.0.2) | `int weave::sc::run()`, called from sc_main | Verified on a real kernel (weave_smoke_sc) |
 
 Switching:
@@ -21,26 +21,56 @@ Manual builds: just define the corresponding macro; with no macro defined,
 
 ## The SVDPI backend
 
-The DPI boundary (`src/backend/svdpi.cpp` + `sv/weave_pkg.sv`):
+The DPI boundary (`src/backend/svdpi.cpp` + `sv/weave_dpi.svh`, the fragment of `sv/weave_pkg.sv`
+that holds every import and export):
 
-- **imports (provided by SV)**: `weave_sv_spawn` (creates a process via fork...join_none),
-  `weave_sv_trigger` (one-shot wakeup: fires the event and marks the waiters registered on that id),
-  `weave_sv_create_event` / `destroy_event` (event table), `weave_sv_ticks_per_sec`,
-  `weave_sv_now_ticks` (current `$time` in ticks — a plain query, no suspension),
-  `weave_sv_current_task` / `weave_sv_set_owner` (the task identity of the calling process, see
-  below), `weave_sv_set_root_done_ev`, `weave_sv_wait` (three-legged wait, the only blocking primitive:
+- **imports (provided by SV)**: `weave_sv_spawn_` (creates a process via fork...join_none),
+  `weave_sv_trigger_` (one-shot wakeup: fires the event and marks the waiters registered on that id),
+  `weave_sv_create_event_` / `weave_sv_destroy_event_` (event table), `weave_sv_ticks_per_sec_`,
+  `weave_sv_now_ticks_` (current `$time` in ticks — a plain query, no suspension),
+  `weave_sv_current_task_` / `weave_sv_set_owner_` (the task identity of the calling process, see
+  below), `weave_sv_set_root_done_ev_`, `weave_sv_wait_` (three-legged wait, the only blocking primitive:
   register in the package's waiter registry, suspend on the waiter's own wakeup event
-  `if (w_state[wd] == 0) @(w_evt[wd])` — a durable flag plus a per-waiter edge, because a
+  `if (w_state_[wd] == 0) @(w_evt_[wd])` — a durable flag plus a per-waiter edge, because a
   level-sensitive `wait` on the registry array costs O(N²) on VCS (see the `sv/weave_pkg.sv`
   header); the timeout leg is covered by the persistent timer service, whose deadlines sit in a
   min-heap so "find the earliest" and "drain the expired" are O(log N) each rather than the
   O(armed) two-scan — never `fork … join_any`, see the "Pitfalls" section of
   [../AGENTS.md](../AGENTS.md)).
-- **exports (provided by C++)**: `weave_task_main` (task dispatch, reachable from SV via
-  weave_sv_spawn), `weave_start` / `weave_test_status` (tb bootstrap; the package's `weave_run` task
-  calls them), `weave_sv_edge_id` / `weave_sv_edge_bind` (a named `sv::Edge` and the testbench's
+- **exports (provided by C++)**: `weave_task_main_` (task dispatch, reachable from SV via
+  weave_sv_spawn_), `weave_start_` / `weave_test_status_` (tb bootstrap; the package's `weave_run` task
+  calls them), `weave_sv_edge_id_` / `weave_sv_edge_bind_` (a named `sv::Edge` and the testbench's
   `weave_edge` meet on one id, see below). The imports in the opposite direction are made under a
   DPI-scope guard the backend owns — see "Task identity across the DPI boundary" below.
+
+### The SV surface: one package, ten fragments
+
+`sv/weave_pkg.sv` is an aggregator — package header, include list, nothing else. Each subject lives
+in its own guarded fragment next to it:
+
+| Fragment | Contents |
+|---|---|
+| `sv/weave_dpi.svh` | every import and export, i.e. the whole symbol table of the boundary |
+| `sv/weave_task.svh` | process → task identity, `weave_sv_spawn_` |
+| `sv/weave_event.svh` | event table, waiter registry, trigger / create / destroy |
+| `sv/weave_time.svh` | femtosecond durations, fs↔tick conversion, the clock |
+| `sv/weave_timer.svh` | deadline heap and the persistent timer service (the only `#delay`) |
+| `sv/weave_wait.svh` | `weave_sv_wait_`, the only blocking primitive, and the root-done chain |
+| `sv/weave_fatal.svh` | `weave_sv_fatal_`, the report that ends a run |
+| `sv/weave_run.svh` | `weave_run`, the one entry point a testbench calls |
+| `sv/weave_edge.svh` | `class weave_edge` |
+| `sv/weave_pulse.svh` | `class weave_pulse` |
+
+A testbench needs `+incdir+<weave>/sv` (both recipe runners pass it).
+
+Public and private are spelled by the name: everything a testbench may use has no trailing
+underscore — `weave_run`, `weave_edge`, `weave_pulse`, `weave_s`/`weave_ms`/`weave_us`/`weave_ns`/
+`weave_ps`/`weave_fs`, `weave_sv_now_fs()` — and everything else ends in one, package variables and
+functions as well as the DPI symbols, which carry the same suffix in `src/backend/svdpi.cpp`. A
+class member is additionally `local`: `weave_edge::name_`/`id_`, `weave_pulse`'s whole state. What
+that buys is that the boundary has one spelling and no `c_name` mapping: the C++ declaration and
+the SV import are the same word, so a mismatch is a link error rather than a silently unresolved
+import.
 
 ### Named edges shared with SystemVerilog
 
@@ -53,9 +83,9 @@ which is exactly what `->e` / `@e` do on a SystemVerilog `event`.
 | C++ | SystemVerilog (`class weave_edge`) |
 |---|---|
 | `sv::Edge e{"clk"}` | `weave_edge e = new("clk")` |
-| `e.fire()` | `weave_sv_trigger(e.id)` / `->ev_table[e.id]` |
-| `e.wait()` | `e.wait_edge()` / `weave_sv_wait(e.id, -1, -1, st)` / `@(ev_table[e.id])` |
-| `e.wait(10_ns)` → `bool` | `e.wait_edge_for(weave_ns(10), hit)` / `weave_sv_wait(e.id, ticks, -1, st)` |
+| `e.fire()` | `e.fire()` |
+| `e.wait()` | `e.wait_edge()` |
+| `e.wait(10_ns)` → `bool` | `e.wait_edge_for(weave_ns(10), hit)` |
 
 The bound exists on both sides because the need does: an ownerless waiter has no `Task` handle to
 cancel through, so a deadline is the only way out of a wait nobody fires, and a testbench process is
@@ -68,8 +98,8 @@ SystemVerilog converts nothing, so a `10ns` literal written in a module with `ti
 in the 1 ps package as `10`, a thousand times short (verified on VCS). The SV surface therefore
 speaks the same unit as the C++ `duration` — a signed int64 count of femtoseconds — and `weave_ns` /
 `weave_us` / `weave_ms` / `weave_s` build one from any scope: `10_ns` on the C++ side is
-`weave_ns(10)` here. The two units meet in exactly one place: `weave_sv_to_ticks` (round up, a
-non-positive duration → 0 ticks) and `weave_sv_from_ticks` (saturate at the int64 ends), which mirror
+`weave_ns(10)` here. The two units meet in exactly one place: `weave_sv_to_ticks_` (round up, a
+non-positive duration → 0 ticks) and `weave_sv_from_ticks_` (saturate at the int64 ends), which mirror
 `detail::to_ticks` / `detail::from_ticks`. `weave_sv_now_fs()` reports the clock in the same unit, so
 `weave_sv_now_fs() + weave_ns(10)` is a deadline and a difference of two is a duration. Everything
 below the DPI boundary — the `weave_sv_*` imports, the timer service — still counts ticks, and an
@@ -79,7 +109,7 @@ at compile time.
 Only one direction of id exchange is cheap — a testbench cannot read a C++ variable, and C++ holds
 no symbol for a testbench function — so the *name* carries the binding and the id follows: a C++
 `sv::Edge` constructor registers the id it creates, `weave_edge::new` asks for it by name
-(`weave_sv_edge_id`) and publishes its own only when C++ was not there yet (`weave_sv_edge_bind`).
+(`weave_sv_edge_id_`) and publishes its own only when C++ was not there yet (`weave_sv_edge_bind_`).
 Either creation order therefore works, and `bound()` reports whether the testbench has claimed the
 name — always false under the SystemC backend, where an `Edge` is a plain `sc_event`, which is how a
 backend-agnostic payload decides whether to take its cross-language branch (cases1 and 4 in
@@ -90,7 +120,7 @@ run's, so the "no waiter may outlive its event" rule of the raw primitive does n
 
 `weave_edge` is one event per *name*: shared by everyone who names it, alive for the run, never
 destroyed. A transient object — one wait handle per request, per call, per connection — needs the
-opposite: an event of its own that dies with it. `class weave_pulse` (sv/weave_pkg.sv) is the
+opposite: an event of its own that dies with it. `class weave_pulse` (sv/weave_pulse.svh) is the
 SystemVerilog twin of `weave::Pulse` for that case; C++ already had both halves (the primitive and
 the named binder), SV had only the binder.
 
@@ -122,7 +152,7 @@ How to run it by hand (for manual debugging; `just example-all` / `just test-all
 steps automatically):
 
 ```bash
-vcs -full64 -sverilog sv/weave_pkg.sv tests/weave_tb.sv \
+vcs -full64 -sverilog +incdir+sv sv/weave_pkg.sv tests/weave_tb.sv \
     -sv_lib build/linux/x86_64/release/weave \
     -sv_lib build/linux/x86_64/release/weave_examples_svdpi
 ./simv   # expected output: "WEAVE TEST PASSED"
@@ -138,7 +168,7 @@ arrangement), executed by two phony xmake targets that differ only in payload:
 
 Being phony, the targets carry no link step, so each declares its payload as a normal
 `add_deps` (unlike the former C++ driver binary, which could not link the payload because of its
-undefined DPI symbols). The script locates vcs (`VCS_HOME`/`PATH`), compiles `sv/weave_pkg.sv` plus
+undefined DPI symbols). The script locates vcs (`VCS_HOME`/`PATH`), compiles `sv/weave_pkg.sv` (which pulls in its fragments) plus
 `tests/weave_tb.sv`, runs simv with the payload, and judges Pass by the output marker
 `WEAVE TEST PASSED`; when vcs cannot be found it prints SKIP and exits with 0.
 
@@ -192,7 +222,7 @@ references that the dynamic linker resolves to that same copy at load time. Cons
 **Fatal report across the ABI**: the unrecoverable path (see the "Why contract violations are fatal"
 section of [architecture](architecture.md)) never throws, so it has no typeinfo to share. It leaves
 through `port::fatal`, which is backend-specific and therefore lives in the backend DSO: SVDPI calls
-`weave_sv_fatal` (an `export "DPI-C" function` in `sv/weave_pkg.sv`, `$fatal(1, …)` — a function and
+`weave_sv_fatal_` (an `export "DPI-C" function` in `sv/weave_fatal.svh`, `$fatal(1, …)` — a function and
 not a task, so an SV function can call it too), SystemC calls
 `SC_REPORT_FATAL`. Both terminate the process, so no frame of the consumer's ever unwinds — which is
 precisely why a consumer cannot make a contract violation disappear.
@@ -221,13 +251,13 @@ points out of imports.
 of state that cannot live in `src/core`: it is per simulation process, while a C++ global is per
 process-wide. The two are not the same across a cross-language callback: when a testbench (or the
 harness) calls into a C++ export while another task is frozen inside an export window, the C++ stack
-belongs to the *caller*, so "the innermost `weave_task_main` frame" answers the wrong question, and
+belongs to the *caller*, so "the innermost `weave_task_main_` frame" answers the wrong question, and
 the backend is the only layer that can tell the two parties apart.
 
-- SVDPI: `int p_owner [process]` in `sv/weave_pkg.sv`, read through
-  `weave_sv_current_task()` (must be `function automatic` — `process::self()` is illegal in a static
-  function context) and written through `weave_sv_set_owner()` (0 deletes the entry, which is how the
-  table stays bounded: `weave_task_main` clears it when the body returns).
+- SVDPI: `int p_owner_ [process]` in `sv/weave_task.svh`, read through
+  `weave_sv_current_task_()` (must be `function automatic` — `process::self()` is illegal in a static
+  function context) and written through `weave_sv_set_owner_()` (0 deletes the entry, which is how the
+  table stays bounded: `weave_task_main_` clears it when the body returns).
 - SystemC: the same table keyed by the process object —
   `std::unordered_map<const sc_core::sc_object*, int> g_owner`, read through
   `sc_get_current_process_handle().get_process_object()` (`valid()` is false outside any process,
@@ -239,7 +269,7 @@ the backend is the only layer that can tell the two parties apart.
   behind for anyone else.
 - Ownerless suspension: `port::wait` accepts `abort_id < 0` (no cancel leg) for exactly the leaf
   waits that may run outside a task body (`sleep`, `Event::wait`, `Pulse::wait`, `sv::Edge::wait`).
-  SystemC builds the wait without the abort leg; SV's `weave_sv_wait` already handled
+  SystemC builds the wait without the abort leg; SV's `weave_sv_wait_` already handled
   `abort_id < 0` because the package's own `weave_edge::wait_edge` uses that form. Everything else —
   combinators and ownership-carrying primitives — still rejects an ownerless caller with
   `std::logic_error("weave: blocking primitive outside task context")`: they hand a `TaskRecord` to a
@@ -248,7 +278,7 @@ the backend is the only layer that can tell the two parties apart.
   `current_task()`, calls back into the package, and the engine resolves such a call through the DPI
   scope of the *calling process*. A consumer's testbench process imports its own package, usually not
   `weave_pkg`, so without help the first of those calls aborts the run on VCS 2018.09 with
-  `Error-[DPI-DXFNF] … 'weave_sv_current_task' … is not defined or visible` (shuttle hit this).
+  `Error-[DPI-DXFNF] … 'weave_sv_current_task_' … is not defined or visible` (shuttle hit this).
   Making every embedding library know and restore weave's scope would leak a backend detail into each
   consumer, so `src/backend/svdpi.cpp` wraps **every** import in a guard: it caches
   `svGetScopeFromName("weave_pkg")`, switches to it for the call, and restores the caller's scope on
