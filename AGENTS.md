@@ -220,7 +220,9 @@ stylua <changed .xmake>                                                    # .st
   scan, never a per-wait `#delay` leg.
 - `sc_main` needs C linkage (see `tests/sc_main.cpp`).
 - Run payloads only through `xmake run`; it injects the package `LD_LIBRARY_PATH`. Never add
-  `add_rpathdirs` / `after_load` hacks and never run `./simv` or a payload directly.
+  `add_rpathdirs` / `after_load` to reach a package directory; a shared library pulled in by
+  `add_deps` and landing in the same output directory is reached by the payload's own
+  `add_rpathdirs("$ORIGIN")`. Never run `./simv` or a payload directly.
 - `add_requires` only at top-level scope in `xmake.lua`. For set_values options use
   `get_config(name) == "..."`, not `has_config(name, value)`.
 - No `-fvisibility=default` / `-rdynamic`. Verify cross-DSO `catch`: `nm -D <exe> | grep _ZTIN5weave`
