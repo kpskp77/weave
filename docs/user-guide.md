@@ -98,7 +98,7 @@ cancellation by returning normally. Nobody ever kills a simulation process.
 | Primitive | Remembers a signal? | Use it for |
 |---|---|---|
 | `Event` | Yes — the flag is sticky until `clear()` | "state became true", one-to-many notification |
-| `Pulse` | No — a fire with no waiter present is lost | pure edges, e.g. pacing a loop |
+| `Pulse` | No — a fire with no waiter present is lost | pure edges, e.g. pacing a loop; the testbench's twin is `weave_pulse` |
 | `sv::Edge` | No — like a SystemVerilog `event` | one edge shared by name with the testbench |
 
 `Event::set()` uses edge semantics on the waiters: everyone waiting at that instant counts as woken,
@@ -307,6 +307,17 @@ clk.wait_edge_for(weave_ns(10), hit);  // A duration in fs: 10_ns on the C++ sid
 Success looks like: both sides observe the same edges. The name is the binding — creation order
 does not matter, and `bound()` tells the C++ side whether the testbench claimed the name. Edges are
 not latched: a fire with no waiter present is lost, exactly like `->e` on an SV event.
+
+A wait handle that a transient object owns needs the other shape: an event of its own instead of a
+shared name. `weave_pulse` is that twin of `Pulse` on the testbench side.
+
+```systemverilog
+weave_pulse p = new();          // Its own event; nothing is shared by name
+p.fire();                       // Wakes the waiters present right now
+p.wait_pulse();                 // Returns on a fire or a close
+p.wait_pulse_for(weave_ns(10), hit);  // hit = a fire landed inside the bound
+p.close();                      // Release the waiters, then destroy the event
+```
 
 ### React to work in completion order
 

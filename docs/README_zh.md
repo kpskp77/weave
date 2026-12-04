@@ -28,7 +28,7 @@ Weave 的 API 语义**遵循 asyncio**，下表为完整对照；与 asyncio 的
 | `now()` | `loop.time()` | 绝对仿真时间；不挂起，单调不减 |
 | `time_point` + `wait_until(tp)` | `loop.call_at` | `wait_until(now() + d)` ≡ `sleep(d)`；已到期的截止时间不挂起就返回 |
 | `Event` | `asyncio.Event` | set/clear 竞争按边沿语义处理；标志会保持（sticky） |
-| `Pulse` | — | 纯边沿（asyncio 无对应物，故用 C++ 命名）：`fire()` 只唤醒此刻在场的等待者、不留标志；先 fire 后 wait **不会**被记住；`generation()` 供调用方核对是否漏了边沿 |
+| `Pulse` | — | 纯边沿（asyncio 无对应物，故用 C++ 命名）：`fire()` 只唤醒此刻在场的等待者、不留标志；先 fire 后 wait **不会**被记住；`generation()` 供调用方核对是否漏了边沿；测试台侧有同名类 `weave_pulse`（`fire` / `wait_pulse` / `wait_pulse_for` / `generation` / `close`，后者销毁事件） |
 | `sv::Edge` | — | 具名跨语言边沿（asyncio 无对应物，故用 C++ 命名）：`sv::Edge e{"clk"}` 以“名字”把 C++ 与 SV 的 `weave_edge` 绑到同一个事件上，两种创建顺序都成立；`fire()`/`wait()` 与 `Pulse` 同语义（先 fire 后 wait 会丢失）；`bound()` 表示测试台是否已认领该名字（SystemC 后端恒为 false） |
 | `Lock` | `asyncio.Lock` | FIFO 交接；`LockGuard` ≡ `async with lock` |
 | `Semaphore` | `asyncio.Semaphore` | 计数信号量；`SemaphoreGuard` ≡ `async with semaphore` |

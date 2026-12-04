@@ -86,6 +86,37 @@ backend-agnostic payload decides whether to take its cross-language branch (case
 tests/sv_edge_semantics.cpp, driven by tests/weave_tb.sv). Nothing is destroyed: the lifetime is the
 run's, so the "no waiter may outlive its event" rule of the raw primitive does not apply here.
 
+### A pulse the caller owns
+
+`weave_edge` is one event per *name*: shared by everyone who names it, alive for the run, never
+destroyed. A transient object — one wait handle per request, per call, per connection — needs the
+opposite: an event of its own that dies with it. `class weave_pulse` (sv/weave_pkg.sv) is the
+SystemVerilog twin of `weave::Pulse` for that case; C++ already had both halves (the primitive and
+the named binder), SV had only the binder.
+
+| C++ (`weave::Pulse`) | SystemVerilog (`class weave_pulse`) |
+|---|---|
+| `Pulse p;` | `weave_pulse p = new()` |
+| `p.fire()` | `p.fire()` |
+| `p.wait()` | `p.wait_pulse()` |
+| `p.wait(10_ns)` → `bool` | `p.wait_pulse_for(weave_ns(10), hit)` |
+| `p.generation()` | `p.generation()` |
+| — (the handle's last reference) | `p.close()` — release the waiters, then destroy the event |
+
+Same semantics as `Pulse`, including the negative half: nothing is latched, so a fire with no waiter
+is lost and a waiter that started after a fire never sees it — `generation()` is how a caller
+reconciles the edge it missed. `hit` is decided by the generation rather than by the wait status,
+because the status leg observes the time-slot sticky flag, which cannot tell a fire older than the
+wait from a fresh one. A fire *or* a close releases the wait, and both count as a hit;
+`is_closed()` separates them.
+
+`close()` is the reason the class exists: it releases the waiters it finds, then destroys the id it
+owned, so a per-object event does not accumulate for the run's lifetime. The order matters — an id
+must never disappear under a registered waiter (port guarantee 3) — so the last waiter out rings a
+drain event and `close()` returns only after it (an event handshake, never a sleep). A closed pulse
+answers a late wait without suspending, and a late `fire()` is a no-op rather than a write to a
+destroyed id.
+
 How to run it by hand (for manual debugging; `just example-all` / `just test-all` perform the same
 steps automatically):
 

@@ -76,6 +76,32 @@ DPI 边界（`src/backend/svdpi.cpp` + `sv/weave_pkg.sv`）：
 的 case1 / case4，由 tests/weave_tb.sv 驱动）。这里的边沿永不销毁：生命周期是整个 run，因此裸句柄
 那套“等待者不得活过事件”的纪律不适用。
 
+### 调用方自己持有的脉冲
+
+`weave_edge` 是“一个名字一个事件”：谁用这个名字谁就与它共享，活到 run 结束，永不销毁。瞬时对象——
+每个请求、每次调用、每条连接一个等待句柄——需要的恰好相反：一笔属于自己的事件，随自己一起消失。
+`class weave_pulse`（sv/weave_pkg.sv）就是 `weave::Pulse` 的 SystemVerilog 对偶；C++ 那边本来
+就有两半（原语与具名绑定），SV 以前只有绑定那一半。
+
+| C++（`weave::Pulse`） | SystemVerilog（`class weave_pulse`） |
+|---|---|
+| `Pulse p;` | `weave_pulse p = new()` |
+| `p.fire()` | `p.fire()` |
+| `p.wait()` | `p.wait_pulse()` |
+| `p.wait(10_ns)` → `bool` | `p.wait_pulse_for(weave_ns(10), hit)` |
+| `p.generation()` | `p.generation()` |
+| —（句柄的最后一份引用） | `p.close()`：先放走等待者，再销毁事件 |
+
+语义与 `Pulse` 一致，包括反过来的那一半：什么都不锁存，没有等待者时 fire 会丢失，fire 之后才开
+始的等待者永远看不到它——`generation()` 就是调用方事后对账的手段。`hit` 由 generation 判定而不是
+由等待状态判定：状态那一路看的是时间片内的 sticky 标志，分不清“比本次等待更早的一次 fire”与
+刚刚的 fire。fire 与 close 都会放行等待，二者都算 hit，用 `is_closed()` 区分。
+
+`close()` 正是这个类存在的理由：它先放走当下的等待者，再销毁自己持有的 id，于是“每个对象一个事件”
+不会在整个 run 里一直堆积。顺序不能颠倒——id 不能在还有等待者登记的情况下消失（端口契约第 3 条）
+——所以最后一个离开的等待者会触发一个 drain 事件，`close()` 等到它才返回（事件握手，不是 sleep）。
+已关闭的脉冲对迟到的 wait 不挂起就作答，迟到的 `fire()` 只是空操作，不会写到已销毁的 id 上。
+
 手动运行方式（用于调试；`just example-all` / `just test-all` 会自动执行同样的步骤）：
 
 ```bash

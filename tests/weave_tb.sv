@@ -101,6 +101,12 @@ module weave_tb;
   // done is fired by the consumer task above once its three bounds elapsed as intended.
   weave_edge unit_start;
   weave_edge unit_done;
+  // Caller-owned pulse probe (tests/sv_edge_semantics.cpp case10). C++ opens start, then answers
+  // every parked waiter with one fire; each step is self-checked here before it reports back.
+  weave_edge pulse_start;
+  weave_edge pulse_fire;
+  weave_edge pulse_parked;
+  weave_edge pulse_released;
 
   weave_ns_consumer u_ns_consumer ();
 
@@ -116,6 +122,10 @@ module weave_tb;
     bounded_hit = new("bounded_hit");
     unit_start = new("unit_start");
     unit_done = new("unit_done");
+    pulse_start = new("pulse_start");
+    pulse_fire = new("pulse_fire");
+    pulse_parked = new("pulse_parked");
+    pulse_released = new("pulse_released");
     // Forked before the run starts, so the legs are registered in the first delta cycle the run
     // suspends in.
     fork
@@ -156,6 +166,71 @@ module weave_tb;
       begin : tick_unit_probe
         unit_start.wait_edge();
         u_ns_consumer.bounded_probe(unit_done);
+      end
+      // The SV twin of weave::Pulse: a private event the caller owns, fires and destroys. Ordering
+      // is by event, never by delay — a waiter announces itself on pulse_parked and only then
+      // suspends, so C++ cannot answer before it is registered.
+      begin : pulse_probe
+        automatic weave_pulse p;
+        automatic bit hit;
+        automatic longint gen;
+        pulse_start.wait_edge();
+        p = new();
+        // Nothing is latched: a bound nobody fires expires and the generation does not move on its
+        // own — a level-triggered event would have left a flag here.
+        p.wait_pulse_for(weave_ns(1), hit);
+        if (hit) $fatal(1, "weave_pulse reported a hit that nobody fired");
+        if (p.generation() != 0) $fatal(1, "an unfired pulse moved its generation");
+        // A non-positive bound answers without suspending, and it is not a hit either.
+        p.wait_pulse_for(0, hit);
+        if (hit) $fatal(1, "a zero bound must answer without suspending and without a hit");
+        // Release 1: an unbounded wait, released by a fire.
+        fork
+          begin
+            gen = p.generation();
+            pulse_parked.fire();
+            p.wait_pulse();
+            if (p.generation() != gen + 1) $fatal(1, "wait_pulse returned without a fire");
+            if (p.is_closed()) $fatal(1, "wait_pulse saw a closed pulse it did not close");
+            pulse_released.fire();
+          end
+          begin
+            pulse_fire.wait_edge();
+            p.fire();
+          end
+        join
+        // Release 2: the fire lands inside the bound, which is the one outcome a bound must report
+        // as a hit.
+        fork
+          begin
+            pulse_parked.fire();
+            p.wait_pulse_for(weave_us(1), hit);
+            if (!hit) $fatal(1, "a pulse fire inside the bound was not a hit");
+            pulse_released.fire();
+          end
+          begin
+            pulse_fire.wait_edge();
+            p.fire();
+          end
+        join
+        // Release 3: close() wakes the waiter and destroys the event it owns. The checks that need a
+        // closed pulse run before the handshake fires, so the state cannot be observed too early.
+        fork
+          begin
+            pulse_parked.fire();
+            p.wait_pulse();
+            if (!p.is_closed()) $fatal(1, "a released waiter did not see the close");
+            p.fire();  // Late fire: a no-op, never a write to a destroyed id
+            p.wait_pulse_for(weave_ns(1), hit);
+            if (hit) $fatal(1, "a closed pulse must answer without a hit");
+            p.close();  // Idempotent
+            pulse_released.fire();  // Everything above passed
+          end
+          begin
+            pulse_fire.wait_edge();
+            p.close();
+          end
+        join
       end
     join_none
     weave_run(status);  // run C++ test and wait until the root task is terminal
