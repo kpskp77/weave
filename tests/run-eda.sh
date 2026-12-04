@@ -92,9 +92,6 @@ fi
 
 echo "[svdpi-test] running simv (-sv_lib $base)"
 simv_status=0
-# The payload links libweave.so; -sv_root resolves the payload itself, not its dependency, and the
-# payload carries no rpath. Put the build directory on the loader path for this run.
-export LD_LIBRARY_PATH="$libdir${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
 (cd "$work" && timeout 300 ./simv -sv_root "$libdir" -sv_lib "$base" \
   >simv.log 2>&1 </dev/null) || simv_status=$?
 cat "$work/simv.log"
