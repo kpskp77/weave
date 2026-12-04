@@ -83,6 +83,8 @@ which is exactly what `->e` / `@e` do on a SystemVerilog `event`.
 | C++ | SystemVerilog (`class weave_edge`) |
 |---|---|
 | `sv::Edge e{"clk"}` | `weave_edge e = new("clk")` |
+| `e.name()` | `e.name()` |
+| — | `e.valid()` (the registration answered an id) |
 | `e.fire()` | `e.fire()` |
 | `e.wait()` | `e.wait_edge()` |
 | `e.wait(10_ns)` → `bool` | `e.wait_edge_for(weave_ns(10), hit)` |

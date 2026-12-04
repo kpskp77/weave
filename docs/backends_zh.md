@@ -76,6 +76,8 @@ import 是同一个词，写错会变成链接错误，而不是一个悄悄没�
 | C++ | SystemVerilog（`class weave_edge`） |
 |---|---|
 | `sv::Edge e{"clk"}` | `weave_edge e = new("clk")` |
+| `e.name()` | `e.name()` |
+| — | `e.valid()`（登记时拿到了 id） |
 | `e.fire()` | `e.fire()` |
 | `e.wait()` | `e.wait_edge()` |
 | `e.wait(10_ns)` → `bool` | `e.wait_edge_for(weave_ns(10), hit)` |

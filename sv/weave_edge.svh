@@ -20,6 +20,17 @@
       weave_sv_edge_bind_(n, id_);  // Adopt-or-publish, and mark the name as claimed
     endfunction
 
+    // The binding, read-only: a caller that must name this edge somewhere else (a DPI argument, a
+    // log line, a table of edges) needs the name it was constructed with, and a handle whose
+    // registration failed has to be distinguishable from a live one.
+    function string name();
+      return name_;
+    endfunction
+
+    function bit valid();
+      return (id_ >= 0);
+    endfunction
+
     function void fire();
       weave_sv_trigger_(id_);
     endfunction
