@@ -187,9 +187,9 @@ WEAVE_TEST(sv_edge_semantics) {
 
   // case10: the SV twin of Pulse — an event the testbench owns, not a name it shares. Each round
   // parks the pulse's waiter, then releases it: a fire for the first two rounds, close() for the
-  // third, which must also destroy the event. The testbench asserts the outcome of every round;
-  // this side only supplies the ordering (the parked edge proves the waiter is registered before we
-  // fire).
+  // third, which hands the event it owns to the last waiter out (close() is a function, so it never
+  // blocks). The testbench asserts the outcome of every round; this side only supplies the ordering
+  // (the parked edge proves the waiter is registered before we fire).
   run_case(__func__, "case10", [&] {
     sv::Edge start{"pulse_start"};
     sv::Edge fire{"pulse_fire"};

@@ -316,7 +316,7 @@ weave_pulse p = new();          // Its own event; nothing is shared by name
 p.fire();                       // Wakes the waiters present right now
 p.wait_pulse();                 // Returns on a fire or a close
 p.wait_pulse_for(weave_ns(10), hit);  // hit = a fire landed inside the bound
-p.close();                      // Release the waiters, then destroy the event
+p.close();                      // Release the waiters, then destroy the event; never suspends
 ```
 
 ### React to work in completion order

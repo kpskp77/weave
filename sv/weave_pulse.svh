@@ -15,15 +15,15 @@
   // suspension model at the top of weave_pkg.sv). `fires_` moves only on a fire, so `generation()` means
   // the same thing as in C++; a close releases the waiters and is reported by `is_closed()`.
   //
-  // close() releases the waiters it finds and only then destroys the event — an id must not vanish
-  // under a registered waiter (port guarantee 3). The last waiter out rings a drain event, so the
-  // handshake is an event, not a sleep.
+  // close() never suspends, so it is a function and a caller that must not block can still use it.
+  // It releases the waiters it finds and hands the id to the last one out, destroying it inline
+  // when it finds nobody registered — an id must not vanish under a registered waiter (port
+  // guarantee 3), and `waiters_ == 0` *is* "nobody is registered".
   class weave_pulse;
     // No user of this class has any business poking at these: the surface is the methods below.
     local int id_ = -1;
     local longint fires_ = 0;
     local int waiters_ = 0;
-    local int drain_id_ = -1;
     local bit closed_ = 1'b0;
 
     function new();
@@ -74,28 +74,30 @@
       leave_();
     endtask
 
-    // Idempotent. Releases the current waiters — they must wake up to observe the closed state — and
-    // destroys the event, which is the whole point of owning the id.
-    task close();
-      int status;
+    // Idempotent. Releases the current waiters — they must wake up to observe the closed state —
+    // and destroys the event, which is the whole point of owning the id. A function: with nobody
+    // parked the id goes right here, otherwise the last waiter out returns it from leave_(), in the
+    // same non-suspending step that retracts its registration.
+    function void close();
       if (closed_) return;
       closed_ = 1'b1;
       weave_sv_trigger_(id_);
-      if (waiters_ > 0) begin
-        drain_id_ = weave_sv_create_event_();
-        weave_sv_wait_(drain_id_, -1, -1, status);
-        weave_sv_destroy_event_(drain_id_);
-        drain_id_ = -1;
+      if (waiters_ == 0) begin
+        weave_sv_destroy_event_(id_);
+        id_ = -1;
       end
-      weave_sv_destroy_event_(id_);
-      id_ = -1;
-    endtask
+    endfunction
 
     // One non-suspending step, so close() either finds a waiter still registered or finds the pulse
-    // empty — never a half-decremented count.
+    // empty — never a half-decremented count. The waiter that takes the count to zero while the
+    // pulse is closed is the one that returns the id: `waiters_ == 0` is exactly "no registration
+    // left", and the retraction must not be separable from the destroy by a trigger.
     local function void leave_();
       waiters_--;
-      if (closed_ && waiters_ == 0 && drain_id_ >= 0) weave_sv_trigger_(drain_id_);
+      if (closed_ && waiters_ == 0 && id_ >= 0) begin
+        weave_sv_destroy_event_(id_);
+        id_ = -1;
+      end
     endfunction
   endclass
 

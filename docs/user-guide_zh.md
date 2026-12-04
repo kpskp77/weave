@@ -295,7 +295,7 @@ weave_pulse p = new();          // 自己一笔事件，不按名字共享
 p.fire();                       // 只唤醒此刻在场的等待者
 p.wait_pulse();                 // fire 或 close 放行
 p.wait_pulse_for(weave_ns(10), hit);  // hit：上界之内确实来了一次 fire
-p.close();                      // 先放走等待者，再销毁事件
+p.close();                      // 先放走等待者，再销毁事件，全程不挂起
 ```
 
 ### 按完成顺序处理结果

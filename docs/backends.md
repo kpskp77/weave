@@ -133,7 +133,7 @@ the named binder), SV had only the binder.
 | `p.wait()` | `p.wait_pulse()` |
 | `p.wait(10_ns)` → `bool` | `p.wait_pulse_for(weave_ns(10), hit)` |
 | `p.generation()` | `p.generation()` |
-| — (the handle's last reference) | `p.close()` — release the waiters, then destroy the event |
+| — (the handle's last reference) | `p.close()` — release the waiters, then destroy the event, without suspending |
 
 Same semantics as `Pulse`, including the negative half: nothing is latched, so a fire with no waiter
 is lost and a waiter that started after a fire never sees it — `generation()` is how a caller
@@ -144,11 +144,13 @@ moves only on a fire, so `generation()` means the fire count here too, and a clo
 `is_closed()` reports.
 
 `close()` is the reason the class exists: it releases the waiters it finds, then destroys the id it
-owned, so a per-object event does not accumulate for the run's lifetime. The order matters — an id
-must never disappear under a registered waiter (port guarantee 3) — so the last waiter out rings a
-drain event and `close()` returns only after it (an event handshake, never a sleep). A closed pulse
-answers a late wait without suspending, and a late `fire()` is a no-op rather than a write to a
-destroyed id.
+owned, so a per-object event does not accumulate for the run's lifetime. The order still matters —
+an id must never disappear under a registered waiter (port guarantee 3) — but `waiters_ == 0` is
+exactly "nobody is registered", so the last waiter out returns the id in the same non-suspending
+step that retracts its registration. `close()` therefore never suspends: it is a `function`, callable
+from a `final` block or any other context that must not block, and a teardown path cannot park on a
+waiter that never gets scheduled. A closed pulse answers a late wait without suspending, and a late
+`fire()` is a no-op rather than a write to a destroyed id.
 
 How to run it by hand (for manual debugging; `just example-all` / `just test-all` perform the same
 steps automatically):

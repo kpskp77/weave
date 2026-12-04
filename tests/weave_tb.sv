@@ -110,6 +110,12 @@ module weave_tb;
 
   weave_ns_consumer u_ns_consumer ();
 
+  // close() is a function by design — a non-suspending context must be able to release a pulse — so
+  // this wrapper is the compile-time proof: turning close() back into a task breaks this line.
+  function void close_pulse(weave_pulse p);
+    p.close();
+  endfunction
+
   initial begin
     automatic int status;
     cl_request = new("cl_request");
@@ -213,8 +219,9 @@ module weave_tb;
             p.fire();
           end
         join
-        // Release 3: close() wakes the waiter and destroys the event it owns. The checks that need a
-        // closed pulse run before the handshake fires, so the state cannot be observed too early.
+        // Release 3: close() wakes the waiter and hands the event it owns to the last waiter out. It
+        // never suspends, so it returns while the waiter is only scheduled: the closer's side does
+        // nothing after it, and every check runs on the waiter's side, ordered by pulse_released.
         fork
           begin
             gen = p.generation();
@@ -232,7 +239,7 @@ module weave_tb;
           end
           begin
             pulse_fire.wait_edge();
-            p.close();
+            close_pulse(p);  // From a function: close() must not need a task context
           end
         join
       end
