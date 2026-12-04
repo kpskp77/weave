@@ -12,7 +12,7 @@
 
 **任务（task）** 是跑在自己仿真进程里的一个 C++ 函数：SVDPI 后端下是 SV process，SystemC 后端下
 是 SC_THREAD。任务是协作式的：任一 CPU 时刻只有一个任务在跑，而且一路跑到下一个**阻塞点**才会停
-（见下节），没有抢占，别的任务也看不到它执行到一半的局部状态。
+（见下节）；没有抢占，别的任务也看不到它执行到一半的局部状态。
 
 由此得到两条可以依赖的结论：
 
@@ -28,12 +28,12 @@
 `as_completed::next`/`TaskGroup::wait`），以及 `Lock`/`Condition`/`Semaphore`/`Barrier`/`Queue`
 的排队路径。任务一到阻塞点，整个 C++ 调用栈冻结，仿真器转去调度别的进程。
 
-两条推论：
+由此有两条规则：
 
 - **非阻塞调用绝不让出。** `Event::set`、`Queue::put_nowait`、`Lock::release`、`done()`、
-  `qsize()` 这类查询，都在同一个仿真时刻内返回，控制权始终在你的任务手里。
+  `qsize()` 这类查询，都在同一个仿真时刻内返回，控制权始终留在你的任务手里。
 - **挂起之前先把状态写完整。** 任务一旦阻塞，别的任务就会运行，可能读写你发布的任何共享状态。
-  在可能挂起的调用之前，先把共享状态收拾成有效形态。
+  在可能挂起的调用之前，先把共享状态整理成有效形态。
 
 `sleep(0)` 是显式让出：挂起零仿真时间，让其他就绪任务先跑，是写轮询循环的公平做法。
 
@@ -85,7 +85,7 @@
 | 原语 | 记住信号吗 | 用途 |
 |---|---|---|
 | `Event` | 记——标志粘住，直到 `clear()` | “状态变真了”，一对多通知 |
-| `Pulse` | 不记——没有等待者时 fire 即丢失 | 纯边沿，如给循环打拍；测试台侧的对偶是 `weave_pulse` |
+| `Pulse` | 不记——没有等待者时 fire 即丢失 | 纯边沿，如给循环打拍；测试台侧的对应类是 `weave_pulse` |
 | `sv::Edge` | 不记——同 SystemVerilog `event` | 与测试台按名字共享一条边沿 |
 
 `Event::set()` 对等待者用边沿语义：那一刻在等待的人都算被唤醒，随后紧跟 `clear()` 也不收回。
@@ -106,16 +106,16 @@
   `std::logic_error`（或 `Queue*` / `BrokenBarrierError` 等类型）。
 - **可证明的契约违例直接结束仿真。** 无任务上下文时调用阻塞接口、对自己 `Task::await()`、在
   组内子任务里调 `TaskGroup::wait()`：核心打印
-  `weave: fatal: <what> (site <file:line>, task N '<name>')`，导出等待图，再走查后端的失败
-  通道（`$fatal` / `SC_REPORT_FATAL`）终止仿真。没有异常可捕——诊断一旦被吞，看起来就只是
+  `weave: fatal: <what> (site <file:line>, task N '<name>')`，dump 等待图，再走后端的失败通道
+  （`$fatal` / `SC_REPORT_FATAL`）终止仿真。没有异常可捕——诊断一旦被吞，看起来就只是
   “跑得慢”。
 
-异常层次照抄 asyncio：`TimeoutError`、`BrokenBarrierError`、`QueueEmpty`/`QueueFull`/
+异常层次照搬 asyncio：`TimeoutError`、`BrokenBarrierError`、`QueueEmpty`/`QueueFull`/
 `QueueShutDown`、`ExceptionGroup` 都继承 `std::exception`（它们属于正常失败路径）；
 `CancelledError` 不继承（它是控制信号）。
 
 你自己判定的不可恢复结局——重试循环无法收敛、只有测试能检查的假设不成立——用
-`weave::fatal(why)` 结束仿真，走的是与核心违例相同的路径。优先用它而不是 `throw`（可被捕获，
+`weave::fatal(why)` 结束仿真，走的是与核心违例相同的路径。优先用它，而不是 `throw`（可被捕获，
 会留下一场看似通过的仿真），也不要用 `std::abort()`（跳过 transcript）。
 
 ### 测试自注册
@@ -139,7 +139,7 @@
 | 交接 | `release()` 在同一次调用内把所有权直接交给队首 |
 | 插队 | 新到的调用者抢在排队等待者前面拿到资源；weave 原语杜绝插队 |
 | 无主等待 | 任务上下文之外的叶子等待（如测试台进程）；不可取消，但会出现在 `debug::snapshot()` 里，也能用 `wait(duration)` 限定等待时间 |
-| 等待图 | 此刻哪个任务阻塞在哪个事件上；`debug::snapshot()` 导出它 |
+| 等待图 | 此刻哪个任务阻塞在哪个事件上；`debug::snapshot()` 会打印它 |
 | 代理任务 | `shield()` 返回的任务：镜像内部任务的终态，但替它吸收取消 |
 | generation | `Pulse` 的 fire 计数，用于发现错过的边沿 |
 
@@ -147,7 +147,7 @@
 
 ### 写出并跑通第一个测试
 
-目标：一个两个后端都能跑的测试。
+目标：写一个两个后端都能跑的测试。
 
 ```cpp
 #include <weave/weave.hpp>
@@ -165,7 +165,7 @@ WEAVE_TEST(first_test) {
 }
 ```
 
-成功的样子：后端 bootstrap 报告 PASSED。SystemC 的入口是
+预期结果：后端 bootstrap 报告 PASSED。SystemC 的入口是
 `int sc_main(int, char**) { return weave::sc::run(); }`；SVDPI 下测试台编译
 `sv/weave_pkg.sv` 并调用 `weave_run(status)`。
 
@@ -179,7 +179,7 @@ auto t2 = create_task("mon", [&] { /* ... */ });
 gather(t1, t2);   // 阻塞；重抛第一个失败，兄弟任务继续跑
 ```
 
-成功的样子：`gather` 返回，即每个任务都到了终态。想拿到异常而不是重抛，用第二种形式：
+预期结果：`gather` 返回，即每个任务都到了终态。想拿到异常而不是重抛，用第二种形式：
 `auto results = gather({t1, t2}, return_exceptions);`——按输入顺序返回
 `std::vector<std::exception_ptr>`，而且必须消费它。
 
@@ -195,9 +195,9 @@ try {
 }
 ```
 
-成功的样子：要么 body 完成，要么 `TimeoutError` 在 body 取消并**落地之后**才抛出——没有任何
-东西还在后台运行。`timeout(body, d)` 等价于把 body 派生成任务再 `wait_for(task, d)`；截止时间
-覆盖 body 的全部执行。等待中的*调用方*自己被取消时保证同样成立：先把这个子任务收掉。
+预期结果：要么 body 完成，要么 `TimeoutError` 在 body 取消并**落地之后**才抛出——没有任何东西
+还在后台运行。`timeout(body, d)` 等价于把 body 派生成任务再 `wait_for(task, d)`；截止时间覆盖
+body 的全部执行。等待中的*调用方*自己被取消时，保证同样成立：先把这个子任务取消并等它落地。
 
 ### 在任务之间传数据
 
@@ -219,7 +219,7 @@ gather(prod, cons);
 q.join();   // 每个 put 进来的元素都被 task_done() 后返回
 ```
 
-成功的样子：`join()` 返回。变体：`Queue(maxsize)` 设容量上限（0 = 无界），`PriorityQueue<T>`
+预期结果：`join()` 返回。变体：`Queue(maxsize)` 设容量上限（0 = 无界），`PriorityQueue<T>`
 最小先出，`LifoQueue<T>` 后进先出，`*_nowait` 形式不等待、改抛 `QueueFull`/`QueueEmpty`，
 `shutdown()` 关闭队列并用 `QueueShutDown` 释放阻塞中的等待者。
 
@@ -235,12 +235,12 @@ auto t = create_task("updater", [&] {
 });                          // 即使 CancelledError 展开栈，锁也会释放
 ```
 
-成功的样子：无论任务如何交错，`shared_state` 上的不变量都成立。需要许可计数用
-`Semaphore`/`SemaphoreGuard`；超量释放必须报错用 `BoundedSemaphore`；要等在受保护状态上的
-谓词，用 `Condition`（`acquire`/`wait`/`notify`，或 `wait_for(pred)`）。
+预期结果：无论任务如何交错，`shared_state` 上的不变量都成立。需要许可计数用
+`Semaphore`/`SemaphoreGuard`；超量释放必须报错用 `BoundedSemaphore`；要等受保护状态上的谓词
+成立，用 `Condition`（`acquire`/`wait`/`notify`，或 `wait_for(pred)`）。
 `Condition::wait()` 返回前会重新拿锁——取消路径上也一样。
 
-### 让固定数量的一方会合
+### 让固定数量的参与方会合
 
 目标：N 个任务在同一点碰头，然后一起继续。
 
@@ -252,9 +252,9 @@ auto worker = [&](int id) {
 };
 ```
 
-成功的样子：每方的 `wait()` 返回 `[0, parties)` 内互不相同的序号。barrier 可以跨代复用。
-`abort()` 打破它（正在等待和之后到来的等待者都抛 `BrokenBarrierError`，打破状态粘住）；
-`reset()` 开启新一代。取消某个等待者不会打破 barrier——释放其余各方是你的事，用
+预期结果：每个参与方的 `wait()` 返回 `[0, parties)` 内互不相同的序号。barrier 可以跨代复用。
+`abort()` 打破它（正在等待和之后到来的等待者都抛 `BrokenBarrierError`，打破状态会粘住）；
+`reset()` 开启新一代。取消某个等待者不会打破 barrier——释放其余参与方是你的事，用
 `abort()`/`reset()`。
 
 ### 与 SystemVerilog 测试台同步
@@ -273,7 +273,7 @@ weave_edge clk = new("clk");
 clk.fire();          // 触发与等待都走对象，id_ 不对外
 ```
 
-两边都不必干等到天荒：没有人 fire 时，两侧都提供了带上界的等待。
+两侧都不会无休止地等下去：没有人 fire 时，两边都提供了带时限的等待。
 
 ```cpp
 bool hit = clk.wait(10_ns);  // 先到时限则为 false
@@ -284,10 +284,10 @@ bit hit;
 clk.wait_edge_for(weave_ns(10), hit);  // 时长以飞秒计：C++ 侧的 10_ns 在这里写作 weave_ns(10)
 ```
 
-成功的样子：两侧观察到同样的边沿。名字即绑定——创建顺序无所谓，`bound()` 告诉 C++ 侧测试台
+预期结果：两侧观察到同样的边沿。名字即绑定——创建顺序无所谓，`bound()` 告诉 C++ 侧测试台
 是否已认领该名字。边沿不锁存：没有等待者时 fire 即丢失，与 SV event 上的 `->e` 完全一致。
 
-瞬时对象要的等待句柄是另一种形状：不要共享的名字，只要一笔属于自己的事件。测试台侧的对偶就是
+瞬时对象需要的等待句柄是另一种形态：不共享名字，只要一笔属于自己的事件。测试台侧的对应类就是
 `weave_pulse`。
 
 ```systemverilog
@@ -310,7 +310,7 @@ while (ac.pending()) {
 }
 ```
 
-成功的样子：每轮处理一个完成的任务。替代方案：`wait({t1, t2}, ReturnWhen::FIRST_COMPLETED,
+预期结果：每轮处理一个完成的任务。替代方案：`wait({t1, t2}, ReturnWhen::FIRST_COMPLETED,
 timeout)` 把任务按 `{done, pending}` 分组，不重抛任何异常，也不取消任何任务；`gather` 则等
 全部结束。
 
@@ -331,10 +331,10 @@ auto t = create_task("worker", [&] {
 wait_for(t, 5_us);                  // 或 TaskGroup 收尾：取消在这里送达
 ```
 
-成功的样子：`wait_for` 抛出 `TimeoutError`（或组收尾完成）后，任务已落地，每个守卫都已释放。
+预期结果：`wait_for` 抛出 `TimeoutError`（或组收尾完成）后，任务已落地，每个守卫都已释放。
 经验法则：捕获 `CancelledError` 只为清理并原样重抛；别让 `catch (const std::exception&)`
-出现在它附近（它本来就捕不到——这正是设计意图）；当组合子的级联取消不该波及一个长跑 worker
-时，用 `shield(t)`。
+出现在它附近（它本来就捕不到——这正是设计意图）；当组合子的级联取消不该波及一个长时间运行的
+worker 时，用 `shield(t)`。
 
 ### 诊断挂死，并按自己的判定结束仿真
 
@@ -347,13 +347,14 @@ auto snap = weave::debug::snapshot();   // 或者自己检查等待图
 weave::fatal("retry loop cannot converge");
 ```
 
-成功的样子：transcript 里出现 `weave: fatal: <why> (task N '<name>')`，随后是等待图导出，
+预期结果：transcript 里出现 `weave: fatal: <why> (task N '<name>')`，随后是等待图 dump，
 仿真器经自己的失败通道结束。`snapshot()` 和 `dump()` 都不挂起、不改状态，所以在 done 回调和
 harness 链里也能安全调用。快照能描述挂死，不能证明存在环——“谁该唤醒这个 `Event`”无处记录。
 
 ## API 走查
 
-按 include 顺序逐个头文件介绍。签名即完整的公开接口；每条下面的附注是最容易被误读的契约。
+按 include 顺序逐个头文件介绍。签名即完整的公开接口；每条下面的附注，是最容易被误读的那部分
+契约。
 
 ### `<weave/time.hpp>` —— 时间
 
@@ -404,8 +405,8 @@ class Pulse { void wait(); bool wait(duration); void fire();
 
 容易误读之处：`Event::set()` 先给等待者拍快照——紧接着的 `clear()` 不会把已唤醒的人收回去。
 `Pulse::wait()` 永远看不到它之前发生的 fire，没有什么可“消费”。带时限的重载在被信号释放时返回
-`true`，超时返回 `false`；非正时限根本不会挂起（已经置位的 `Event` 依旧回答 `true`）。任务在这里被
-取消时仍然抛 `CancelledError`，绝不会返回 `false`。
+`true`，超时返回 `false`；非正时限根本不会挂起（已经置位的 `Event` 依旧回答 `true`）。任务在这里
+被取消时仍然抛 `CancelledError`，绝不会返回 `false`。
 
 ### `<weave/locks.hpp>` —— Lock、LockGuard、Condition
 
@@ -463,7 +464,7 @@ class Barrier {
 class BrokenBarrierError : std::runtime_error;
 ```
 
-容易误读之处：没有 `async with barrier` 的对应物——需要序号就显式调 `wait()`。某个等待者被
+容易误读之处：没有 `async with barrier` 这种形式——需要序号就显式调 `wait()`。某个等待者被
 取消时干净退出，不会打破 barrier。
 
 ### `<weave/sync.hpp>` —— 组合子
@@ -520,7 +521,7 @@ namespace sv {
 }
 ```
 
-容易误读之处：一个名字在整个仿真里就是一条后端事件，而且永不销毁——用同一个名字建两个
+容易误读之处：一个名字在整个仿真里就是一个后端事件，而且永不销毁——用同一个名字建两个
 `Edge`，得到的还是同一条边沿，这正是共享它的标准做法。
 
 ### `<weave/test.hpp>` + `<weave/sc.hpp>` —— 测试与启动
@@ -536,9 +537,9 @@ int weave::sc::run();                  // SystemC bootstrap，由 sc_main 调用
 
 weave 不会替你做的事：
 
-- **不管 DUT 访问。** 信号读写、总线 driver/monitor、UVM 组件、transaction/coverage、TLM
+- **不负责 DUT 访问。** 信号读写、总线 driver/monitor、UVM 组件、transaction/coverage、TLM
   都属于 SystemVerilog/UVM/SystemC；weave 只在一旁编排 C++ 行为。
-- **没有抢占，也没有杀进程。** 取消只在 weave 阻塞点送达；卡在外部阻塞调用里的任务要等它返回。
+- **不抢占，也不杀进程。** 取消只在 weave 阻塞点送达；卡在外部阻塞调用里的任务要等它返回。
   没有办法把一个运行中的任务从调用中间拆掉。
 - **仿真器栈帧之下的阻塞点取消不了。** 使用方的 `import "DPI-C"` 里（C++ body → SV export →
   C++ import）落到 weave 阻塞点时，取消递不进去：抛出会穿过 DPI 边界，而 IEEE 1800 §35.9.2 禁止
