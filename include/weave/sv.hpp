@@ -30,10 +30,9 @@
 // An Edge is a handle, not the event: the per-name entry lives in the name table for the whole run,
 // and Edge holds one pointer to it (8 bytes, trivially copyable, no allocation of its own). Copies
 // are free and — exactly like the backend id they share — two Edges built from one name stay one
-// edge, so copying an Edge into a task body is the natural gesture (see case2 in
-// tests/sv_edge_semantics.cpp). Note what this is *not*: the Event::Impl pattern, which gives each
-// object a private impl; here the impl is per *name*, because sharing the backend event is the
-// documented semantics.
+// edge, so copying an Edge into a task body is the natural gesture. Note what this is *not*: the
+// Event::Impl pattern, which gives each object a private impl; here the impl is per *name*, because
+// sharing the backend event is the documented semantics.
 
 #include <cstdint>
 #include <weave/time.hpp>

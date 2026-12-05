@@ -321,10 +321,9 @@ channel: SVDPI calls `weave_sv_fatal_` in `sv/weave_fatal.svh` (`$fatal(1, …)`
 guard), SystemC reports `SC_REPORT_FATAL("weave", …)`. That second channel carries the same headline
 again, so the diagnosis survives even a `SIMLOG_LEVEL` that silences every weave sink — and it is why
 a run cannot be mistaken for a pass either way. Nothing unwinds; the simulation ends with a non-zero
-status. The regression pins exactly that: `tests/fatal_semantics.cpp`
-(a deliberate self-await) is compiled into its own payload pair and judged with **inverted**
-expectation by `tests/expect_fatal.sh` and `tests/run-eda.sh --expect-fatal` — the headline must be
-present, the pass marker must be absent.
+status. A run that ends this way is judged with **inverted** expectation by
+`tests/expect_fatal.sh` and `tests/run-eda.sh --expect-fatal`: the headline must be present, the
+pass marker must be absent.
 
 The fatal sites: the three diagnosed wait cycles (`Task::await()` on itself, `TaskGroup::wait()` from
 one of the group's own children, `shield()` on the running task), a task-lifecycle blocking call in
@@ -346,8 +345,8 @@ reaches the simulator's transcript; and `$fatal` / `SC_REPORT_FATAL` are backend
 that wants to give up portably cannot use them without `#ifdef`. The report keeps the same
 `weave: fatal:` marker, so one grep rule (`tests/expect_fatal.sh`) covers both paths, and the
 caller's text is truncated into the fixed report buffer instead of allocating on the way to the
-kernel. `tests/fatal_user_semantics.cpp` pins it with the same inverted judgement as the core
-sites: headline with the caller's wording and identity, no pass marker, non-zero exit.
+kernel. The same inverted judgement applies here as at the core sites: headline with the caller's
+wording and identity, no pass marker, non-zero exit.
 
 ### Why Event is edge-triggered, not level-triggered
 
@@ -418,8 +417,7 @@ advances it (a simulator does not move between two suspension points) and the co
 monotonically: a caller measuring an idle interval cannot observe time going backwards. `sleep(0)` clamps to 0 ticks, which still passes through the single
 blocking point: the caller really suspends and hands the scheduling step over, while the simulated
 clock does not advance (≡ `asyncio.sleep(0)`). The zero-tick wait is not a no-op that skips the
-port — a sleep that returns without suspending would defeat every pure-yield loop (pinned by
-`tests/task_semantics.cpp` case10/case11).
+port — a sleep that returns without suspending would defeat every pure-yield loop.
 
 **Arithmetic**: `duration` supports `+ - * /` (including `k * d`, `d * k`, `d += …` and other
 compound assignments, plus `duration / duration` yielding an integer multiple), so that delays can

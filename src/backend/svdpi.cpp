@@ -56,8 +56,7 @@ namespace port {
 // know, cache and restore weave's DPI scope around its own calls into weave — a backend detail
 // leaking into every consumer — so the backend does it here, at the only place that knows the
 // package: each import below runs under this guard. The caller's scope is restored on the way out
-// because the consumer still needs it for its own exports (tests/svdpi_scope_semantics.cpp pins
-// both halves).
+// because the consumer still needs it for its own exports.
 namespace {
 
 constexpr const char* kWeaveSvPackage = "weave_pkg";

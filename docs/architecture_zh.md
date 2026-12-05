@@ -254,9 +254,8 @@ id 和句柄 id 比一下）、在组内某个子任务里调用 `TaskGroup::wai
 `sv/weave_fatal.svh` 里的 `weave_sv_fatal_`（`$fatal(1, …)`，走既有的 DPI scope guard），SystemC 报
 `SC_REPORT_FATAL("weave", …)`。第二条通道会把同一行诊断再带一遍，所以就算 `SIMLOG_LEVEL` 把所有
 weave sink 都静音，诊断依然在——两条路都不会让一次运行被误当成通过。全程不展开栈，仿真以非零状态
-结束。回归测试盯的就是这一点：`tests/fatal_semantics.cpp`（故意自 await）编进独立的一组载荷，由
-`tests/expect_fatal.sh` 和 `tests/run-eda.sh --expect-fatal` 以**反向**预期判定——诊断行必须出现，
-通过标记必须不出现。
+结束。以这种方式结束的运行由 `tests/expect_fatal.sh` 和 `tests/run-eda.sh --expect-fatal` 按
+**反向**预期判定——诊断行必须出现，通过标记必须不出现。
 
 致命站点：三个可诊断的等待环（`Task::await()` 自己、组内子任务里的 `TaskGroup::wait()`、任务 body 里
 `shield()` 自己）、在没有 weave 任务的进程里调用需要 `TaskRecord` 的生命周期操作，以及防御性检查——
@@ -274,8 +273,8 @@ weave sink 都静音，诊断依然在——两条路都不会让一次运行被
 不刷 simlog，也进不了仿真器自己的 transcript；`$fatal` / `SC_REPORT_FATAL` 与后端绑定，想可移植地中止
 的测试不加 `#ifdef` 就用不了。诊断行仍带同一个 `weave: fatal:` 标记，所以一条 grep 规则
 （`tests/expect_fatal.sh`）同时管两条路径；调用方的文字被截断后写进固定的报告缓冲区，去往内核的路上
-不做任何分配。`tests/fatal_user_semantics.cpp` 用与 core 站点相同的反向预期盯着它：诊断行必须带调用方
-的措辞与身份，通过标记必须不出现，退出码非零。
+不做任何分配。调用方这条路径同样按 core 站点那套反向预期判定：诊断行必须带调用方的措辞与身份，
+通过标记必须不出现，退出码非零。
 
 ### 为什么 Event 是边沿触发而不是水平触发
 
@@ -332,7 +331,7 @@ pulse 之后才开始等的等待者，会消费掉一个本不属于它的边�
 之间本来就不走时间），core 还会把返回值按单调不减处理：统计空闲区间的调用方不会看到时间倒退。`sleep(0)`
 按 0 tick 算，但照样经过唯一的阻塞点：调用方真的挂起、让出一个调度步，而仿真时钟不动
 （≡ `asyncio.sleep(0)`）。零 tick 等待不是绕过端口的空操作——如果 sleep 不挂起就返回，所有只为了
-让出执行权而写的循环都会失效（`tests/task_semantics.cpp` 的 case10/case11 覆盖了这一点）。
+让出执行权而写的循环都会失效。
 
 **算术**：`duration` 支持 `+ - * /`（含 `k * d`、`d * k`、`d += …` 这类复合赋值，以及
 `duration / duration` 得到整数倍），所以时延可以用运行时变量算（`rounds * 100_ns`）。三条约束：

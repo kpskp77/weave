@@ -20,8 +20,8 @@
 //   // run() spawns the root task and the reporting process: on a terminal state it prints
 //   // PASSED/FAILED, sc_start() runs until sc_stop(), and root_status() becomes the exit code
 //
-// Verified on xmake-repo SystemC 3.0.2 (the weave_smoke_sc target, all gather semantics assertions
-// passing on a real kernel); interface behaviour mirrors sv/weave_pkg.sv.
+// Verified on xmake-repo SystemC 3.0.2 on a real kernel; interface behaviour mirrors
+// sv/weave_pkg.sv.
 
 #if defined(__has_include)
 #if !__has_include(<systemc>)

@@ -115,9 +115,9 @@ no symbol for a testbench function — so the *name* carries the binding and the
 not created one yet (`weave_sv_edge_bind_`).
 Either creation order therefore works, and `bound()` reports whether the testbench has claimed the
 name — always false under the SystemC backend, where an `Edge` is a plain `sc_event`, which is how a
-backend-agnostic payload decides whether to take its cross-language branch (cases1 and 4 in
-tests/sv_edge_semantics.cpp, driven by tests/weave_tb.sv). Nothing is destroyed: the lifetime is the
-run's, so the "no waiter may outlive its event" rule of the raw primitive does not apply here.
+backend-agnostic payload decides whether to take its cross-language branch. Nothing is destroyed: the
+lifetime is the run's, so the "no waiter may outlive its event" rule of the raw primitive does not
+apply here.
 
 ### A pulse the caller owns
 
@@ -277,10 +277,9 @@ the backend is the only layer that can tell the two parties apart.
   `sc_get_current_process_handle().get_process_object()` (`valid()` is false outside any process,
   i.e. in `sc_main`, which is exactly the ownerless case). Keying by the process, not by a single
   int, is what makes a plain `SC_THREAD` safe: such a thread may call into weave while a task body
-  is parked, and it must see *no* identity instead of the parked task's (tests/
-  scope_sc_thread_semantics.cpp pins this). A scalar plus save/restore inside `port::wait` would only
-  have isolated coroutines that suspend *through* the port, and would leave the parked task's value
-  behind for anyone else.
+  is parked, and it must see *no* identity instead of the parked task's. A scalar plus save/restore
+  inside `port::wait` would only have isolated coroutines that suspend *through* the port, and would
+  leave the parked task's value behind for anyone else.
 - Ownerless suspension: `port::wait` accepts `abort_id < 0` (no cancel leg) for exactly the
   event-based waits that may run outside a task body (`sleep`, `Event`/`Pulse`/`sv::Edge` waits,
   `gather`, and the `Event`-backed primitives `Lock`/`Semaphore`/`Barrier`/`Queue`/`Condition`).
@@ -298,8 +297,7 @@ the backend is the only layer that can tell the two parties apart.
   consumer, so `src/backend/svdpi.cpp` wraps **every** import in a guard: it caches
   `svGetScopeFromName("weave_pkg")`, switches to it for the call, and restores the caller's scope on
   the way out (the consumer still needs *its* scope for its own exports). A consumer therefore needs
-  no `svSetScope` of its own; `tests/svdpi_scope_semantics.cpp` pins this from a module that imports
-  nothing, and the guard's restore half from the scope it observes afterwards.
+  no `svSetScope` of its own.
 
 ## Adding a backend
 

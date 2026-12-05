@@ -24,8 +24,7 @@
   // (int64 fs is ~2.56 h of simulated time).
   //
   // Every literal below is width-sized on purpose: an unsized decimal is 32-bit in VCS, and
-  // 10^15 truncates to a negative int — the same trap tests/weave_tb.sv documents on its own
-  // comparison.
+  // 10^15 truncates to a negative int — hence the width-sized literals below.
   localparam longint WEAVE_FS_PER_SEC = 64'd1000000000000000;
   localparam longint WEAVE_FS_MAX = 64'h7FFF_FFFF_FFFF_FFFF;
   localparam longint WEAVE_FS_MIN = 64'h8000_0000_0000_0000;

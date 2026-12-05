@@ -102,8 +102,7 @@ id 只能单向交换，代价也低——测试台读不到 C++ 变量，C++ �
 承担绑定，id 随之流动：C++ 的 `sv::Edge` 构造时登记自己创建（或已存在的）id，`weave_edge::new`
 按名字查询（`weave_sv_edge_id_`），只有在 C++ 还没登记时才自己创建并发布（`weave_sv_edge_bind_`）。
 因此两种创建顺序都成立；`bound()` 表示测试台是否已经认领该名字——SystemC 后端下 `Edge` 只是普通的
-`sc_event`，故恒为 false，与后端无关的 payload 就以它决定是否走跨语言分支（见 tests/sv_edge_semantics.cpp
-的 case1 / case4，由 tests/weave_tb.sv 驱动）。这里的边沿永不销毁：生命周期是整个 run，因此裸句柄
+`sc_event`，故恒为 false，与后端无关的 payload 就以它决定是否走跨语言分支。这里的边沿永不销毁：生命周期是整个 run，因此裸句柄
 那套“等待者不得活过事件”的纪律不适用。
 
 ### 调用方自己持有的脉冲
@@ -237,8 +236,8 @@ function 的辅助例程也能调用它），SystemC 调用 `SC_REPORT_FATAL`。
 - SystemC：同一张表，键是进程对象——`std::unordered_map<const sc_core::sc_object*, int> g_owner`，
   经 `sc_get_current_process_handle().get_process_object()` 读取（不在任何进程里时 `valid()` 为假，
   即 `sc_main`，正好就是无主那一格）。按进程而不是按一个 int 存，才能让普通 `SC_THREAD` 安全：
-  这种线程完全可能在某个任务 body 冻结时调进 weave，它必须读到**没有**身份，而不是那个任务的身份
-  （`tests/scope_sc_thread_semantics.cpp` 专门覆盖这一点）。用标量加 `port::wait` 内的保存/恢复，
+  这种线程完全可能在某个任务 body 冻结时调进 weave，它必须读到**没有**身份，而不是那个任务的身份。
+  用标量加 `port::wait` 内的保存/恢复，
   只能隔离“通过端口挂起”的协程，并且会把冻结任务的旧值留在那里给后来者读到。
 - 无主挂起：`port::wait` 接受 `abort_id < 0`（没有取消一路），只给那些可能跑在任务 body 之外的
   事件类等待使用（`sleep`、`Event`/`Pulse`/`sv::Edge` 等待、`gather`，以及构建在 `Event` 之上的
@@ -254,8 +253,7 @@ function 的辅助例程也能调用它），SystemC 调用 `SC_REPORT_FATAL`。
   （shuttle 正是撞上了这个）。若让每个嵌入 weave 的库自己记住并恢复 weave 的作用域，就是把后端细节
   泄漏给每个消费者，因此 `src/backend/svdpi.cpp` 给**每一个** import 套上作用域守卫：缓存
   `svGetScopeFromName("weave_pkg")`，调用期间切过去，返回时恢复调用方原来的作用域（消费者自己的
-  export 仍然需要它）。消费者因此不再需要任何 `svSetScope`；`tests/svdpi_scope_semantics.cpp`
-  来自一个不 import 任何包的 module，既覆盖这一点，也覆盖守卫“恢复作用域”那一半。
+  export 仍然需要它）。消费者因此不再需要任何 `svSetScope`。
 
 ## 新增后端
 
