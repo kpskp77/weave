@@ -197,6 +197,11 @@ stylua <changed .xmake>                                                    # .st
 ## Docs and commits
 
 - Follow schema from [here](https://gist.githubusercontent.com/kpskp77/66866026b906531fa9682c851af83a0f/raw/352e036650bbc31d774a7e62f27ad6c5b3c6bff4/documentation-schema.md)
+- Docs and code comments never cite test case numbers or test files as evidence for a claim: the
+  doc states the law, the case's opening comment names the law it pins. A case may be renamed, split,
+  merged or deleted without leaving a stale reference behind. Paths to a suite or a runner are
+  operational (how to run, where a new case goes), a citation of a case is not — in `README.md`,
+  `examples/README.md`, `docs/*.md`, `src/`, `include/` and `sv/` alike.
 - `README.md` and `docs/*.md` exist as English + `_zh` twins. Change one, update the other in the same
   commit. The `_zh` version is not a translation: read the English for meaning, then write what a
   Chinese engineer would write — established Chinese technical terms, Chinese sentence order, no
