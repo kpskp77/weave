@@ -62,7 +62,8 @@ just example-all  # example regression, both backends
 - Only the files you changed were formatted (`clang-format` / `verible-verilog-format` / `stylua`).
 - A changed public header compiles standalone under C++17, C++20 and C++23 with
   `-Wall -Wextra -Werror`.
-- A changed English doc has its `_zh` twin updated.
+- A changed English doc has its `_zh` twin updated in the same commit, rewritten from the
+  facts rather than translated sentence by sentence.
 - No debug `printf`, no commented-out code, no temporary files left behind.
 
 ## `src/core/` code rules
@@ -196,16 +197,24 @@ stylua <changed .xmake>                                                    # .st
 
 ## Docs and commits
 
-- Follow schema from [here](https://gist.githubusercontent.com/kpskp77/66866026b906531fa9682c851af83a0f/raw/352e036650bbc31d774a7e62f27ad6c5b3c6bff4/documentation-schema.md)
+- Follow schema from [here](https://gist.githubusercontent.com/kpskp77/66866026b906531fa9682c851af83a0f/raw/08371b50b8fca4996f05eece1dc344a34187583f/documentation-schema.md)
 - Docs and code comments never cite test case numbers or test files as evidence for a claim: the
   doc states the law, the case's opening comment names the law it pins. A case may be renamed, split,
   merged or deleted without leaving a stale reference behind. Paths to a suite or a runner are
   operational (how to run, where a new case goes), a citation of a case is not — in `README.md`,
   `examples/README.md`, `docs/*.md`, `src/`, `include/` and `sv/` alike.
 - `README.md` and `docs/*.md` exist as English + `_zh` twins. Change one, update the other in the same
-  commit. The `_zh` version is not a translation: read the English for meaning, then write what a
-  Chinese engineer would write — established Chinese technical terms, Chinese sentence order, no
-  calque (stacked `的`, long attributive chains, `被`-passives, machine-translation cadence).
+  commit.
+- Write a `_zh` twin from the facts, not from the English sentences: list the facts first, draft
+  the Chinese from that list, then use the English only to check that none was lost. If a
+  paragraph translated back to English reproduces the source word order, rewrite it.
+- Chinese prose: one clause per sentence; keep subject and predicate close; split long
+  attributive chains; prefer active voice (`被` only when the agent is unknown or irrelevant).
+  Replace nominalizations (`对……进行……`, `进行……处理`) and `使得……` / `通过……来……` with a verb
+  where one exists. Keep identifiers, API names and error text verbatim; translate only the prose
+  around them.
+- Bad: `批量等待取快照，且永不排除调用者；这是完成屏障，不是 result_all()。`
+  Good: `批量等待只等调用时的那份快照，调用者自己也在其中。它只负责等完成，不汇总失败；要读失败，仍从发布句柄上取。`
 - Code, comments, identifiers, test names and commit messages are English.
 - Commits are Conventional Commits: `type(scope): subject`, one line, imperative-ish, no body unless
   a *why* is genuinely non-obvious. Types: `feat`, `fix`, `docs`, `chore`, `refactor`, `test`,
