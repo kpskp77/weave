@@ -251,9 +251,10 @@ function 的辅助例程也能调用它），SystemC 调用 `SC_REPORT_FATAL`。
   package（通常不是 `weave_pkg`），所以没有这层处理时，第一次这样的回调就会让 VCS 2018.09 以
   `Error-[DPI-DXFNF] … 'weave_sv_current_task_' … is not defined or visible` 中止整场仿真
   （shuttle 正是撞上了这个）。若让每个嵌入 weave 的库自己记住并恢复 weave 的作用域，就是把后端细节
-  泄漏给每个消费者，因此 `src/backend/svdpi.cpp` 给**每一个** import 套上作用域守卫：缓存
-  `svGetScopeFromName("weave_pkg")`，调用期间切过去，返回时恢复调用方原来的作用域（消费者自己的
-  export 仍然需要它）。消费者因此不再需要任何 `svSetScope`。
+  泄漏给每个消费者，因此 `src/backend/svdpi.cpp` 给**每一个** import 套上作用域守卫：它缓存
+  `svGetScopeFromName(WEAVE_SV_PACKAGE)` 的结果，调用期间切过去，返回时恢复调用方原来的作用域
+  （消费者自己的 export 仍然需要它）。消费者因此不再需要任何 `svSetScope`。这个宏默认是
+  `"weave_pkg"`，可用 `-DWEAVE_SV_PACKAGE=` 覆盖；只有 C++ 这一侧需要它。
 
 ## 新增后端
 

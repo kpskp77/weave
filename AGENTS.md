@@ -243,7 +243,7 @@ stylua <changed .xmake>                                                    # .st
   must show `U` for the boundary types (`CancelledError`, `TimeoutError`, `ExceptionGroup`,
   `BrokenBarrierError`); a payload's own thrown-and-caught `Queue*` may be `V`.
 - Every DPI import in `src/backend/svdpi.cpp` goes through the scope guard (cached
-  `svGetScopeFromName("weave_pkg")`, caller's scope restored). Same for new imports.
+  `svGetScopeFromName(WEAVE_SV_PACKAGE)`, caller's scope restored). Same for new imports.
 - Never let an exception leave an `import "DPI-C"`. A weave blocking point reachable under simulator
   frames is not cancellable: catch inside that import and return normally, or replace the wait with
   an `Event` / `sv::Edge` notification. Tests and examples never suspend at a blocking point in an

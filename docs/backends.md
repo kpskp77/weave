@@ -295,9 +295,10 @@ the backend is the only layer that can tell the two parties apart.
   `Error-[DPI-DXFNF] … 'weave_sv_current_task_' … is not defined or visible` (shuttle hit this).
   Making every embedding library know and restore weave's scope would leak a backend detail into each
   consumer, so `src/backend/svdpi.cpp` wraps **every** import in a guard: it caches
-  `svGetScopeFromName("weave_pkg")`, switches to it for the call, and restores the caller's scope on
-  the way out (the consumer still needs *its* scope for its own exports). A consumer therefore needs
-  no `svSetScope` of its own.
+  `svGetScopeFromName(WEAVE_SV_PACKAGE)`, switches to it for the call, and restores the caller's
+  scope on the way out (the consumer still needs *its* scope for its own exports). A consumer
+  therefore needs no `svSetScope` of its own. The macro defaults to `"weave_pkg"` and can be
+  overridden with `-DWEAVE_SV_PACKAGE=`; only this C++ side needs it.
 
 ## Adding a backend
 

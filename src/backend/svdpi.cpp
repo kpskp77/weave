@@ -43,6 +43,13 @@ void weave_sv_wait_(int ev_id, long long timeout_ticks, int abort_id, int* statu
 void weave_sv_fatal_(const char* msg);
 }
 
+// The name of the SystemVerilog package that hosts the DPI exports. Override it with
+// -DWEAVE_SV_PACKAGE=... when the SV side is compiled under a different package name or an engine
+// resolves package scopes differently; only this C++ side needs the macro.
+#ifndef WEAVE_SV_PACKAGE
+#define WEAVE_SV_PACKAGE "weave_pkg"
+#endif
+
 namespace weave {
 namespace port {
 
@@ -59,14 +66,13 @@ namespace port {
 // because the consumer still needs it for its own exports.
 namespace {
 
-constexpr const char* kWeaveSvPackage = "weave_pkg";
-
 svScope weave_scope() {
   // One package scope per simulation, and the core guarantees at most one process executes
   // bookkeeping at any moment, so a plain cache needs no locking. A null result (a design that
-  // renames the package, or an engine that cannot resolve package scopes) leaves the guard inert:
-  // the behaviour is then exactly what it was without the guard, never worse.
-  static const svScope scope = svGetScopeFromName(kWeaveSvPackage);
+  // renames the package without defining WEAVE_SV_PACKAGE, or an engine that cannot resolve package
+  // scopes) leaves the guard inert: the behaviour is then exactly what it was without the guard,
+  // never worse.
+  static const svScope scope = svGetScopeFromName(WEAVE_SV_PACKAGE);
   return scope;
 }
 
