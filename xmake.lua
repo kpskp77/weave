@@ -198,13 +198,23 @@ end)
 
 -- SystemC: the binary aborts (SC_REPORT_FATAL), so the phony wrapper runs it through
 -- tests/expect_fatal.sh, which asserts the death instead of passing it to `just` as a build error.
+-- The command runs from build/core/ so the SIGABRT dump stays out of the source tree: the kernel's
+-- core_pattern is a host-wide setting whose common value is the relative "core", resolved against
+-- the crashing process's working directory, which for a payload is the project root. The directory
+-- sits under build/ (ignored by git) and the dump stays available for a debugger.
+-- (A custom script body cannot call a helper defined here — xmake runs it in a sandbox without the
+-- file's upvalues — so the directory is computed again in the sibling wrapper below.)
 target("weave_smoke_fatal_sc", function()
   set_kind("phony")
   set_default(false)
   add_deps("weave_fatal_sc")
   on_run(function(target)
+    local dumpdir = path.join(os.projectdir(), "build", "core")
+    os.mkdir(dumpdir)
     os.execv("bash", {
       path.join(os.projectdir(), "tests/expect_fatal.sh"),
+      "--cwd",
+      dumpdir,
       target:dep("weave_fatal_sc"):targetfile(),
     })
   end)
@@ -254,8 +264,12 @@ target("weave_smoke_fatal_user_sc", function()
   set_default(false)
   add_deps("weave_fatal_user_sc")
   on_run(function(target)
+    local dumpdir = path.join(os.projectdir(), "build", "core")
+    os.mkdir(dumpdir)
     os.execv("bash", {
       path.join(os.projectdir(), "tests/expect_fatal.sh"),
+      "--cwd",
+      dumpdir,
       "--expect",
       "weave: fatal: caller gave up: the retry loop never converged",
       "--expect",
