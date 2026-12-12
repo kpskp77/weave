@@ -11,7 +11,10 @@
 // backend has to fix the scope itself (src/backend/svdpi.cpp).
 module weave_foreign_scope;
   timeunit 1ps; timeprecision 1ps;
-  bit alive = 1'b1;  // keeps the instance from being elided
+  // keeps the instance and svScope from being elided
+  function automatic void placeholder();
+  endfunction
+  export "DPI-C" function placeholder;
 endmodule
 
 // Timescale-stand-in for tests/sv_edge_semantics.cpp case9: a module whose timeunit deliberately
