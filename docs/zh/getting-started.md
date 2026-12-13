@@ -51,7 +51,8 @@ target("my_test")
 ## 从源码构建本仓库
 
 ```bash
-just test-all     # 语义自检：构建 smoke payload，并通过 xmake run 逐个运行 weave_smoke_*（每个后端各跑一次）
+just test-all     # 语义自检：构建每个 weave_smoke_* payload，再用 xmake run
+                  # 逐个运行，每个后端各一次
 just example-all  # 示例回归：一次跑通 systemc 与 svdpi 两个后端
 ```
 

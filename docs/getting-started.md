@@ -54,7 +54,8 @@ Per-backend integration details, `sc_main` included: [backends](backends.md).
 ## Build this repository
 
 ```bash
-just test-all     # self-checks: build smoke payloads, run each weave_smoke_* via xmake run, once per backend
+just test-all     # self-checks: build each weave_smoke_* payload and run it
+                  # through xmake run, once per backend
 just example-all  # example regression, both backends
 ```
 

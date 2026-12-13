@@ -1,10 +1,19 @@
-/* The default reading column is 688px, which the signature blocks (longest line: 96 characters,
-   ~840px of monospace) and the reference table both overflow. Widen the column and the shell that
-   holds it; the sidebar and the aside keep their default widths. */
+/* The default reading column is 688px, which leaves roughly 86 monospace characters per code
+   block — most of the reference overflows it. Widen the column and the shell that holds it, and
+   shrink the sidebar to buy the column 32px more at a 1440px viewport. */
 :root {
-  --vp-layout-max-width: 1560px;
+  --vp-layout-max-width: 1600px;
+  --vp-sidebar-width: 240px;
 }
 
 .VPDoc.has-aside .content-container {
-  max-width: 840px;
+  max-width: 940px;
+}
+
+/* Prose keeps a readable measure — 780px is about 88 characters, against 78 for the default 688px
+   column. Code blocks and tables take the whole column: they are structured or columnar, and a
+   code block that wraps is worse than a wide one. Headings are left out so their rules span the
+   column like the code below them. */
+.vp-doc > :is(p, ul, ol, blockquote, dl, .custom-block) {
+  max-width: 780px;
 }
