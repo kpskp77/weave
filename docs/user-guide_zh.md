@@ -88,13 +88,13 @@
 | 原语 | 记住信号吗 | 用途 |
 |---|---|---|
 | `Event` | 记——标志粘住，直到 `clear()` | “状态变真了”，一对多通知 |
-| `Pulse` | 不记——没有等待者时 fire 即丢失 | 纯边沿，如给循环打拍；测试台侧的对应类是 `weave_pulse` |
-| `sv::Edge` | 不记——同 SystemVerilog `event` | 与测试台按名字共享一条边沿 |
+| `Pulse` | 不记——没有等待者时 fire 即丢失 | 纯边沿，如给循环打拍；SV 侧的对应类是 `weave_pulse` |
+| `sv::Edge` | 不记——同 SystemVerilog `event` | 与 testbench 按名字共享一条边沿 |
 
 `Event::set()` 对等待者用边沿语义：那一刻在等待的人都算被唤醒，随后紧跟 `clear()` 也不收回。
 `Pulse::generation()` 累计 fire 次数，忙碌的调用方据此发现自己错过了边沿。
 `sv::Edge{"clk"}` 与同名 SystemVerilog `weave_edge` 绑定，两种创建顺序都成立；`bound()` 报告
-测试台是否已认领该名字（SystemC 后端下恒为 false）。
+testbench 是否已认领该名字（SystemC 后端下恒为 false）。
 
 ### 句柄共享，不复制
 
@@ -123,7 +123,7 @@
 
 ### 测试自注册
 
-`WEAVE_TEST(name) { ... }` 定义并注册一个测试体。后端 bootstrap 入口（SVDPI：测试台里的
+`WEAVE_TEST(name) { ... }` 定义并注册一个测试体。后端 bootstrap 入口（SVDPI：testbench 里的
 `weave_run`；SystemC：`sc_main` 里的 `weave::sc::run()`）按名字序串行运行全部已注册测试；
 任何一个失败，整场失败。
 
@@ -141,7 +141,7 @@
 | 级联取消 | 一组相关任务一起取消，通常不带 msg |
 | 交接 | `release()` 在同一次调用内把所有权直接交给队首 |
 | 插队 | 新到的调用者抢在排队等待者前面拿到资源；weave 原语杜绝插队 |
-| 无主等待 | 任务上下文之外的事件类等待（如测试台进程）；不可取消，但会出现在 `debug::snapshot()` 里，也能用原语的超时形式（如 `Event::wait(duration)`）限定等待时间 |
+| 无主等待 | 任务上下文之外的事件类等待（如 testbench 进程）；不可取消，但会出现在 `debug::snapshot()` 里，也能用原语的超时形式（如 `Event::wait(duration)`）限定等待时间 |
 | 等待图 | 此刻哪个任务阻塞在哪个事件上；`debug::snapshot()` 会打印它 |
 | 代理任务 | `shield()` 返回的任务：镜像内部任务的终态，但替它吸收取消 |
 | generation | `Pulse` 的 fire 计数，用于发现错过的边沿 |
@@ -169,7 +169,7 @@ WEAVE_TEST(first_test) {
 ```
 
 预期结果：后端 bootstrap 报告 PASSED。SystemC 的入口是
-`int sc_main(int, char**) { return weave::sc::run(); }`；SVDPI 下测试台编译
+`int sc_main(int, char**) { return weave::sc::run(); }`；SVDPI 下 testbench 编译
 `sv/weave_pkg.sv` 并调用 `weave_run(status)`。
 
 ### 并发跑多件事，并等它们全部结束
@@ -260,18 +260,18 @@ auto worker = [&](int id) {
 `reset()` 开启新一代。取消某个等待者不会打破 barrier——释放其余参与方是你的事，用
 `abort()`/`reset()`。
 
-### 与 SystemVerilog 测试台同步
+### 与 SystemVerilog testbench 同步
 
 目标：一条边沿，两种语言都能发、都能等。
 
 ```cpp
 // C++ 侧
 sv::Edge clk{"clk"};
-clk.wait();          // 阻塞到测试台发出这条边沿
+clk.wait();          // 阻塞到 testbench 发出这条边沿
 ```
 
 ```systemverilog
-// 测试台侧（sv/weave_edge.svh）
+// SV 侧（sv/weave_edge.svh）
 weave_edge clk = new("clk");
 clk.fire();          // 触发与等待都走对象，id_ 不对外
 ```
@@ -287,10 +287,10 @@ bit hit;
 clk.wait_edge_for(weave_ns(10), hit);  // 时长以飞秒计：C++ 侧的 10_ns 在这里写作 weave_ns(10)
 ```
 
-预期结果：两侧观察到同样的边沿。名字即绑定——创建顺序无所谓，`bound()` 告诉 C++ 侧测试台
+预期结果：两侧观察到同样的边沿。名字即绑定——创建顺序无所谓，`bound()` 告诉 C++ 侧 testbench
 是否已认领该名字。边沿不锁存：没有等待者时 fire 即丢失，与 SV event 上的 `->e` 完全一致。
 
-瞬时对象需要的等待句柄是另一种形态：不共享名字，只要一笔属于自己的事件。测试台侧的对应类就是
+瞬时对象需要的等待句柄是另一种形态：不共享名字，只要一笔属于自己的事件。SV 侧的对应类就是
 `weave_pulse`。
 
 ```systemverilog
@@ -524,7 +524,7 @@ namespace sv {
   class Edge {
     explicit Edge(const char* name);
     void fire();  void wait();  bool wait(duration);
-    bool bound() const noexcept;   // 测试台认领该名字了吗？（SystemC 下恒 false）
+    bool bound() const noexcept;   // testbench 认领该名字了吗？（SystemC 下恒 false）
   };
 }
 ```

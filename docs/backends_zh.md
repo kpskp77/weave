@@ -36,7 +36,7 @@ import 与 export 的那个片段）：
   参见 [../AGENTS.md](../AGENTS.md) 的 “Pitfalls” 一节）。
 - **export（由 C++ 提供）**：`weave_task_main_`（任务派发，SV 侧可经 `weave_sv_spawn_` 到达）、
   `weave_start_` / `weave_test_status_`（tb bootstrap；包里的 `weave_run` 任务会调用它们）、
-  `weave_sv_edge_id_` / `weave_sv_edge_bind_`（具名 `sv::Edge` 与测试台的 `weave_edge` 在同一个
+  `weave_sv_edge_id_` / `weave_sv_edge_bind_`（具名 `sv::Edge` 与 testbench 的 `weave_edge` 在同一个
   id 上会合，见下文）。反方向的 import 都在后端自己持有的 DPI 作用域守卫下调用——见下文
   “跨 DPI 边界的任务身份”。
 
@@ -54,13 +54,13 @@ import 与 export 的那个片段）：
 | `sv/weave_timer.svh` | 截止时间小顶堆与常驻定时器服务（全后端唯一的 `#delay`） |
 | `sv/weave_wait.svh` | `weave_sv_wait_`（唯一的阻塞原语）与 root-done 等待链 |
 | `sv/weave_fatal.svh` | `weave_sv_fatal_`，终止本次运行的报告 |
-| `sv/weave_run.svh` | `weave_run`，测试台唯一要调用的入口 |
+| `sv/weave_run.svh` | `weave_run`，testbench 唯一要调用的入口 |
 | `sv/weave_edge.svh` | `class weave_edge` |
 | `sv/weave_pulse.svh` | `class weave_pulse` |
 
-测试台需要 `+incdir+<weave>/sv`（两个回归入口都会带上）。
+testbench 需要 `+incdir+<weave>/sv`（两个回归入口都会带上）。
 
-公开还是私有，看名字：测试台可以用的一律不带尾下划线——`weave_run`、`weave_edge`、
+公开还是私有，看名字：testbench 可以用的一律不带尾下划线——`weave_run`、`weave_edge`、
 `weave_pulse`、`weave_s`/`weave_ms`/`weave_us`/`weave_ns`/`weave_ps`/`weave_fs`、
 `weave_sv_now_fs()`；其余全部以一条下划线结尾，包级变量与函数如此，DPI 符号也如此，而
 `src/backend/svdpi.cpp` 用同一套带后缀的名字。类成员另外加 `local`：`weave_edge::name_`/`id_`、
@@ -70,7 +70,7 @@ import 是同一个词，写错会变成链接错误，而不是一个被悄悄�
 ### 与 SystemVerilog 共享的具名边沿
 
 `weave::Event` 会为每个等待者新建一条唤醒事件（这正是它对多等待者安全的原因），因此没有可以
-交给测试台的稳定 id。`weave::sv::Edge`（include/weave/sv.hpp）提供的正是稳定 id：一个名字在
+交给 testbench 的稳定 id。`weave::sv::Edge`（include/weave/sv.hpp）提供的正是稳定 id：一个名字在
 整个 run 内就是一个后端事件，两种语言都能 fire 与 wait，语义与 `Pulse` 相同——不锁存，所以在
 没有等待者时 fire 会丢失，这正是 SystemVerilog `event` 上 `->e` / `@e` 的行为。
 
@@ -84,7 +84,7 @@ import 是同一个词，写错会变成链接错误，而不是一个被悄悄�
 | `e.wait(10_ns)` → `bool` | `e.wait_edge_for(weave_ns(10), hit)` |
 
 两侧都有上界，因为需求本身就在两侧：无主等待者手上没有 `Task` 句柄可用于取消，没有人 fire 时
-唯一的退路就是期限，而无主调用者的典型就是测试台进程。两种形式给出同样的两种答案——得到释放，
+唯一的退路就是期限，而无主调用者的典型就是 testbench 进程。两种形式给出同样的两种答案——得到释放，
 或者先到时限——而且非正的上界都不挂起就作答，因为边沿不锁存。
 
 上界在两侧都是时长，只是 SystemVerilog 得换个办法把单位说清楚：`time` 实参跨作用域传递时就是
@@ -98,10 +98,10 @@ import 是同一个词，写错会变成链接错误，而不是一个被悄悄�
 `weave_sv_*` 这组 import、timer service——仍然以 tick 计数；超范围的时长直接结束 run，不会回绕，
 与 C++ 字面量超范围在编译期报错是同一个裁决。
 
-id 只能单向交换，代价也低——测试台读不到 C++ 变量，C++ 也没有测试台函数的符号——所以让“名字”
+id 只能单向交换，代价也低——testbench 读不到 C++ 变量，C++ 也没有 testbench 函数的符号——所以让“名字”
 承担绑定，id 随之流动：C++ 的 `sv::Edge` 构造时登记自己创建（或已存在的）id，`weave_edge::new`
 按名字查询（`weave_sv_edge_id_`），只有在 C++ 还没登记时才自己创建并发布（`weave_sv_edge_bind_`）。
-因此两种创建顺序都成立；`bound()` 表示测试台是否已经认领该名字——SystemC 后端下 `Edge` 只是普通的
+因此两种创建顺序都成立；`bound()` 表示 testbench 是否已经认领该名字——SystemC 后端下 `Edge` 只是普通的
 `sc_event`，故恒为 false，与后端无关的 payload 就以它决定是否走跨语言分支。这里的边沿永不销毁：生命周期是整个 run，因此裸句柄
 那套“等待者不得活过事件”的纪律不适用。
 
@@ -227,7 +227,7 @@ function 的辅助例程也能调用它），SystemC 调用 `SC_REPORT_FATAL`。
 
 `port::owner_task()`——“这个**进程**正在执行哪个任务 body，没有则 0”——是唯一无法放在
 `src/core` 里的状态：它按仿真进程存活，而 C++ 全局变量是整进程唯一的。跨语言回调时两者并不等同：
-当测试台（或 harness）在另一个任务冻结于某个导出窗口期间回调进 C++ 时，C++ 栈属于**调用方**，于是
+当 testbench（或 harness）在另一个任务冻结于某个导出窗口期间回调进 C++ 时，C++ 栈属于**调用方**，于是
 “最内层的 `weave_task_main_` 帧”回答的是错误的问题，只有后端能把两者区分开。
 
 - SVDPI：`sv/weave_task.svh` 中的 `int p_owner_ [process]`，经 `weave_sv_current_task_()` 读（必须是
@@ -247,7 +247,7 @@ function 的辅助例程也能调用它），SystemC 调用 `SC_REPORT_FATAL`。
   `TaskGroup::wait`）仍然拒绝无主调用方，但走的是 `detail::fatal_report` 而不是异常：它们需要调用方
   的 `TaskRecord`，而抛异常会穿过 DPI export 退栈。
 - 消费侧（SVDPI）——DPI 作用域由后端自己负责：每次挂起、以及会向后端询问的 `current_task()`，都要
-  回调进包，而引擎是按**调用进程**的 DPI 作用域解析这次回调的。消费者的测试台进程只 import 自己的
+  回调进包，而引擎是按**调用进程**的 DPI 作用域解析这次回调的。消费者的 testbench 进程只 import 自己的
   package（通常不是 `weave_pkg`），所以没有这层处理时，第一次这样的回调就会让 VCS 2018.09 以
   `Error-[DPI-DXFNF] … 'weave_sv_current_task_' … is not defined or visible` 中止整场仿真
   （shuttle 正是撞上了这个）。若让每个嵌入 weave 的库自己记住并恢复 weave 的作用域，就是把后端细节

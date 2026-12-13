@@ -101,7 +101,7 @@ cancellation by returning normally. Nobody ever kills a simulation process.
 | Primitive | Remembers a signal? | Use it for |
 |---|---|---|
 | `Event` | Yes — the flag is sticky until `clear()` | "state became true", one-to-many notification |
-| `Pulse` | No — a fire with no waiter present is lost | pure edges, e.g. pacing a loop; the testbench's twin is `weave_pulse` |
+| `Pulse` | No — a fire with no waiter present is lost | pure edges, e.g. pacing a loop; `weave_pulse` is its twin on the SV side |
 | `sv::Edge` | No — like a SystemVerilog `event` | one edge shared by name with the testbench |
 
 `Event::set()` uses edge semantics on the waiters: everyone waiting at that instant counts as woken,
@@ -292,7 +292,7 @@ clk.wait();          // Blocks until the testbench fires the edge
 ```
 
 ```systemverilog
-// Testbench side (sv/weave_edge.svh)
+// SV side (sv/weave_edge.svh)
 weave_edge clk = new("clk");
 clk.fire();          // Fire and wait only through the object: its id_ stays private
 ```
@@ -313,7 +313,7 @@ does not matter, and `bound()` tells the C++ side whether the testbench claimed 
 not latched: a fire with no waiter present is lost, exactly like `->e` on an SV event.
 
 A wait handle that a transient object owns needs the other shape: an event of its own instead of a
-shared name. `weave_pulse` is that twin of `Pulse` on the testbench side.
+shared name. `weave_pulse` is that twin of `Pulse` on the SV side.
 
 ```systemverilog
 weave_pulse p = new();          // Its own event; nothing is shared by name

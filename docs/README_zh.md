@@ -28,8 +28,8 @@ Weave 的 API 语义**遵循 asyncio**，下表是完整对照；与 asyncio 的
 | `now()` | `loop.time()` | 绝对仿真时间；不挂起，单调不减 |
 | `time_point` + `wait_until(tp)` | `loop.call_at` | `wait_until(now() + d)` ≡ `sleep(d)`；截止时间已过则不挂起，直接返回 |
 | `Event` | `asyncio.Event` | set/clear 竞态按边沿语义处理；标志会一直保持（sticky） |
-| `Pulse` | — | 纯边沿（asyncio 没有对应设施，因此采用 C++ 命名）：`fire()` 只唤醒此刻在场的等待者，不留标志；先 fire 后 wait **不会**被记住；`generation()` 供调用方核对是否漏了边沿；测试台侧有同名类 `weave_pulse`（`fire` / `wait_pulse` / `wait_pulse_for` / `generation` / `close`，其中 `close` 销毁事件） |
-| `sv::Edge` | — | 具名跨语言边沿（asyncio 没有对应设施，因此采用 C++ 命名）：`sv::Edge e{"clk"}` 用名字把 C++ 与 SV 的 `weave_edge` 绑到同一个事件上，两种创建顺序都成立；`fire()`/`wait()` 与 `Pulse` 同语义（先 fire 后 wait 会丢失）；`bound()` 表示测试台是否已认领该名字（SystemC 后端恒为 false） |
+| `Pulse` | — | 纯边沿（asyncio 没有对应设施，因此采用 C++ 命名）：`fire()` 只唤醒此刻在场的等待者，不留标志；先 fire 后 wait **不会**被记住；`generation()` 供调用方核对是否漏了边沿；SV 侧有同名类 `weave_pulse`（`fire` / `wait_pulse` / `wait_pulse_for` / `generation` / `close`，其中 `close` 销毁事件） |
+| `sv::Edge` | — | 具名跨语言边沿（asyncio 没有对应设施，因此采用 C++ 命名）：`sv::Edge e{"clk"}` 用名字把 C++ 与 SV 的 `weave_edge` 绑到同一个事件上，两种创建顺序都成立；`fire()`/`wait()` 与 `Pulse` 同语义（先 fire 后 wait 会丢失）；`bound()` 表示 testbench 是否已认领该名字（SystemC 后端恒为 false） |
 | `Lock` | `asyncio.Lock` | FIFO 交接；`LockGuard` ≡ `async with lock` |
 | `Condition` | `asyncio.Condition` | Lock + `wait`/`notify`/`notify_all`；`wait()` 返回前会重新持有锁 |
 | `Semaphore` | `asyncio.Semaphore` | 计数信号量；`SemaphoreGuard` ≡ `async with semaphore` |
@@ -113,7 +113,7 @@ WEAVE_TEST(my_test) {
 
 死锁永远不会自己超时，所以最终手段是 `weave::debug`：`debug::snapshot()` 返回任务等待图——每个还活着
 的任务阻塞在哪个后端事件上、已经等了多久（**仿真**时间）；`debug::dump(tag)` 把它交给 simlog
-（`weave.debug`，info 级）逐行打印：每个任务一行，每个无主等待也一行（测试台进程、`sc_main` 或非任务的
+（`weave.debug`，info 级）逐行打印：每个任务一行，每个无主等待也一行（testbench 进程、`sc_main` 或非任务的
 `SC_THREAD` 卡在叶子等待里——它们没有任务身份，所以单独列出）。两者都不挂起、也不改状态，因此从 done
 回调或 harness 链里也能调用；dump 与 core trace 共用同一条输出流、同一个仿真时间戳和同一个
 `SIMLOG_LEVEL` 开关（`SIMLOG_LEVEL="weave*=debug"` 可打开生命周期 trace）。快照能把挂死描述清楚，
@@ -166,7 +166,7 @@ target("my_test")
 有两件事包不负责：
 
 - **SVDPI 后端的 SystemVerilog 那一侧。** `sv/weave_pkg.sv` 随 weave 源码树发布，不在包里（包只安装
-  头文件和库）：把它和测试台一起编译，在测试台里 `import weave_pkg::*;`，再调用 `weave_run(status)`
+  头文件和库）：把它和 testbench 一起编译，在 testbench 里 `import weave_pkg::*;`，再调用 `weave_run(status)`
   启动整次运行。
 - **运行时的库搜索路径。** `simlog`（以及 `systemc`）是动态库，任何加载 `libweave.so` 的进程——包括
   `simv`——都必须能找到它们：用 `xmake run` 启动（它会把包的库目录放进 `LD_LIBRARY_PATH`），或者
