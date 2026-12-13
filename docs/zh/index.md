@@ -3,8 +3,8 @@ layout: home
 
 hero:
   name: weave
-  text: 面向 EDA 仿真的行为编排
-  tagline: 一套长得像 asyncio 的 C++ API，与 SystemVerilog、SystemC 并列运行，而不是叠在它们之上。
+  text: EDA 仿真的 C++ 行为编排层
+  tagline: 以 asyncio 为参考的 C++ API，构建在 SV-DPI 或 SystemC 之上。
   actions:
     - theme: brand
       text: 阅读指南
@@ -21,10 +21,10 @@ features:
     details: 任一 CPU 时刻只有一个任务在跑，而且它只在 weave 的阻塞点挂起。两个阻塞点之间的代码对其他任务而言是原子的，所以不需要加锁。
   - title: 取消是协作式的
     details: CancelledError 在下一个阻塞点注入。没有抢占，也不会在调用中途杀掉任务。
-  - title: 只算仿真时间，不算墙上时钟
-    details: 时长是 int64 飞秒，时钟只增不减；超时由内核自带的定时服务负责。
+  - title: 基于仿真时间，而不是系统时间
+    details: 时长是 int64 的飞秒，时间只增不减；超时由内核自带的定时服务负责。
   - title: 两套后端，一套 API
-    details: SVDPI 对接任意 IEEE 1800 仿真器，另有 SystemC；后端在构建时选定，公共头文件不按后端分支。
+    details: SVDPI 对接任意 IEEE 1800 仿真器，另有 SystemC；后端在构建时选定，公共头文件看不到后端差异。
 ---
 
 ## 从哪里开始

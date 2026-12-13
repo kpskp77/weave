@@ -3,8 +3,8 @@ layout: home
 
 hero:
   name: weave
-  text: Behaviour orchestration for EDA simulation
-  tagline: An asyncio-shaped C++ API that runs beside SystemVerilog and SystemC, not on top of them.
+  text: A C++ behaviour orchestration layer for EDA simulation
+  tagline: An asyncio-shaped C++ API on top of SV-DPI or SystemC.
   actions:
     - theme: brand
       text: Read the guide
@@ -21,7 +21,7 @@ features:
     details: Exactly one task runs at a CPU instant, and it suspends only at a weave blocking point. Code between two of them is atomic, so it needs no lock.
   - title: Cancellation is cooperative
     details: CancelledError is injected at the next blocking point. Nothing is preempted and no task is killed mid-call.
-  - title: Simulation time, never wall clock
+  - title: Based on simulation time, never wall clock
     details: Durations are int64 femtoseconds over a clock that never runs backwards. Timeouts ride the kernel's own timer service.
   - title: Two backends, one API
     details: SVDPI for any IEEE 1800 simulator and SystemC, chosen at build time. The public headers never branch on it.
