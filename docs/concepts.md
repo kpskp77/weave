@@ -120,15 +120,15 @@ copying one shares the underlying object. Passing a `Queue<int>` into two task b
 gives both tasks the *same* queue. Guards (`LockGuard`, `SemaphoreGuard`) hold their own copy, so
 they do not depend on the caller's handle outliving the scope.
 
-## Queues never barge
+## Handoff and barging
 
-`Lock`, `Semaphore` and `Queue` keep their waiters in FIFO order, and a release **hands off**:
-`release()` transfers ownership to the queue head inside the same non-suspending call, so a
-newcomer arriving in that instant cannot jump ahead of the waiters (**barging**). Fairness is
-structural rather than a matter of luck: starvation needs a waiter that is never scheduled, not a
-slow one. `Condition` re-acquires through the `Lock`'s FIFO queue, and `Barrier` hands each party
-the arrival index within its generation, so no primitive in weave lets a newcomer overtake a queued
-waiter.
+`Lock` and `Semaphore` hand off: `release()` transfers the resource to the queue head inside the
+same non-suspending call, so a newcomer arriving in that instant cannot jump ahead of the waiters
+(**barging**). `Queue` is deliberately different: `put()` wakes a waiter but does not reserve the
+item for it, so the woken waiter re-checks the store and a newcomer may take the item first — CPython's
+queue has the same race, and fairness is in wake order, not in delivery. `Condition` re-acquires
+through the `Lock`'s FIFO queue, and `Barrier` hands each party its arrival index within the
+generation.
 
 ## Failure has two grades
 

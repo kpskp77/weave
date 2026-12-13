@@ -1,15 +1,200 @@
 # Queue
 
+**头文件：** `<weave/queue.hpp>`
+
+`Queue<T>` 是有界或无界的先进先出队列；`LifoQueue<T>`、`PriorityQueue<T>` 只改变取出顺序。
+语义与 `asyncio.Queue`、`LifoQueue`、`PriorityQueue` 一一对应，并包含 Python 3.13 的
+`shutdown()`。三者共用同一套引擎，所以容量、等待者公平性、取消交接、`join()` 记账和关闭行为
+完全一致。
+
+## 一览
+
+| 符号 | 挂起 | 可取消 | 失败 |
+|---|---|---|---|
+| `Queue<T>(maxsize = 0)` | 否 | — | — |
+| `put(T)` | 满时排队 | 是 | `QueueShutDown`、`CancelledError` |
+| `put_nowait(T)` | 否 | — | `QueueFull`、`QueueShutDown` |
+| `get()` | 空时排队 | 是 | `QueueShutDown`、`CancelledError` |
+| `get_nowait()` | 否 | — | `QueueEmpty`、`QueueShutDown` |
+| `qsize()` / `empty()` / `full()` / `maxsize()` | 否 | — | 不抛异常 |
+| `task_done()` | 否 | — | 多调用时 `std::logic_error` |
+| `join()` | 排队到结清 | 是 | `CancelledError` |
+| `shutdown(immediate = false)` | 否 | — | 不抛异常 |
+
+## 构造与三种队列
+
 ```cpp
-// <weave/queue.hpp>
-template <typename T> using Queue = /* FIFO */;          // Queue(std::size_t maxsize = 0)
-template <typename T> using LifoQueue = /* LIFO */;
-template <typename T> using PriorityQueue = /* 小顶堆，T 需可比较 */;
-// 三者都有：put/put_nowait、get/get_nowait、qsize/empty/full/maxsize、
-//          task_done、join、shutdown(bool immediate = false)
-class QueueEmpty / QueueFull / QueueShutDown : std::runtime_error;
+template <typename T> using Queue         = detail::QueueBase<T, detail::FifoStore<T>>;
+template <typename T> using LifoQueue     = detail::QueueBase<T, detail::LifoStore<T>>;
+template <typename T> using PriorityQueue = detail::QueueBase<T, detail::PriorityStore<T>>;
+
+template <typename T, typename Store>
+class QueueBase {
+ public:
+  explicit QueueBase(std::size_t maxsize = 0);
+
+  void put(T item);
+  void put_nowait(T item);
+  [[nodiscard]] T get();
+  [[nodiscard]] T get_nowait();
+
+  [[nodiscard]] std::size_t qsize() const noexcept;
+  [[nodiscard]] bool empty() const noexcept;
+  [[nodiscard]] bool full() const noexcept;
+  [[nodiscard]] std::size_t maxsize() const noexcept;
+
+  void task_done();
+  void join();
+  void shutdown(bool immediate = false);
+};
 ```
 
-容易误读之处：`shutdown()` 立即关闭 put，但 `get()` 仍能把已在队列里的元素取完；
-`immediate = true` 一次调用内排空队列并结清 `join()` 的记账。shutdown 之后 `task_done()`
-依然有效，用来结清已送出元素的账。
+`maxsize == 0` 表示**无界**（此时 `full()` 恒为 `false`）。正的 `maxsize` 是硬容量：
+`qsize()` 到达它之后 `put` 开始等待。`LifoQueue` 取最近压入的元素；`PriorityQueue` 用
+`std::greater<T>` 取最小元素，因此 `T` 必须可比较排序。队列是值句柄：副本共享同一个队列；
+不同种类是不同类型（`PriorityQueue<int>` 不能当作 `Queue<int>` 传）。
+
+## 阻塞形式与非阻塞形式
+
+有空间时 `put` **同步**追加——不挂起、不让出——只有队列满时才排队。有元素时 `get` 同步弹出，
+只有队列空时才排队。两种情况下排队都是唯一的挂起点，排队期间被取消就在这里抛
+`CancelledError`。
+
+`put_nowait` / `get_nowait` 从不挂起，用异常报告同样的条件：
+
+| 调用 | 条件 | 结果 |
+|---|---|---|
+| `put_nowait` | 队列满 | `QueueFull` |
+| `put_nowait` | 队列已关闭 | `QueueShutDown`（优先于满） |
+| `get_nowait` | 队列空 | `QueueEmpty` |
+| `get_nowait` | 队列空且已关闭 | `QueueShutDown`（优先） |
+
+同一方向的等待者按 FIFO 排队，但**存储本身才是唯一事实来源**：被唤醒的等待者必须重新检查
+存储，元素或空位可能已被别的调用者先拿走。这就是插队，与 asyncio 完全一致：公平性体现在唤醒
+顺序，而不是保证被唤醒者一定抢到。重检循环保证两种结果都正确。
+
+## 取消与投递
+
+取消绝不允许弄丢元素或空位：
+
+- 还在排队时被取消——等待者被摘下，从未分配给它任何东西；
+- 取消与唤醒落在同一瞬间（取消分支获胜）——存储未被改动，元素或空位都不丢；被取消的等待者
+  转而唤醒本方向的下一个等待者，落单的元素或空位总能找到接手的人；
+- 被取消的投递不计入 `task_done`。
+
+## `task_done()` 与 `join()`
+
+`task_done()` 把先前取出的一个元素标记为处理完毕。最后一个未结元素被标记时，所有阻塞的
+`join()` 被释放。调用次数多于放入次数时抛 `std::logic_error`，且在计数器下溢之前失败。
+没有未结元素时 `join()` 立即返回，并且**从不**抛 `QueueShutDown`。
+
+计数器属于队列，不属于消费者：三个任务各取一个元素，就要调用三次 `task_done()`。消费者取出
+元素后失败，如果生产者还在等 `join()`，仍须用作用域守卫补上 `task_done()`。
+
+## `shutdown()`
+
+`shutdown()` 关闭队列的写入端，并让它逐步收尾：
+
+- 之后每个 `put` / `put_nowait` 都抛 `QueueShutDown`，无论还有没有空间；
+- `get` / `get_nowait` **继续排空**已排队的元素；关闭是收尾，不是丢弃。排空之后才抛
+  `QueueShutDown`；
+- 所有阻塞的取者和放者都被唤醒，并在各自的阻塞调用处抛 `QueueShutDown`；
+- `immediate=true` 立即按**取出顺序**排空元素并结清 join 记账（每个被排空的元素抵掉一个未结
+  单位），因此不会有人消费时 `join()` 也不会挂死；
+- 关闭后 `task_done()` 仍然有效，用于结清已经投递的元素；
+- 调用幂等，且从不挂起。
+
+结束生产者/消费者流水线就用关闭：生产者完成时调用 `shutdown()`，消费者的 `get()` 循环在排空后
+以 `QueueShutDown` 结束。不要用哨兵值做这件事；`QueueShutDown` 不会和真实元素混淆。
+
+## 示例
+
+```cpp
+#include <stdexcept>
+#include <weave/weave.hpp>
+
+using namespace weave;
+using namespace weave::literals;
+
+WEAVE_TEST(queue_demo) {
+  Queue<int> q(2);  // 有界：第三次 put 会等待
+
+  q.put(1);
+  q.put_nowait(2);
+
+  try {
+    q.put_nowait(3);
+    throw std::logic_error("queue_demo: bounded queue accepted a third item");
+  } catch (const QueueFull&) {
+    // 预期路径
+  }
+
+  if (q.qsize() != 2 || !q.full()) throw std::logic_error("queue_demo: wrong size");
+
+  q.shutdown();  // 不再接受 put；把已排队的排空
+
+  if (q.get() != 1) throw std::logic_error("queue_demo: FIFO order broken");
+  q.task_done();
+  if (q.get() != 2) throw std::logic_error("queue_demo: FIFO order broken");
+  q.task_done();
+
+  try {
+    (void)q.get();
+    throw std::logic_error("queue_demo: drained shut-down queue returned an item");
+  } catch (const QueueShutDown&) {
+    // 预期路径
+  }
+
+  q.join();  // 每个 put 的元素都已取出并标记
+}
+```
+
+生产者/消费者用阻塞形式。事件顺序证明消费者已在 `get()` 里就位，因此第一个 put 不会丢：
+
+```cpp
+Queue<int> q;          // 无界
+Event consumer_ready;
+
+Task consumer = create_task("consumer", [&] {
+  consumer_ready.set();
+  try {
+    for (;;) {
+      int v = q.get();
+      // ... 处理 v ...
+      q.task_done();
+    }
+  } catch (const QueueShutDown&) {
+    // 生产者已结束，队列已排空
+  }
+});
+
+consumer_ready.wait();  // 此时消费者已停在 get()
+q.put(1);
+q.shutdown();
+consumer.await();
+q.join();
+```
+
+## 失败
+
+| 操作 | 条件 | 结果 |
+|---|---|---|
+| `put` | 队列已关闭（排队前后均可能） | `QueueShutDown` |
+| `put` | 排队期间被取消 | `CancelledError`；元素未追加 |
+| `put_nowait` | 队列满 | `QueueFull` |
+| `put_nowait` | 队列已关闭 | `QueueShutDown` |
+| `get` | 队列空且已关闭 | `QueueShutDown` |
+| `get` | 排队期间被取消 | `CancelledError`；未取走元素 |
+| `get_nowait` | 队列空 | `QueueEmpty` |
+| `get_nowait` | 队列空且已关闭 | `QueueShutDown` |
+| `task_done` | 调用次数多于放入次数 | `std::logic_error` |
+| `join` | 等待期间被取消 | `CancelledError`；记账不变 |
+
+`T` 的复制或移动抛异常时会从 `put`/`get` 传播出去，队列保持原状态。
+
+## 相关
+
+- [Semaphore](semaphore.md)：计数许可上的同一套 FIFO 交接。
+- [Event](event.md)：每个排队调用等待的一次性信号。
+- [Combinators](sync.md)：在任务层面汇合生产者与消费者。
+- [概念：句柄共享](../concepts.md#句柄共享不复制)。
