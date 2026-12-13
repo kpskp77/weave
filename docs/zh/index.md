@@ -7,7 +7,10 @@ hero:
   tagline: 以 asyncio 为参考的 C++ API，构建在 SV-DPI 或 SystemC 之上。
   actions:
     - theme: brand
-      text: 从概念开始
+      text: 开始使用
+      link: /zh/getting-started
+    - theme: alt
+      text: 概念
       link: /zh/concepts
     - theme: alt
       text: API 参考

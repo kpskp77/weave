@@ -7,7 +7,10 @@ hero:
   tagline: An asyncio-shaped C++ API on top of SV-DPI or SystemC.
   actions:
     - theme: brand
-      text: Start with the concepts
+      text: Getting started
+      link: /getting-started
+    - theme: alt
+      text: Concepts
       link: /concepts
     - theme: alt
       text: API reference
