@@ -1,19 +1,34 @@
-/* The default reading column is 688px, which leaves roughly 86 monospace characters per code
-   block — most of the reference overflows it. Widen the column and the shell that holds it, and
-   shrink the sidebar to buy the column 32px more at a 1440px viewport. */
-:root {
-  --vp-layout-max-width: 1600px;
-  --vp-sidebar-width: 240px;
+/* The default reading column is 688px, which leaves about 86 monospace characters per code block —
+   most of the reference overflows it. Three theme widths stand in the way, and each is set on a
+   scoped selector (its declaration carries a [data-v-…] attribute, which counts as one more
+   class), so each rule below matches that specificity and wins on source order. */
+
+/* 1. The column itself, hardcoded at 688px for `.VPDoc.has-aside .content-container`. */
+.VPDoc.has-aside .content .content-container {
+  max-width: 940px;
 }
 
-.VPDoc.has-aside .content-container {
-  max-width: 940px;
+/* 2. The two horizontal paddings that surround the column: 32px on `.VPDoc` and 32px on
+   `.content`. Half of each is kept as the gutter to the sidebar and to the aside. */
+.VPDoc.VPDoc {
+  padding-left: 24px;
+  padding-right: 24px;
+}
+
+.VPDoc .container .content {
+  padding-left: 0;
+  padding-right: 0;
+}
+
+/* 3. The sidebar, 272px by default, trimmed by 32px for the column. */
+:root {
+  --vp-sidebar-width: 240px;
 }
 
 /* Prose keeps a readable measure — 780px is about 88 characters, against 78 for the default 688px
    column. Code blocks and tables take the whole column: they are structured or columnar, and a
    code block that wraps is worse than a wide one. Headings are left out so their rules span the
    column like the code below them. */
-.vp-doc > :is(p, ul, ol, blockquote, dl, .custom-block) {
+.vp-doc :is(p, ul, ol, blockquote, dl, .custom-block) {
   max-width: 780px;
 }
