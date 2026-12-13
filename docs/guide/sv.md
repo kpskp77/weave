@@ -1,7 +1,5 @@
 # `<weave/sv.hpp>` — cross-language edges
 
-English | [简体中文](../zh/guide/sv.md)
-
 ```cpp
 namespace sv {
   class Edge {

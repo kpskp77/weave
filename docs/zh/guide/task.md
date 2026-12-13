@@ -1,7 +1,5 @@
 # `<weave/task.hpp>` —— 任务
 
-[English](../../guide/task.md) | 简体中文
-
 ```cpp
 class Task {
   void await();                 // FAILED 重抛；CANCELLED 抛 CancelledError

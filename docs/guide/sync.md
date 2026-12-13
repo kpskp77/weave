@@ -1,7 +1,5 @@
 # `<weave/sync.hpp>` — combinators
 
-English | [简体中文](../zh/guide/sync.md)
-
 ```cpp
 template <typename... Ts> void gather(Ts&&... tasks);
 std::vector<std::exception_ptr> gather(std::initializer_list<Task>, return_exceptions_t);

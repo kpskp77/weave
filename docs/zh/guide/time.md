@@ -1,7 +1,5 @@
 # `<weave/time.hpp>` —— 时间
 
-[English](../../guide/time.md) | 简体中文
-
 ```cpp
 class duration { /* int64 飞秒 */ };
 namespace literals { operator""_fs/_ps/_ns/_us/_ms/_s; }

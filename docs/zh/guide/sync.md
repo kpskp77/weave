@@ -1,7 +1,5 @@
 # `<weave/sync.hpp>` —— 组合子
 
-[English](../../guide/sync.md) | 简体中文
-
 ```cpp
 template <typename... Ts> void gather(Ts&&... tasks);
 std::vector<std::exception_ptr> gather(std::initializer_list<Task>, return_exceptions_t);

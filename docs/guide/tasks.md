@@ -1,7 +1,5 @@
 # Tasks
 
-English | [简体中文](../zh/guide/tasks.md)
-
 ### Write and run your first test
 
 Goal: a test that runs on both backends.

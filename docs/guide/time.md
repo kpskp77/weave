@@ -1,7 +1,5 @@
 # `<weave/time.hpp>` — time
 
-English | [简体中文](../zh/guide/time.md)
-
 ```cpp
 class duration { /* int64 femtoseconds */ };
 namespace literals { operator""_fs/_ps/_ns/_us/_ms/_s; }

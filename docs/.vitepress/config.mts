@@ -80,9 +80,6 @@ export default defineConfig({
   base: process.env.VP_BASE ?? '/',
   cleanUrls: true,
   lastUpdated: true,
-  // The Chinese README is the twin of the repository root README.md, which this site does not
-  // publish; it stays in the tree for GitHub readers.
-  srcExclude: ['zh/README.md'],
   markdown: {
     languageAlias: { systemverilog: 'verilog' },
     anchor: { slugify: githubSlug },

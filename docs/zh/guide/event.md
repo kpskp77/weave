@@ -1,7 +1,5 @@
 # `<weave/event.hpp>` —— Event 与 Pulse
 
-[English](../../guide/event.md) | 简体中文
-
 ```cpp
 class Event { void wait(); bool wait(duration); void set(); void clear() noexcept;
               bool is_set() const noexcept; };

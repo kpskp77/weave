@@ -1,7 +1,5 @@
 # `<weave/barrier.hpp>` —— Barrier
 
-[English](../../guide/barrier.md) | 简体中文
-
 ```cpp
 class Barrier {
   explicit Barrier(std::size_t parties);    // parties >= 1，否则 std::invalid_argument

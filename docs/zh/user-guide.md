@@ -1,10 +1,8 @@
 # Weave 用户指南（中文版）
 
-[English](../user-guide.md) | 简体中文
-
 面向使用 weave API 编写测试程序的读者。本文先讲清概念，再按域逐个介绍公开 API。weave 是什么、
 如何跑起来，见
-[README](https://github.com/kpskp77/weave/blob/main/docs/zh/README.md)；实现为何如此设计，见
+[README](https://github.com/kpskp77/weave/blob/main/README_zh.md)；实现为何如此设计，见
 [architecture](architecture.md)；后端集成见 [backends](backends.md)。
 
 ## 概念

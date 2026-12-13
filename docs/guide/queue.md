@@ -1,7 +1,5 @@
 # `<weave/queue.hpp>` — Queue, PriorityQueue, LifoQueue
 
-English | [简体中文](../zh/guide/queue.md)
-
 ```cpp
 template <typename T> using Queue = /* FIFO */;          // Queue(std::size_t maxsize = 0)
 template <typename T> using LifoQueue = /* LIFO */;

@@ -1,7 +1,5 @@
 # `<weave/debug.hpp>` —— 诊断与最后手段
 
-[English](../../guide/debug.md) | 简体中文
-
 ```cpp
 namespace debug {
   struct Waiter { int task_id; std::string task_name; int ev_id; duration blocked_for; };

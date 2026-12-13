@@ -1,7 +1,5 @@
 # `<weave/semaphore.hpp>` —— Semaphore、BoundedSemaphore 及守卫
 
-[English](../../guide/semaphore.md) | 简体中文
-
 ```cpp
 class Semaphore { explicit Semaphore(std::size_t value = 1); acquire(); release(); locked(); };
 class BoundedSemaphore { /* 同上，但超量 release 抛 std::logic_error */ };

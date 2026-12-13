@@ -206,8 +206,10 @@ stylua <changed .xmake>                                                    # .st
   operational (how to run, where a new case goes), a citation of a case is not — in `README.md`,
   `examples/README.md`, `docs/**/*.md`, `src/`, `include/` and `sv/` alike.
 - `docs/` holds the English pages; `docs/zh/` mirrors that tree file for file in Chinese. `README.md`
-  stays at the repository root and its Chinese twin is `docs/zh/README.md`. Change one and update its
-  twin in the same commit, at the mirrored path.
+  and its Chinese twin `README_zh.md` stay at the repository root and are not site pages. Change one
+  and update its twin in the same commit, at the mirrored path.
+- A docs page carries no language-switch line: the site's locale menu and the `/zh/` path prefix own
+  that navigation. Only the two root READMEs link to each other.
 - Write a Chinese twin from the facts, not from the English sentences: list the facts first, draft
   the Chinese from that list, then use the English only to check that none was lost. If a
   paragraph translated back to English reproduces the source word order, rewrite it.

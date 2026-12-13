@@ -1,7 +1,5 @@
 # `<weave/locks.hpp>` — Lock, LockGuard, Condition
 
-English | [简体中文](../zh/guide/locks.md)
-
 ```cpp
 class Lock { void acquire(); void release(); bool locked() const noexcept; };
 class LockGuard { explicit LockGuard(Lock&); ~LockGuard(); };

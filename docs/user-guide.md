@@ -1,7 +1,5 @@
 # Weave user guide
 
-English | [简体中文](zh/user-guide.md)
-
 For someone writing a test program against the weave API. It builds the concepts first, then walks
 the public API domain by domain. What weave is and how to get it running:
 [README](https://github.com/kpskp77/weave/blob/main/README.md); why the implementation is shaped

@@ -1,6 +1,6 @@
 # Weave（中文版）
 
-[English](../../README.md) | 简体中文
+[English](README.md) | 简体中文
 
 **C++ 测试逻辑与 EDA 仿真内核之间的行为编排层**。API 参照 Python asyncio 设计，但**不使用 C++20
 协程**：阻塞语义完全由后端提供。每个任务都运行在一个仿真进程（SV process 或 SystemC SC_THREAD）
@@ -45,7 +45,7 @@ Weave 的 API 语义**遵循 asyncio**，下表是完整对照；与 asyncio 的
 | `shield(t)` | `asyncio.shield(aw)` | 返回代理任务；取消/超时止步于代理 |
 | `as_completed({t1, ...})` | `asyncio.as_completed(fs)` | `next()` 阻塞，按完成顺序产出 |
 | `TaskGroup` + `tg.create_task` / `tg.wait()` | `asyncio.TaskGroup` | 结构化并发；子任务失败会取消兄弟任务，等全部结束之后才以 `ExceptionGroup` 抛出 |
-| `CancelledError` | `asyncio.CancelledError` | 取消信号；**不**派生自 `std::exception`，详见 [architecture](../architecture.md) |
+| `CancelledError` | `asyncio.CancelledError` | 取消信号；**不**派生自 `std::exception`，详见 [architecture](docs/zh/architecture.md) |
 | `ExceptionGroup` | `ExceptionGroup`（由 `asyncio.TaskGroup` 抛出） | 聚合 `TaskGroup` 的子任务失败，按完成顺序排列；只有一个失败时也会打包成组 |
 | `TimeoutError` | `TimeoutError` | 超时信号；派生自 `std::exception` |
 | `BrokenBarrierError` | `asyncio.BrokenBarrierError` | 屏障被破坏或重置的信号；派生自 `std::runtime_error`（≡ `RuntimeError`） |
@@ -82,7 +82,7 @@ Weave 的 API 语义**遵循 asyncio**，下表是完整对照；与 asyncio 的
   内核驱动，`wait_for` 照样在 `d` 到点，只有最后等它落地这一段要等外部阻塞结束。这类区域应当交给
   `shield`，或者把通知改成等 `Event` / `sv::Edge`；在任务之外，事件类等待（包括 `Lock`、
   `Semaphore`、`Barrier`、`Queue`、`Condition`）可以挂起，任务生命周期调用则直接终止运行。见
-  [架构](../architecture.md#weave-管不到的挂起外部阻塞与无主等待)。反过来嵌套更糟：阻塞点位于
+  [架构](docs/zh/architecture.md#weave-管不到的挂起外部阻塞与无主等待)。反过来嵌套更糟：阻塞点位于
   **仿真器栈帧之下**（C++ body 调 SV export，export 又 import 回 C++）时，取消根本递不进去——
   抛出得穿过使用方自己的 `import "DPI-C"`，IEEE 1800 §35.9.2 禁止这样做，VCS 会以 `DPI-UED`
   结束运行。异常绝不能离开 import：要么别让阻塞点出现在 import 里，要么就在那里接住并正常返回。
@@ -118,7 +118,7 @@ WEAVE_TEST(my_test) {
 回调或 harness 链里也能调用；dump 与 core trace 共用同一条输出流、同一个仿真时间戳和同一个
 `SIMLOG_LEVEL` 开关（`SIMLOG_LEVEL="weave*=debug"` 可打开生命周期 trace）。快照能把挂死描述清楚，
 但**不能**证明存在环（谁都可以 `set()` 一个 `Event`，“该由谁唤醒它”没有任何地方记录）。详见
-[架构](../architecture.md#死锁诊断只诊断-core-看得见的边)。
+[架构](docs/zh/architecture.md#死锁诊断只诊断-core-看得见的边)。
 
 当快照已经把问题说清，或者测试自己的重试循环收敛不了时，用 `weave::fatal(why)` 结束运行。它走的是 core
 自身违例的同一条路径：`weave: fatal: <why> (task N '<name>')` 经 simlog 打出、dump 等待图、刷 sink，最后由
@@ -172,7 +172,7 @@ target("my_test")
   `simv`——都必须能找到它们：用 `xmake run` 启动（它会把包的库目录放进 `LD_LIBRARY_PATH`），或者
   自己导出同样的目录。
 
-各后端的集成细节（包括 `sc_main` 的写法）见 [backends](../backends.md)。
+各后端的集成细节（包括 `sc_main` 的写法）见 [backends](docs/zh/backends.md)。
 
 ## 构建与运行
 
@@ -184,7 +184,7 @@ just example-all   # 示例回归：一次跑通 systemc 与 svdpi 两个后端
 两者分工不同，而且都不能省：`tests/` 中的断言体与 `examples/` 中的程序永远不会被编译进对方的
 payload；示例完全按用户的方式构建（只用公共头、链接 `libweave.so`，真正跨越 DSO 边界）。产物位于
 `build/<plat>/<arch>/<mode>/`；没有 VCS/IES 时，SVDPI 运行脚本会打印 SKIP 并返回 0（等价于只做编译
-检查）。后端切换、SystemC bootstrap 入口点以及新增后端的方法，见 [backends](../backends.md)。
+检查）。后端切换、SystemC bootstrap 入口点以及新增后端的方法，见 [backends](docs/zh/backends.md)。
 
 ## 语言标准：C++17 及以上
 
@@ -210,15 +210,17 @@ examples/         按领域划分的演示（任务/时间/事件/锁/信号量/
                   （just example-all 回归）
 tests/            语义自检断言体 + VCS 运行脚本（tests/run-eda.sh）及其 SV 测试顶层（just test-all 回归）
 docs/             站点源文件：user-guide.md（概念 + API 索引）、architecture.md、backends.md，
-                  guide/（常见任务 + 每个公开头一页）；zh/ 逐文件镜像中文版，含 README 孪生；
+                  guide/（常见任务 + 每个公开头一页）；zh/ 逐文件镜像中文版；
                   .vitepress/ 是站点构建（just docs-build）
+README.md         仓库说明（英文，本文件的孪生）
+README_zh.md      仓库说明（中文，本文件）；README 不建站
 ```
 
 ## 延伸阅读
 
 同样的页面有渲染好的站点：<https://kpskp77.github.io/weave/>。
 
-- [user guide](../user-guide.md)：概念、术语与常见任务写法
-- [API 参考](../guide/)：每个公开头一页，给出签名，并点出契约里最容易被读错的那部分
-- [architecture](../architecture.md)：设计决策与实现约束（为什么不用协程、取消、边沿语义、时间）
-- [backends](../backends.md)：DPI 协议、SystemC 集成、ABI 说明、新增后端指南
+- [user guide](docs/zh/user-guide.md)：概念、术语与常见任务写法
+- [API 参考](docs/zh/guide/)：每个公开头一页，给出签名，并点出契约里最容易被读错的那部分
+- [architecture](docs/zh/architecture.md)：设计决策与实现约束（为什么不用协程、取消、边沿语义、时间）
+- [backends](docs/zh/backends.md)：DPI 协议、SystemC 集成、ABI 说明、新增后端指南
