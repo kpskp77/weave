@@ -1,4 +1,4 @@
-# Weave 后端（中文版）
+# Weave 后端
 
 后端就是端口契约的一种实现（见 [architecture](../architecture.md)）。本文面向需要切换、集成或
 新增后端的人。

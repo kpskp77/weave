@@ -1,4 +1,4 @@
-# Weave 架构（中文版）
+# Weave 架构
 
 面向需要理解或修改 Weave 实现的人。可直接执行的不变量清单在 [AGENTS.md](https://github.com/kpskp77/weave/blob/main/AGENTS.md)；后端集成部分
 见 [backends](../backends.md)。
