@@ -12,7 +12,7 @@ API 就是普通的阻塞式 C++：没有协程、没有 `await`、没有 future
 | 列 | 含义 |
 |---|---|
 | **挂起** | `no`：不把控制权交给别的任务；`queued`：无法立刻完成时才挂起；`yes`：条件未满足就挂起；`bounded`：挂起还带超时分支。 |
-| **可取消** | 任务在这处等待时被取消，能否在此注入 `CancelledError`。无主等待（见下文）永远不能取消。 |
+| **可取消** | 任务在这处等待时被取消，能否在此注入 `CancelledError`。无主等待（见下文）没有任务可取消，因此永远不能取消。 |
 | **抛出** | 除无处不在的 `CancelledError` 之外的异常。具体条件见各页 **失败** 一节。 |
 
 ## 头文件与页面
@@ -42,8 +42,8 @@ API 就是普通的阻塞式 C++：没有协程、没有 `await`、没有 future
 
 | 类别 | 成员 | 无任务上下文时 |
 |---|---|---|
-| 叶子等待 | `sleep`、`wait_until`、`Event::wait`、`Pulse::wait`、`sv::Edge::wait` | 允许。这种等待是**无主等待**：挂起进程，不能取消，由 `debug::snapshot().ownerless_waiters` 列出，只有带超时的形式能给它设界。 |
-| 事件驱动的原语 | `Lock::acquire`、`Condition::wait`、`Semaphore::acquire`、`Barrier::wait`、`Queue::put`/`get`/`join`、`gather` | 同样允许：排队路径等的是一个 `Event`。等待无主，不能取消。 |
+| 叶子等待 | `sleep`、`wait_until`、`Event::wait`、`Pulse::wait`、`sv::Edge::wait` | 允许，但这是**无主等待**：挂起进程，由 `debug::snapshot().ownerless_waiters` 列出，只有带时长的重载能给它设界。没有任务可取消，所以它不能被取消；同一成员在任务体内调用时是有主等待，可以被取消。 |
+| 事件驱动的原语 | `Lock::acquire`、`Condition::wait`、`Semaphore::acquire`、`Barrier::wait`、`Queue::put`/`get`/`join`、`gather` | 同样允许：排队路径等的是一个 `Event`。在任务之外调用时等待无主，不能取消；在任务体内调用时，取消从阻塞点注入。 |
 | 任务生命周期调用 | `Task::await`、`wait_for`、`timeout`、`wait`、`as_completed::next`、`TaskGroup::wait` | **致命**。它们需要一个任务来承担这次等待；核心打印 `weave: fatal: ...` 并结束本次运行。 |
 
 `create_task`、`Task::cancel`、各类查询、`Event::set`/`clear`、`Pulse::fire`、`Lock::release`、

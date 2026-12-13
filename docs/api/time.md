@@ -179,7 +179,7 @@ WEAVE_TEST(pacing_demo) {
 | `duration` division | divisor `0` | `std::domain_error` |
 | `duration` literal | value outside `int64` femtoseconds | compile error |
 | `wait_until` | task cancelled while waiting | `CancelledError` (owning task only) |
-| `wait_until` | called under a foreign suspension, e.g. inside an import | not supported; see [architecture](../architecture.md#suspension-outside-weave-foreign-blocking-and-ownerless-waits) |
+| `wait_until` | called from inside an `import "DPI-C"` (simulator frames) | not supported: a blocking point must not suspend there; see [architecture](../architecture.md#suspension-outside-weave-foreign-blocking-and-ownerless-waits) |
 
 ## Related
 

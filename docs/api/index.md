@@ -13,7 +13,7 @@ same simulation instant or suspends the caller's whole process. The tables use t
 | Column | Meaning |
 |---|---|
 | **Suspends** | `no` — returns without giving control to another task; `queued` — suspends only when the operation cannot complete immediately; `yes` — suspends whenever the stated condition is not already satisfied; `bounded` — the suspension also has a deadline leg. |
-| **Cancellable** | Whether a `CancelledError` can be injected at that call for a task that is cancelled while it waits. Ownerless waits (below) can never be cancelled. |
+| **Cancellable** | Whether a `CancelledError` can be injected at that call for a task that is cancelled while it waits. An ownerless wait (below) has no task to cancel, so it can never be cancelled. |
 | **Throws** | Exceptions other than the omnipresent `CancelledError`. Exact conditions are listed under each page's **Failures** section. |
 
 A table shows the name and its contract; the full signature, including default arguments, is in the
@@ -47,8 +47,8 @@ of calls exist:
 
 | Class | Members | Outside a task context |
 |---|---|---|
-| Leaf waits | `sleep`, `wait_until`, `Event::wait`, `Pulse::wait`, `sv::Edge::wait` | Allowed. The wait is an **ownerless wait**: it suspends the process, cannot be cancelled, is listed by `debug::snapshot().ownerless_waiters`, and only the timeout form can bound it. |
-| Event-backed primitives | `Lock::acquire`, `Condition::wait`, `Semaphore::acquire`, `Barrier::wait`, `Queue::put`/`get`/`join`, `gather` | Allowed by the same rule: their queueing path waits on an `Event`. The wait is ownerless and cannot be cancelled. |
+| Leaf waits | `sleep`, `wait_until`, `Event::wait`, `Pulse::wait`, `sv::Edge::wait` | Allowed, as an **ownerless wait**: it suspends the process, is listed by `debug::snapshot().ownerless_waiters`, and only the overloads that take a duration can bound it. There is no task to cancel, so it cannot be cancelled. Called from inside a task, the same member is an owned wait and *is* cancellable. |
+| Event-backed primitives | `Lock::acquire`, `Condition::wait`, `Semaphore::acquire`, `Barrier::wait`, `Queue::put`/`get`/`join`, `gather` | Allowed by the same rule: their queueing path waits on an `Event`. Called outside a task the wait is ownerless and cannot be cancelled; inside a task it is cancellable at the blocking point. |
 | Task-lifecycle calls | `Task::await`, `wait_for`, `timeout`, `wait`, `as_completed::next`, `TaskGroup::wait` | **Fatal.** They need a task to own the wait; the core prints `weave: fatal: ...` and ends the run. |
 
 `create_task`, `Task::cancel`, the queries, `Event::set`/`clear`, `Pulse::fire`, `Lock::release`,
