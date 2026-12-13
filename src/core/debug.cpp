@@ -34,7 +34,7 @@ Snapshot snapshot() {
     w.ev_id = r.wait_ev;
     // Negative elapsed is a clock quirk, not a fact about the wait: report "just started" instead
     // of a negative duration.
-    w.since = std::max(duration{}, at - r.wait_since);
+    w.blocked_for = std::max(duration{}, at - r.wait_since);
     snap.waiters.push_back(std::move(w));
   }
   // Non-task waiters: no TaskRecord, so they are collected separately rather than given a
@@ -44,7 +44,7 @@ Snapshot snapshot() {
     OwnerlessWaiter w;
     w.primitive = ow.primitive != nullptr ? ow.primitive : "ownerless wait";
     w.ev_id = ow.ev_id;
-    w.since = std::max(duration{}, at - ow.since);
+    w.blocked_for = std::max(duration{}, at - ow.since);
     snap.ownerless_waiters.push_back(std::move(w));
   }
   return snap;
@@ -86,7 +86,7 @@ void dump(const char* tag) noexcept {
               prefix, snap.waiters.size(), snap.pending_tasks.size(),
               snap.ownerless_waiters.size());
     for (const Waiter& w : snap.waiters) {
-      const long long age = static_cast<long long>(w.since.count());
+      const long long age = static_cast<long long>(w.blocked_for.count());
       if (w.ev_id >= 0)
         log->info("[{}]   waiting: task {} '{}' on ev {} for {} fs", prefix, w.task_id, w.task_name,
                   w.ev_id, age);
@@ -95,7 +95,7 @@ void dump(const char* tag) noexcept {
                   w.task_name, age);
     }
     for (const OwnerlessWaiter& w : snap.ownerless_waiters) {
-      const long long age = static_cast<long long>(w.since.count());
+      const long long age = static_cast<long long>(w.blocked_for.count());
       if (w.ev_id >= 0)
         log->info("[{}]   ownerless: {} on ev {} for {} fs", prefix, w.primitive, w.ev_id, age);
       else

@@ -4,8 +4,8 @@
 
 ```cpp
 namespace debug {
-  struct Waiter { int task_id; std::string task_name; int ev_id; duration since; };
-  struct OwnerlessWaiter { std::string primitive; int ev_id; duration since; };
+  struct Waiter { int task_id; std::string task_name; int ev_id; duration blocked_for; };
+  struct OwnerlessWaiter { std::string primitive; int ev_id; duration blocked_for; };
   struct Snapshot {
     std::vector<Waiter> waiters;
     std::vector<std::string> pending_tasks;

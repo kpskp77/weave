@@ -52,7 +52,8 @@ WEAVE_TEST(debug_semantics) {
     if (w->task_name != "parked_waiter")
       throw std::logic_error("case1: the waiter must carry the task name");
     if (w->ev_id < 0) throw std::logic_error("case1: the waiter must carry its backend event id");
-    if (w->since.count() < 0) throw std::logic_error("case1: the wait age must not be negative");
+    if (w->blocked_for.count() < 0)
+      throw std::logic_error("case1: the wait age must not be negative");
     if (!has_live(snap, "parked_waiter"))
       throw std::logic_error("case1: a blocked task is also a live task");
     if (!snap.ownerless_waiters.empty())
@@ -79,7 +80,7 @@ WEAVE_TEST(debug_semantics) {
     const debug::Snapshot snap = debug::snapshot();
     const debug::Waiter* w = find_waiter(snap, t.id());
     if (w == nullptr) throw std::logic_error("case2: the parked task must still be in the graph");
-    if (w->since < 2_ms)
+    if (w->blocked_for < 2_ms)
       throw std::logic_error("case2: the wait age must follow simulation time (>= 2ms)");
     gate.set();
     t.await();
@@ -114,7 +115,7 @@ WEAVE_TEST(debug_semantics) {
     const debug::Snapshot snap = debug::snapshot();
     const debug::Waiter* w = find_waiter(snap, t.id());
     if (w == nullptr) throw std::logic_error("case4: a sleeping task must appear in the graph");
-    if (w->since >= 1_ms)
+    if (w->blocked_for >= 1_ms)
       throw std::logic_error("case4: a just-blocked task must not look expired yet");
     debug::dump("case4-blocked");  // Must print the waiter above and return
     t.await();

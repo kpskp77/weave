@@ -30,7 +30,7 @@ struct Waiter {
   // Backend wait-event id it is suspended on; -1 when the suspension has only a timer leg (sleep,
   // wait_for's deadline) and therefore no event to be woken by.
   int ev_id = -1;
-  duration since;  // How long it has been blocked, in simulation time
+  duration blocked_for;  // How long it has been blocked, in simulation time
 };
 
 // One non-task process blocked at a leaf wait. `primitive` names the call ("Event::wait", "sleep",
@@ -38,7 +38,7 @@ struct Waiter {
 struct OwnerlessWaiter {
   std::string primitive;
   int ev_id = -1;  // -1 for a timer-only wait (sleep)
-  duration since;
+  duration blocked_for;
 };
 
 struct Snapshot {
