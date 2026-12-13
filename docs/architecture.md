@@ -309,7 +309,7 @@ simulation state, so it belongs in the same stream, with the same sim-time stamp
 trace (`WEAVE_SITE` supplies `file:line`):
 
 ```
-[0 ps][weave.debug][critical] weave: fatal: a task cannot await itself (site src/core/task.cpp:222)
+[           0 ps][weave.debug][critical] weave: fatal: a task cannot await itself (site src/core/task.cpp:222, task 2 'worker')
 ```
 
 which is what puts it into the simulator's own transcript (SVDPI's sink prints through `vpi_printf`,

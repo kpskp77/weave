@@ -244,7 +244,7 @@ testbench 调用库的导出函数、同时另一个任务正处于冻结状态�
 同一个仿真时间戳（`WEAVE_SITE` 提供 `file:line`）：
 
 ```
-[0 ps][weave.debug][critical] weave: fatal: a task cannot await itself (site src/core/task.cpp:222)
+[           0 ps][weave.debug][critical] weave: fatal: a task cannot await itself (site src/core/task.cpp:222, task 2 'worker')
 ```
 
 这样它才进得了仿真器自己的记录（SVDPI 的 sink 走 `vpi_printf`，所以 `simv -l run.log` 里能看到），
