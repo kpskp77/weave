@@ -199,7 +199,6 @@ stylua <changed .xmake>                                                    # .st
 
 ## Docs and commits
 
-- Follow schema from [here](https://gist.githubusercontent.com/kpskp77/66866026b906531fa9682c851af83a0f/raw/08371b50b8fca4996f05eece1dc344a34187583f/documentation-schema.md)
 - Docs and code comments never cite test case numbers or test files as evidence for a claim: the
   doc states the law, the case's opening comment names the law it pins. A case may be renamed, split,
   merged or deleted without leaving a stale reference behind. Paths to a suite or a runner are
