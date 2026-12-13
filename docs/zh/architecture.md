@@ -1,7 +1,7 @@
 # Weave 架构（中文版）
 
-面向需要理解或修改 Weave 实现的人。可直接执行的不变量清单在 [AGENTS.md](../AGENTS.md)；后端集成部分
-见 [backends](backends_zh.md)。
+面向需要理解或修改 Weave 实现的人。可直接执行的不变量清单在 [AGENTS.md](https://github.com/kpskp77/weave/blob/main/AGENTS.md)；后端集成部分
+见 [backends](../backends.md)。
 
 ## 核心与后端分离
 
@@ -39,7 +39,7 @@ C++ 测试逻辑 (WEAVE_TEST)
    `std::mutex` / `std::atomic` / 自旋锁 / `std::thread`——在仿真器里、跨 DPI 时它们本来也没有意义。
    由此还得出一条规则：**要跨越挂起存活的状态，必须在进入 `port::wait` 之前就写成一致状态、并对其他
    进程可见**，因为从那一刻起别人就可能读取或改写它。（“此刻在跑的是哪个任务”这份身份由后端按进程
-   保存，见 [backends_zh](backends_zh.md) 的身份一节。）
+   保存，见 [backends_zh](../backends.md) 的身份一节。）
 3. **一次性事件**：`create/trigger/destroy`；`trigger` 绝不能指向一个已被销毁的 id。
 4. **唯一的挂起点** `wait(ev, timeout, abort, status)`：事件、超时、取消三条通道竞争，同一时刻有多条
    就绪时**取消优先**。`ev_id < 0` 表示没有事件通道，`timeout_ticks < 0` 表示没有超时通道，

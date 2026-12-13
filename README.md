@@ -1,6 +1,6 @@
 # Weave
 
-English | [简体中文](docs/README_zh.md)
+English | [简体中文](docs/zh/README.md)
 
 A **behaviour orchestration layer** between C++ test logic and EDA simulation kernels. The API is
 modelled after Python asyncio, but does not use C++20 coroutines — blocking semantics are carried
@@ -238,12 +238,16 @@ examples/         Per-domain demos (tasks/time/events/locks/semaphores/barriers/
                   end-to-end case (just example-all regression)
 tests/            Semantic self-check assertion bodies + the VCS runner script (tests/run-eda.sh)
                   with its SV testbench top (just test-all regression)
-docs/             user-guide.md / architecture.md / backends.md and their Chinese versions
-                  (user-guide_zh.md / architecture_zh.md / backends_zh.md) plus README_zh.md
+docs/             Site source: user-guide.md (concepts + API index), architecture.md, backends.md,
+                  guide/ (recipes + one page per public header); zh/ mirrors it in Chinese, README
+                  twin included; .vitepress/ holds the site build (just docs-build)
 ```
 
 ## Further reading
 
-- [user guide](docs/user-guide.md): concepts, terminology, how-to recipes, and the public API walkthrough
+The same pages are rendered as a site: <https://kpskp77.github.io/weave/>.
+
+- [user guide](docs/user-guide.md): concepts, terminology, and how-to recipes
+- [API reference](docs/guide/): one page per public header, signatures plus the part of the contract most often misread
 - [architecture](docs/architecture.md): design decisions and implementation constraints (why no coroutines, cancellation, edge semantics, time)
 - [backends](docs/backends.md): DPI protocol, SystemC integration, ABI notes, guide to adding a backend

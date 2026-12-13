@@ -36,7 +36,7 @@ that holds every import and export):
   header); the timeout leg is covered by the persistent timer service, whose deadlines sit in a
   min-heap so "find the earliest" and "drain the expired" are O(log N) each rather than the
   O(armed) two-scan — never `fork … join_any`, see the "Pitfalls" section of
-  [../AGENTS.md](../AGENTS.md)).
+  [../AGENTS.md](https://github.com/kpskp77/weave/blob/main/AGENTS.md)).
 - **exports (provided by C++)**: `weave_task_main_` (task dispatch, reachable from SV via
   weave_sv_spawn_), `weave_start_` / `weave_test_status_` (tb bootstrap; the package's `weave_run` task
   calls them), `weave_sv_edge_id_` / `weave_sv_edge_bind_` (a named `sv::Edge` and the testbench's

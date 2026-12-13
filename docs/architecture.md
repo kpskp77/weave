@@ -1,7 +1,7 @@
 # Weave architecture
 
 For people who need to understand or modify the Weave implementation. The operational invariant
-checklist lives in [AGENTS.md](../AGENTS.md); backend integration is covered in
+checklist lives in [AGENTS.md](https://github.com/kpskp77/weave/blob/main/AGENTS.md); backend integration is covered in
 [backends.md](backends.md).
 
 ## Core/backend separation

@@ -1,6 +1,6 @@
 # Weave 后端（中文版）
 
-后端就是端口契约的一种实现（见 [architecture](architecture_zh.md)）。本文面向需要切换、集成或
+后端就是端口契约的一种实现（见 [architecture](../architecture.md)）。本文面向需要切换、集成或
 新增后端的人。
 
 ## 后端总览
@@ -33,7 +33,7 @@ import 与 export 的那个片段）：
   一个持久标志加每个等待者一条边沿，因为对注册表数组做电平敏感的 `wait` 在 VCS 上开销是 O(N²)
   （见 `sv/weave_pkg.sv` 文件头）；超时一路由常驻定时器服务负责，截止时间放在小顶堆里，
   “找最早”和“清出已到期”各是 O(log N)，而不是 O(armed) 的两次扫描——绝不用 `fork … join_any`，
-  参见 [../AGENTS.md](../AGENTS.md) 的 “Pitfalls” 一节）。
+  参见 [../AGENTS.md](https://github.com/kpskp77/weave/blob/main/AGENTS.md) 的 “Pitfalls” 一节）。
 - **export（由 C++ 提供）**：`weave_task_main_`（任务派发，SV 侧可经 `weave_sv_spawn_` 到达）、
   `weave_start_` / `weave_test_status_`（tb bootstrap；包里的 `weave_run` 任务会调用它们）、
   `weave_sv_edge_id_` / `weave_sv_edge_bind_`（具名 `sv::Edge` 与 testbench 的 `weave_edge` 在同一个
@@ -205,7 +205,7 @@ linkage：每个用到该类型的翻译单元都会发出一个弱定义；又�
 通过 `-sv_lib` 加载 `weave` 与示例/测试库（VCS 场景）的机制相同：库中唯一的一份 RTTI 通过动态
 链接器共享。
 
-**跨 ABI 的 fatal 报告**：不可恢复路径（见 [architecture](architecture_zh.md) 的“契约违例为何直接
+**跨 ABI 的 fatal 报告**：不可恢复路径（见 [architecture](../architecture.md) 的“契约违例为何直接
 终止运行”）从不抛异常，因此没有 typeinfo 需要共享。它经 `port::fatal` 离开，而这是后端相关的，因而
 实现在后端 DSO 中：SVDPI 调用 `weave_sv_fatal_`（`export "DPI-C"` 声明在 `sv/weave_dpi.svh`，
 定义在 `sv/weave_fatal.svh`，内部 `$fatal(1, …)`；用 function 而非 task，这样 testbench 里同为
@@ -219,7 +219,7 @@ function 的辅助例程也能调用它），SystemC 调用 `SC_REPORT_FATAL`。
 变得合法。SVDPI 的边界就是使用方的 `import "DPI-C"`：只要这个 import 的栈帧还在栈上，抛出的
 `CancelledError`（或 `TimeoutError`、或使用方自己的任何异常）就会从里面穿出去——IEEE 1800 §35.9.2
 不允许这样，VCS 2018.09 会以 `Error-[DPI-UED] Uncaught C++ Exception detected` 结束运行。仿真器
-栈帧之下的 weave 阻塞点正是这种情况（见 [architecture](architecture_zh.md) 的“weave 管不到的挂起”），
+栈帧之下的 weave 阻塞点正是这种情况（见 [architecture](../architecture.md) 的“weave 管不到的挂起”），
 所以那里的取消落不了地。后端也接不住：`port::wait` 是正常返回的（`status = 2`），抛出发生在它上面
 一层。这个保证由使用方负责——在 import 内部接住并正常返回，或者干脆别让阻塞点出现在 import 里。
 

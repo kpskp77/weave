@@ -62,8 +62,9 @@ just example-all  # example regression, both backends
 - Only the files you changed were formatted (`clang-format` / `verible-verilog-format` / `stylua`).
 - A changed public header compiles standalone under C++17, C++20 and C++23 with
   `-Wall -Wextra -Werror`.
-- A changed English doc has its `_zh` twin updated in the same commit, rewritten from the
-  facts rather than translated sentence by sentence.
+- A changed English doc has its Chinese twin updated in the same commit, rewritten from the facts
+  rather than translated sentence by sentence.
+- A changed doc passes `just docs-build`, whose dead cross-reference check is the link gate.
 - No debug `printf`, no commented-out code, no temporary files left behind.
 
 ## `src/core/` code rules
@@ -148,6 +149,7 @@ just example-all  # example regression, both backends
 | Backend-only assertion body | its own file and target, e.g. `tests/svdpi_scope_semantics.cpp` |
 | Self-check on a body that must end the run | `tests/fatal_semantics.cpp` (core violations) or `tests/fatal_user_semantics.cpp` (public `weave::fatal`) → `weave_fatal_*` payloads, judged inverted by `tests/expect_fatal.sh` / `tests/run-eda.sh --expect-fatal` |
 | New example | `examples/<domain>_demo.cpp` (globbed, no `xmake.lua` change) |
+| New documentation page | `docs/<path>.md` + its twin `docs/zh/<path>.md` + a sidebar entry for both locales in `docs/.vitepress/config.mts` |
 
 - Header layering: time → task/event → sync → test, umbrella `weave.hpp` last.
 - Core internal state lives only in `src/core/*_internal.hpp`.
@@ -202,10 +204,11 @@ stylua <changed .xmake>                                                    # .st
   doc states the law, the case's opening comment names the law it pins. A case may be renamed, split,
   merged or deleted without leaving a stale reference behind. Paths to a suite or a runner are
   operational (how to run, where a new case goes), a citation of a case is not — in `README.md`,
-  `examples/README.md`, `docs/*.md`, `src/`, `include/` and `sv/` alike.
-- `README.md` and `docs/*.md` exist as English + `_zh` twins. Change one, update the other in the same
-  commit.
-- Write a `_zh` twin from the facts, not from the English sentences: list the facts first, draft
+  `examples/README.md`, `docs/**/*.md`, `src/`, `include/` and `sv/` alike.
+- `docs/` holds the English pages; `docs/zh/` mirrors that tree file for file in Chinese. `README.md`
+  stays at the repository root and its Chinese twin is `docs/zh/README.md`. Change one and update its
+  twin in the same commit, at the mirrored path.
+- Write a Chinese twin from the facts, not from the English sentences: list the facts first, draft
   the Chinese from that list, then use the English only to check that none was lost. If a
   paragraph translated back to English reproduces the source word order, rewrite it.
 - Chinese prose: one clause per sentence; keep subject and predicate close; split long

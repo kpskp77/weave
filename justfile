@@ -5,6 +5,9 @@
 #                       violation, or a caller's own weave::fatal verdict, must end the run with
 #                       "weave: fatal:" and no pass marker)
 #   just example-all  — example regression, both backends in one go
+#   just docs-build   — build the documentation site (docs/, VitePress); it fails on a dead
+#                       cross-reference between pages, which is the link check for the whole guide
+#   just docs-serve   — same site with hot reload, for writing
 # just test-all / just example-all each end with the default configuration (--backend=svdpi) restored.
 # SystemC payloads always go through `xmake run`: add_packages(systemc) produces no rpath, and
 # xmake run is what injects the package LD_LIBRARY_PATH.
@@ -30,3 +33,10 @@ example-vcs:
     xmake f --backend=svdpi && xmake run weave_examples_svdpi_vcs
 
 example-all: example-sc example-vcs
+
+# Documentation site (see docs/). Needs node 20+ and a one-time `npm install` inside docs/.
+docs-serve:
+    cd docs && npm run docs:dev
+
+docs-build:
+    cd docs && npm run docs:build
