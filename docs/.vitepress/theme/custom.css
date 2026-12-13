@@ -1,0 +1,10 @@
+/* The default reading column is 688px, which the signature blocks (longest line: 96 characters,
+   ~840px of monospace) and the reference table both overflow. Widen the column and the shell that
+   holds it; the sidebar and the aside keep their default widths. */
+:root {
+  --vp-layout-max-width: 1560px;
+}
+
+.VPDoc.has-aside .content-container {
+  max-width: 840px;
+}
