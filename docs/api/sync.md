@@ -1,6 +1,7 @@
-# `<weave/sync.hpp>` — combinators
+# Combinators
 
 ```cpp
+// <weave/sync.hpp>
 template <typename... Ts> void gather(Ts&&... tasks);
 std::vector<std::exception_ptr> gather(std::initializer_list<Task>, return_exceptions_t);
 void wait_for(const Task& task, duration timeout);

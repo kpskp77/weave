@@ -1,6 +1,7 @@
-# `<weave/semaphore.hpp>` — Semaphore, BoundedSemaphore, guards
+# Semaphore
 
 ```cpp
+// <weave/semaphore.hpp>
 class Semaphore { explicit Semaphore(std::size_t value = 1); acquire(); release(); locked(); };
 class BoundedSemaphore { /* same, but over-release throws std::logic_error */ };
 class SemaphoreGuard / BoundedSemaphoreGuard { /* scope = held permit */ };

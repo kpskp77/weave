@@ -1,8 +1,7 @@
 # Weave architecture
 
-For people who need to understand or modify the Weave implementation. The operational invariant
-checklist lives in [AGENTS.md](https://github.com/kpskp77/weave/blob/main/AGENTS.md); backend integration is covered in
-[backends.md](backends.md).
+The invariant checklist a change has to keep is in
+[AGENTS.md](https://github.com/kpskp77/weave/blob/main/AGENTS.md).
 
 ## Core/backend separation
 
@@ -48,8 +47,8 @@ guarantees in summary:
    meaningless inside the simulator and across DPI). The corollary is a publication rule: state that
    must outlive a suspension has to be consistent and published *before* entering `port::wait`,
    because from that instant another process may inspect or mutate it. (The identity of the
-   executing task is per process and is kept by the backend, see the identity section of
-   [backends](backends.md).)
+   executing task is per process and is kept by the backend, see [adding a
+   backend](contributing/backends.md).)
 3. **One-shot events**: `create/trigger/destroy`; `trigger` must never target an already destroyed
    id.
 4. **Single suspension point** `wait(ev, timeout, abort, status)`: a three-legged race
@@ -440,54 +439,3 @@ be computed from runtime variables (`rounds * 100_ns`). Three constraints:
    **rejected at compile time** by a `= delete`d template (`d * 1.5` would otherwise silently become
    `d * 1` after an implicit conversion to int64_t, differing from the built-in types with no hint
    at all); division by an integer truncates toward zero.
-
-## Header layering
-
-Dependencies point downwards, and every public header must compile standalone:
-
-```
-weave/time.hpp     duration (int64 femtoseconds) + literals
-weave/task.hpp     Task / create_task / sleep / CancelledError
-weave/event.hpp    Event / Pulse
-weave/sv.hpp       sv::Edge (named cross-language edge; built on time for duration)
-weave/debug.hpp    debug::snapshot / debug::dump / debug::take_unretrieved_failures
-weave/locks.hpp    Lock / LockGuard / Condition (communication primitive, built on Event)
-weave/queue.hpp    Queue<T> / PriorityQueue<T> / LifoQueue<T> + QueueEmpty / QueueFull /
-                  QueueShutDown (communication primitives, built on Event; header-only aliases
-                  over detail::QueueBase<T, Store>; the exception key functions live in
-                  src/core/queue.cpp)
-weave/semaphore.hpp Semaphore / SemaphoreGuard / BoundedSemaphore / BoundedSemaphoreGuard
-                  (communication primitive, built on Event)
-weave/barrier.hpp Barrier / BrokenBarrierError (communication primitive, built on Condition)
-weave/sync.hpp     gather / wait_for / wait / shield / as_completed / TaskGroup +
-                  ExceptionGroup (combinators and structured concurrency)
-weave/test.hpp     WEAVE_TEST registration
-weave/sc.hpp       SystemC backend bootstrap entry point
-weave.hpp          umbrella: including this file alone yields the whole public API
-```
-
-"Built on X" is an *implementation* dependency, not a header include: `locks.hpp` / `queue.hpp` /
-`semaphore.hpp` / `barrier.hpp` pull in no other weave header (only `<memory>`-class dependencies
-and `weave/event.hpp` for the queue), because the shared `Event` / `Condition` machinery lives in
-their `src/core/*.cpp` TUs. The include chain that does exist points downwards only (`task → time`,
-`sync → task + time`, `queue → event`, `debug → time`, `sv → time`).
-
-Core internal state lives only in `src/core/*_internal.hpp` (never in public headers, never outside
-src/).
-
-## Scope
-
-Weave focuses on concurrency orchestration and does not cover all of EDA verification. **Not
-provided**: DUT signal-level access; bus drivers/monitors; the UVM component hierarchy; transactions
-and coverage; SystemC TLM modelling; the simulation kernel itself; C++ threads and coroutine
-scheduling. Those come from existing tools such as SystemVerilog, UVM, cocotb, and SystemC — Weave
-plugs C++ test behaviour into them behind a uniform interface.
-
-## Design philosophy for large language models
-
-Weave assumes an LLM is familiar with asyncio patterns, but does not assume it understands hardware
-semantics, so the problem is split into two layers: Weave provides a **small and stable**
-task/event/sync orchestration interface (see the mapping table in the README), while protocols,
-models, and test constraints are supplied by the user and by dedicated verification components. For
-AI-assisted verification, Weave offers a simulation control interface that is better suited to
-generation and feedback-driven correction, not a capacity to "understand hardware automatically".

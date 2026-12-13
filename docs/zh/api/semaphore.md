@@ -1,6 +1,7 @@
-# `<weave/semaphore.hpp>` —— Semaphore、BoundedSemaphore 及守卫
+# Semaphore
 
 ```cpp
+// <weave/semaphore.hpp>
 class Semaphore { explicit Semaphore(std::size_t value = 1); acquire(); release(); locked(); };
 class BoundedSemaphore { /* 同上，但超量 release 抛 std::logic_error */ };
 class SemaphoreGuard / BoundedSemaphoreGuard { /* 作用域即持有许可的区间 */ };

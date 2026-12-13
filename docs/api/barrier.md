@@ -1,6 +1,7 @@
-# `<weave/barrier.hpp>` — Barrier
+# Barrier
 
 ```cpp
+// <weave/barrier.hpp>
 class Barrier {
   explicit Barrier(std::size_t parties);    // parties >= 1, else std::invalid_argument
   std::size_t wait();                       // Blocks; returns the arrival index in [0, parties)

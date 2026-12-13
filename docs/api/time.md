@@ -1,6 +1,7 @@
-# `<weave/time.hpp>` — time
+# Time
 
 ```cpp
+// <weave/time.hpp>
 class duration { /* int64 femtoseconds */ };
 namespace literals { operator""_fs/_ps/_ns/_us/_ms/_s; }
 duration operator+ - * / ...;                 // Overflow throws; float operands deleted

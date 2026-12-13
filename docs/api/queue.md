@@ -1,6 +1,7 @@
-# `<weave/queue.hpp>` — Queue, PriorityQueue, LifoQueue
+# Queue
 
 ```cpp
+// <weave/queue.hpp>
 template <typename T> using Queue = /* FIFO */;          // Queue(std::size_t maxsize = 0)
 template <typename T> using LifoQueue = /* LIFO */;
 template <typename T> using PriorityQueue = /* min-heap, T: LessThanComparable */;

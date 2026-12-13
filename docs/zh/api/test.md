@@ -1,6 +1,8 @@
-# `<weave/test.hpp>` + `<weave/sc.hpp>` —— 测试与启动
+# Tests
 
 ```cpp
+// <weave/test.hpp>
+// <weave/sc.hpp>
 WEAVE_TEST(name) { /* 测试体 */ }      // 注册 name；按名字序串行运行
 int weave::sc::run();                  // SystemC bootstrap，由 sc_main 调用
 ```

@@ -1,6 +1,7 @@
-# `<weave/sv.hpp>` —— 跨语言边沿
+# SV edges
 
 ```cpp
+// <weave/sv.hpp>
 namespace sv {
   class Edge {
     explicit Edge(const char* name);

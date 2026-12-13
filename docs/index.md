@@ -7,11 +7,11 @@ hero:
   tagline: An asyncio-shaped C++ API on top of SV-DPI or SystemC.
   actions:
     - theme: brand
-      text: Read the guide
-      link: /user-guide
+      text: Start with the concepts
+      link: /concepts
     - theme: alt
       text: API reference
-      link: /guide/time
+      link: /api/time
     - theme: alt
       text: GitHub
       link: https://github.com/kpskp77/weave
@@ -29,14 +29,16 @@ features:
 
 ## Where to start
 
-- [User guide](/user-guide) — the model first (tasks, suspension, time, cancellation), then the
-  terminology the rest of the documentation uses.
-- [Recipes](/guide/tasks) — first test, concurrency, timeouts, data passing, mutual exclusion,
+- [Getting started](/getting-started) — install, build, pick a backend, C++17.
+- [Concepts](/concepts) — the model: tasks, suspension, time, cancellation, failures.
+- [C++ ↔ asyncio](/asyncio) — the mapping table, the structural differences, the known deviations.
+- [Recipes](/recipes) — first test, concurrency, timeouts, data passing, mutual exclusion,
   rendezvous, SV edges, completion order, cancellation, hang diagnosis.
-- [API reference](/guide/time) — one page per public header, signatures plus the part of the
+- [API reference](/api/) — one page per public header, signatures plus the part of the
   contract most often misread.
-- [Architecture](/architecture) and [backends](/backends) — why the implementation is shaped this
-  way, and what a backend owes the core.
+- [Architecture](/architecture), [backends](/backends) and [positioning](/positioning) — why the
+  implementation is shaped this way, what a backend owes the core, and what weave leaves to other
+  tools.
 
-The repository [README](https://github.com/kpskp77/weave) holds the overview, the asyncio mapping
-table and the build instructions.
+The repository [README](https://github.com/kpskp77/weave) is the storefront: the pitch, a quick
+start and the shortest install path.

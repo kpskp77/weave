@@ -1,6 +1,7 @@
-# `<weave/locks.hpp>` —— Lock、LockGuard、Condition
+# Lock
 
 ```cpp
+// <weave/locks.hpp>
 class Lock { void acquire(); void release(); bool locked() const noexcept; };
 class LockGuard { explicit LockGuard(Lock&); ~LockGuard(); };
 class Condition {

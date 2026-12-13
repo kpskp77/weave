@@ -1,7 +1,6 @@
 # Weave 架构
 
-面向需要理解或修改 Weave 实现的人。可直接执行的不变量清单在 [AGENTS.md](https://github.com/kpskp77/weave/blob/main/AGENTS.md)；后端集成部分
-见 [backends](../backends.md)。
+改动必须守住的不变量清单在 [AGENTS.md](https://github.com/kpskp77/weave/blob/main/AGENTS.md)。
 
 ## 核心与后端分离
 
@@ -39,7 +38,7 @@ C++ 测试逻辑 (WEAVE_TEST)
    `std::mutex` / `std::atomic` / 自旋锁 / `std::thread`——在仿真器里、跨 DPI 时它们本来也没有意义。
    由此还得出一条规则：**要跨越挂起存活的状态，必须在进入 `port::wait` 之前就写成一致状态、并对其他
    进程可见**，因为从那一刻起别人就可能读取或改写它。（“此刻在跑的是哪个任务”这份身份由后端按进程
-   保存，见 [backends_zh](../backends.md) 的身份一节。）
+   保存，见[新增后端](contributing/backends.md)。）
 3. **一次性事件**：`create/trigger/destroy`；`trigger` 绝不能指向一个已被销毁的 id。
 4. **唯一的挂起点** `wait(ev, timeout, abort, status)`：事件、超时、取消三条通道竞争，同一时刻有多条
    就绪时**取消优先**。`ev_id < 0` 表示没有事件通道，`timeout_ticks < 0` 表示没有超时通道，
@@ -347,49 +346,3 @@ pulse 之后才开始等的等待者，会消费掉一个本不属于它的边�
    比例就在整数域里换算（`n * d / 8`）。浮点操作数由 `= delete` 的模板在**编译期拒绝**（否则
    `d * 1.5` 会经隐式转换悄悄变成 `d * 1`，与内建类型的行为不同，还没有任何提示）；除以整数时向零
    截断。
-
-## 头文件分层
-
-依赖只向下指，而且每个公共头都必须能独立编译：
-
-```
-weave/time.hpp     duration（int64 飞秒）+ 字面量
-weave/task.hpp     Task / create_task / sleep / CancelledError
-weave/event.hpp    Event / Pulse
-weave/sv.hpp       sv::Edge（具名跨语言边沿；为时长构建在 time 之上）
-weave/debug.hpp    debug::snapshot / debug::dump / debug::take_unretrieved_failures
-weave/locks.hpp    Lock / LockGuard / Condition（通信原语，构建在 Event 之上）
-weave/queue.hpp    Queue<T> / PriorityQueue<T> / LifoQueue<T> + QueueEmpty / QueueFull /
-                  QueueShutDown（通信原语，构建在 Event 之上；是 detail::QueueBase<T, Store>
-                  之上的仅头文件别名；异常的关键函数位于 src/core/queue.cpp）
-weave/semaphore.hpp Semaphore / SemaphoreGuard / BoundedSemaphore / BoundedSemaphoreGuard
-                  （通信原语，构建在 Event 之上）
-weave/barrier.hpp Barrier / BrokenBarrierError（通信原语，构建在 Condition 之上）
-weave/sync.hpp     gather / wait_for / wait / shield / as_completed / TaskGroup +
-                  ExceptionGroup（组合子与结构化并发）
-weave/test.hpp     WEAVE_TEST 注册
-weave/sc.hpp       SystemC 后端 bootstrap 入口点
-weave.hpp          伞头：仅包含这一个文件即可获得完整公共 API
-```
-
-“构建在 X 之上”指的是*实现*依赖，不是头文件包含关系：`locks.hpp` / `queue.hpp` / `semaphore.hpp` /
-`barrier.hpp` 不引入任何其他 weave 头（只引入 `<memory>` 这类依赖，以及 queue 需要的
-`weave/event.hpp`），因为共享的 `Event` / `Condition` 机制在它们各自的 `src/core/*.cpp` 翻译单元里。
-真正存在的包含链只向下指（`task → time`、`sync → task + time`、`queue → event`、
-`debug → time`、`sv → time`）。
-
-核心内部状态只存在于 `src/core/*_internal.hpp`（绝不出现在公共头里，也绝不出现在 src/ 之外）。
-
-## 范围
-
-Weave 只做并发编排，不覆盖 EDA 验证的全部内容。**不提供**：DUT 信号级访问；总线 driver/monitor；
-UVM 组件层次；transaction 与覆盖率；SystemC TLM 建模；仿真内核本身；C++ 线程与协程调度。这些能力
-在 SystemVerilog、UVM、cocotb、SystemC 等既有工具里；Weave 做的是用一套统一接口把 C++ 测试行为
-接进去。
-
-## 面向大语言模型的设计哲学
-
-Weave 假定大模型熟悉 asyncio 的范式，但不假定它懂硬件语义，因此把问题分成两层：Weave 提供**小而
-稳定**的任务/事件/同步编排接口（映射表见 README），协议、模型和测试约束由用户和专用验证组件提供。
-对 AI 辅助验证来说，Weave 给的是一套更适合“生成 + 反馈式修正”的仿真控制接口，而不是“自动理解
-硬件”的能力。

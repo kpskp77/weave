@@ -1,6 +1,7 @@
-# `<weave/task.hpp>` — tasks
+# Tasks
 
 ```cpp
+// <weave/task.hpp>
 class Task {
   void await();                 // FAILED rethrows; CANCELLED throws CancelledError
   void cancel(std::string msg = {}) const;

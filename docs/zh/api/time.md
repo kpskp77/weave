@@ -1,6 +1,7 @@
-# `<weave/time.hpp>` —— 时间
+# Time
 
 ```cpp
+// <weave/time.hpp>
 class duration { /* int64 飞秒 */ };
 namespace literals { operator""_fs/_ps/_ns/_us/_ms/_s; }
 duration operator+ - * / ...;                 // 溢出抛异常；浮点操作数被禁用

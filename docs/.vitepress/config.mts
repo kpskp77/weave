@@ -2,7 +2,7 @@
 //
 // The site renders this directory only. Every English page has a Chinese twin at the mirrored path
 // under zh/, so each sidebar spells the same list once per language. A dead cross-reference fails
-// the build, which is what makes `just docs-build` the link check for the whole guide.
+// the build, which is what makes `just docs-build` the link check for the whole site.
 import { defineConfig } from 'vitepress'
 
 const repo = 'https://github.com/kpskp77/weave'
@@ -16,60 +16,84 @@ const githubSlug = (heading: string) =>
     .replace(/[^\p{L}\p{N}\p{M}\s_-]/gu, '')
     .replace(/\s+/g, '-')
 
-// One entry per public header, in include order: en path, en label, zh path, zh label.
+// One entry per page, in the order the reference reads: en path, label, zh path. The label is the same in
+// both locales: an API page is titled with the identifier it documents, not with a translation.
 const api = [
-  ['/guide/time', 'time', '/zh/guide/time', '时间'],
-  ['/guide/task', 'tasks', '/zh/guide/task', '任务'],
-  ['/guide/event', 'Event and Pulse', '/zh/guide/event', 'Event 与 Pulse'],
-  ['/guide/locks', 'Lock, LockGuard, Condition', '/zh/guide/locks', 'Lock、LockGuard、Condition'],
-  ['/guide/queue', 'Queue and friends', '/zh/guide/queue', 'Queue 及变体'],
-  ['/guide/semaphore', 'Semaphore and guards', '/zh/guide/semaphore', 'Semaphore 及守卫'],
-  ['/guide/barrier', 'Barrier', '/zh/guide/barrier', 'Barrier'],
-  ['/guide/sync', 'combinators', '/zh/guide/sync', '组合子'],
-  ['/guide/debug', 'diagnostics', '/zh/guide/debug', '诊断'],
-  ['/guide/sv', 'cross-language edges', '/zh/guide/sv', '跨语言边沿'],
-  ['/guide/test', 'tests and bootstrap', '/zh/guide/test', '测试与启动'],
+  ['/api/time', 'Time', '/zh/api/time'],
+  ['/api/task', 'Tasks', '/zh/api/task'],
+  ['/api/event', 'Event', '/zh/api/event'],
+  ['/api/locks', 'Lock', '/zh/api/locks'],
+  ['/api/queue', 'Queue', '/zh/api/queue'],
+  ['/api/semaphore', 'Semaphore', '/zh/api/semaphore'],
+  ['/api/barrier', 'Barrier', '/zh/api/barrier'],
+  ['/api/sync', 'Combinators', '/zh/api/sync'],
+  ['/api/debug', 'Diagnostics', '/zh/api/debug'],
+  ['/api/sv', 'SV edges', '/zh/api/sv'],
+  ['/api/test', 'Tests', '/zh/api/test'],
 ]
 
 const enSidebar = [
   {
+    text: 'Getting started',
+    items: [{ text: 'Install and build', link: '/getting-started' }],
+  },
+  {
     text: 'User guide',
     items: [
-      { text: 'Concepts and terminology', link: '/user-guide' },
-      { text: 'Tasks', link: '/guide/tasks' },
+      { text: 'Concepts', link: '/concepts' },
+      { text: 'C++ and asyncio', link: '/asyncio' },
+      { text: 'Recipes', link: '/recipes' },
     ],
   },
   {
     text: 'API reference',
-    items: api.map(([link, text]) => ({ text, link })),
+    items: [{ text: 'Overview', link: '/api/' }, ...api.map(([link, text]) => ({ text, link }))],
   },
   {
     text: 'Design',
     items: [
       { text: 'Architecture', link: '/architecture' },
       { text: 'Backends', link: '/backends' },
+      { text: 'Positioning', link: '/positioning' },
     ],
+  },
+  {
+    text: 'Contributing',
+    items: [{ text: 'Adding a backend', link: '/contributing/backends' }],
   },
 ]
 
 const zhSidebar = [
   {
+    text: '开始使用',
+    items: [{ text: '安装与构建', link: '/zh/getting-started' }],
+  },
+  {
     text: '用户指南',
     items: [
-      { text: '概念与术语', link: '/zh/user-guide' },
-      { text: '常见任务', link: '/zh/guide/tasks' },
+      { text: '概念', link: '/zh/concepts' },
+      { text: 'asyncio 对照', link: '/zh/asyncio' },
+      { text: '常见任务', link: '/zh/recipes' },
     ],
   },
   {
     text: 'API 参考',
-    items: api.map(([, , link, text]) => ({ text, link })),
+    items: [
+      { text: '概览', link: '/zh/api/' },
+      ...api.map(([, text, link]) => ({ text, link })),
+    ],
   },
   {
     text: '设计',
     items: [
       { text: '架构', link: '/zh/architecture' },
       { text: '后端', link: '/zh/backends' },
+      { text: '定位', link: '/zh/positioning' },
     ],
+  },
+  {
+    text: '贡献',
+    items: [{ text: '新增后端', link: '/zh/contributing/backends' }],
   },
 ]
 
@@ -91,7 +115,7 @@ export default defineConfig({
       lang: 'en-US',
       themeConfig: {
         nav: [
-          { text: 'Guide', link: '/user-guide', activeMatch: '/user-guide|/guide/' },
+          { text: 'Docs', link: '/getting-started', activeMatch: '/getting-started|/concepts|/asyncio|/recipes|/api/' },
           { text: 'Architecture', link: '/architecture' },
           { text: 'Backends', link: '/backends' },
         ],
@@ -112,7 +136,7 @@ export default defineConfig({
       link: '/zh/',
       themeConfig: {
         nav: [
-          { text: '指南', link: '/zh/user-guide', activeMatch: '/zh/user-guide|/zh/guide/' },
+          { text: '文档', link: '/zh/getting-started', activeMatch: '/zh/getting-started|/zh/concepts|/zh/asyncio|/zh/recipes|/zh/api/' },
           { text: '架构', link: '/zh/architecture' },
           { text: '后端', link: '/zh/backends' },
         ],

@@ -1,6 +1,7 @@
-# `<weave/barrier.hpp>` —— Barrier
+# Barrier
 
 ```cpp
+// <weave/barrier.hpp>
 class Barrier {
   explicit Barrier(std::size_t parties);    // parties >= 1，否则 std::invalid_argument
   std::size_t wait();                       // 阻塞；返回 [0, parties) 内的到达序号

@@ -1,6 +1,7 @@
-# `<weave/event.hpp>` — Event and Pulse
+# Event
 
 ```cpp
+// <weave/event.hpp>
 class Event { void wait(); bool wait(duration); void set(); void clear() noexcept;
               bool is_set() const noexcept; };
 class Pulse { void wait(); bool wait(duration); void fire();
