@@ -59,9 +59,9 @@ import 与 export 的那个片段）：
 
 testbench 需要 `+incdir+<weave>/sv`（两个回归入口都会带上）。
 
-公开还是私有，看名字：testbench 可以用的一律不带尾下划线——`weave_run`、`weave_edge`、
-`weave_pulse`、`weave_s`/`weave_ms`/`weave_us`/`weave_ns`/`weave_ps`/`weave_fs`、
-`weave_sv_now_fs()`；其余全部以一条下划线结尾，包级变量与函数如此，DPI 符号也如此，而
+公开还是私有，看名字：testbench 可以用的一律不带尾下划线，也不带 `weave_sv_` 前缀——`weave_run`、
+`weave_edge`、`weave_pulse`、`weave_s`/`weave_ms`/`weave_us`/`weave_ns`/`weave_ps`/`weave_fs`、
+`weave_now()`；其余全部以一条下划线结尾，包级变量与函数如此，DPI 符号也如此，而
 `src/backend/svdpi.cpp` 用同一套带后缀的名字。类成员另外加 `local`：`weave_edge::name_`/`id_`、
 `weave_pulse` 的全部状态。这样边界上只有一种拼法，不需要 `c_name` 映射：C++ 声明与 SV 的
 import 是同一个词，写错会变成链接错误，而不是悄悄漏掉一个 import。
@@ -92,8 +92,8 @@ fire 会丢失，SystemVerilog `event` 上的 `->e` / `@e` 就是这个行为。
 用同一个单位——有符号 int64 飞秒；`weave_ns` / `weave_us` / `weave_ms` / `weave_s` 在任何作用域
 里都能按它构造时长：C++ 侧写 `10_ns`，这边就是 `weave_ns(10)`。两种单位只在一处相遇：
 `weave_sv_to_ticks_`（上取整，非正时长给 0 tick）与 `weave_sv_from_ticks_`（在 int64 两端饱和），
-二者与 `detail::to_ticks` / `detail::from_ticks` 逐条对应。`weave_sv_now_fs()` 用同一单位报出时
-钟，于是 `weave_sv_now_fs() + weave_ns(10)` 就是一个期限，两个相减就是一段时长。DPI 边界以下——
+二者与 `detail::to_ticks` / `detail::from_ticks` 逐条对应。`weave_now()` 用同一单位报出时
+钟，于是 `weave_now() + weave_ns(10)` 就是一个期限，两个相减就是一段时长。DPI 边界以下——
 `weave_sv_*` 这组 import、timer service——仍然以 tick 计数；超范围的时长直接结束 run，不会回绕，
 C++ 字面量超范围在编译期报错，两者是同一个裁决。
 

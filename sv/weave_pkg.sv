@@ -60,10 +60,11 @@
 //   weave_pulse.svh  class weave_pulse ┘ the public classes
 //
 // Public or private is spelled by the name: a testbench may use everything that does not end in an
-// underscore — weave_run, weave_edge, weave_pulse, weave_s/ms/us/ns/ps/fs, weave_sv_now_fs. Every
-// other identifier (package variable, function, task, class member) ends in one underscore and is
-// weave's own business, and so does the DPI symbol on *both* sides of the boundary: the C++ backend
-// declares the same suffixed names, so no import needs a c_name mapping.
+// underscore — weave_run, weave_edge, weave_pulse, weave_s/ms/us/ns/ps/fs, weave_now — and no such
+// name carries the weave_sv_ prefix, which marks the DPI symbol table. Every other identifier
+// (package variable, function, task, class member) ends in one underscore and is weave's own
+// business, and so does the DPI symbol on *both* sides of the boundary: the C++ backend declares the
+// same suffixed names, so no import needs a c_name mapping.
 //
 
 `ifndef WEAVE_PKG_SV

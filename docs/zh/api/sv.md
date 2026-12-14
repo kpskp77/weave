@@ -6,9 +6,10 @@
 `weave_pkg`，提供引导任务 `weave_run`、类 `weave_edge` 与 `weave_pulse`、飞秒单位构造函数和时钟。
 testbench 只 import 这个包，别的都不碰。
 
-公开与私有靠名字区分：testbench 能用的标识符不带尾下划线（`weave_run`、`weave_edge`、
-`weave_ns`、`weave_sv_now_fs`），其余每个标识符——包变量、function、task、类成员——末尾恰好一个
-下划线，类成员还带 `local`。`weave_sv_*` 这组 DPI 符号在边界两侧都是私有的。
+公开与私有靠名字区分：testbench 能用的标识符不带尾下划线，也不带 `weave_sv_` 前缀（`weave_run`、
+`weave_edge`、`weave_ns`、`weave_now`）；其余每个标识符——包变量、function、task、类成员——末尾
+恰好一个下划线，类成员还带 `local`。`weave_sv_` 前缀属于 DPI 符号表，表里的符号在边界两侧都是
+私有的。
 
 边是 `Event` 的稳定 id 对应物。`Event` 为每个等待者分配一个新的唤醒事件，多个等待者因此才安全；
 它却没有可交给 testbench 的稳定 id。边的 id 就是名字，整轮运行不变。
@@ -32,7 +33,7 @@ SystemVerilog 独有的符号：
 |---|---|---|---|
 | `weave_run(status)` | 是，直到根任务落地 | 否 | 无；`status` 报告落地 |
 | `weave_s/ms/us/ns/ps/fs(n)` | 否 | — | 计数越界时 `$fatal` 结束运行 |
-| `weave_sv_now_fs()` | 否 | — | 从不失败 |
+| `weave_now()` | 否 | — | 从不失败 |
 | `weave_pulse p = new()` | 否 | — | — |
 | `p.fire()` | 否 | — | 已关闭时无操作 |
 | `p.wait_pulse()` | 是，直到 fire 或 close | 否 | close 时返回 |
@@ -118,7 +119,7 @@ function automatic longint weave_ns(input longint n);
 function automatic longint weave_ps(input longint n);
 function automatic longint weave_fs(input longint n);
 
-function automatic longint weave_sv_now_fs();
+function automatic longint weave_now();
 ```
 
 SV 时长与 C++ `duration` 是同一个量：有符号 int64 的**飞秒**计数。单位构造函数就是 SV 侧的字面
@@ -129,7 +130,7 @@ SV 时长与 C++ `duration` 是同一个量：有符号 int64 的**飞秒**计�
 计数一旦溢出 int64 表示的飞秒范围，运行经 `$fatal` 结束而不回绕——这正是 C++ 侧越界字面量在编译
 期得到的判决。`weave_fs(n)` 是恒等函数，给已经是飞秒的计数用。
 
-`weave_sv_now_fs()` 是同一单位下的仿真时钟，所以 `weave_sv_now_fs() + weave_ns(10)` 是截止
+`weave_now()` 是同一单位下的仿真时钟，所以 `weave_now() + weave_ns(10)` 是截止
 时间，两个时刻之差是时长。它读后端 tick，不读宿主时钟，也不需要 import。
 
 ### `class weave_edge`

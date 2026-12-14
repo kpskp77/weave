@@ -94,9 +94,9 @@
     return longint'($time);
   endfunction
 
-  // The same instant in the duration unit, so `weave_sv_now_fs() + weave_ns(10)` is a deadline in
-  // the arithmetic the C++ side uses, and `deadline - weave_sv_now_fs()` a remaining duration.
-  function automatic longint weave_sv_now_fs();
+  // The same instant in the duration unit, so `weave_now() + weave_ns(10)` is a deadline in
+  // the arithmetic the C++ side uses, and `deadline - weave_now()` a remaining duration.
+  function automatic longint weave_now();
     return weave_sv_from_ticks_(weave_sv_now_ticks_());
   endfunction
 

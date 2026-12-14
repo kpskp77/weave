@@ -63,9 +63,10 @@ in its own guarded fragment next to it:
 A testbench needs `+incdir+<weave>/sv` (both recipe runners pass it).
 
 Public and private are spelled by the name: everything a testbench may use has no trailing
-underscore — `weave_run`, `weave_edge`, `weave_pulse`, `weave_s`/`weave_ms`/`weave_us`/`weave_ns`/
-`weave_ps`/`weave_fs`, `weave_sv_now_fs()` — and everything else ends in one, package variables and
-functions as well as the DPI symbols, which carry the same suffix in `src/backend/svdpi.cpp`. A
+underscore and no `weave_sv_` prefix — `weave_run`, `weave_edge`, `weave_pulse`, `weave_s`/
+`weave_ms`/`weave_us`/`weave_ns`/`weave_ps`/`weave_fs`, `weave_now()` — and everything else ends in
+one, package variables and functions as well as the DPI symbols, which carry the same suffix in
+`src/backend/svdpi.cpp`. A
 class member is additionally `local`: `weave_edge::name_`/`id_`, `weave_pulse`'s whole state. What
 that buys is that the boundary has one spelling and no `c_name` mapping: the C++ declaration and
 the SV import are the same word, so a mismatch is a link error rather than a silently unresolved
@@ -101,8 +102,8 @@ speaks the same unit as the C++ `duration` — a signed int64 count of femtoseco
 `weave_us` / `weave_ms` / `weave_s` build one from any scope: `10_ns` on the C++ side is
 `weave_ns(10)` here. The two units meet in exactly one place: `weave_sv_to_ticks_` (round up, a
 non-positive duration → 0 ticks) and `weave_sv_from_ticks_` (saturate at the int64 ends), which mirror
-`detail::to_ticks` / `detail::from_ticks`. `weave_sv_now_fs()` reports the clock in the same unit, so
-`weave_sv_now_fs() + weave_ns(10)` is a deadline and a difference of two is a duration. Everything
+`detail::to_ticks` / `detail::from_ticks`. `weave_now()` reports the clock in the same unit, so
+`weave_now() + weave_ns(10)` is a deadline and a difference of two is a duration. Everything
 below the DPI boundary — the `weave_sv_*` imports, the timer service — still counts ticks, and an
 out-of-range duration ends the run instead of wrapping, the verdict an out-of-range C++ literal gets
 at compile time.

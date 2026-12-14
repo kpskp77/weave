@@ -8,9 +8,10 @@ classes `weave_edge` and `weave_pulse`, the femtosecond unit constructors and th
 imports the package and touches nothing else.
 
 Public and private is spelled by the name: a testbench-facing identifier carries no trailing
-underscore (`weave_run`, `weave_edge`, `weave_ns`, `weave_sv_now_fs`), every other identifier —
-package variable, function, task, class member — ends in exactly one, and a class member is
-additionally `local`. The `weave_sv_*` DPI symbols are private on both sides of the boundary.
+underscore and no `weave_sv_` prefix (`weave_run`, `weave_edge`, `weave_ns`, `weave_now`), every
+other identifier — package variable, function, task, class member — ends in exactly one, and a class
+member is additionally `local`. `weave_sv_*` marks the DPI symbol table, private on both sides of
+the boundary.
 
 An edge is the stable-id counterpart of `Event`. `Event` allocates a fresh wake event per waiter
 (which is what makes it safe for many waiters), so it has no stable id to hand to a testbench; an
@@ -36,7 +37,7 @@ SystemVerilog-only symbols:
 |---|---|---|---|
 | `weave_run(status)` | yes, until the root task lands | no | none; `status` reports the landing |
 | `weave_s/ms/us/ns/ps/fs(n)` | no | — | out-of-range count ends the run (`$fatal`) |
-| `weave_sv_now_fs()` | no | — | never fails |
+| `weave_now()` | no | — | never fails |
 | `weave_pulse p = new()` | no | — | — |
 | `p.fire()` | no | — | no-op on a closed pulse |
 | `p.wait_pulse()` | yes, until fired or closed | no | returns on a close |
@@ -128,7 +129,7 @@ function automatic longint weave_ns(input longint n);
 function automatic longint weave_ps(input longint n);
 function automatic longint weave_fs(input longint n);
 
-function automatic longint weave_sv_now_fs();
+function automatic longint weave_now();
 ```
 
 An SV duration is the same quantity as a C++ `duration`: a signed int64 count of **femtoseconds**. A
@@ -141,7 +142,7 @@ A count that would overflow int64 femtoseconds ends the run through `$fatal` ins
 the verdict an out-of-range C++ literal gets at compile time. `weave_fs(n)` is the identity, for a
 count already in femtoseconds.
 
-`weave_sv_now_fs()` is the simulation clock in that same unit, so `weave_sv_now_fs() + weave_ns(10)`
+`weave_now()` is the simulation clock in that same unit, so `weave_now() + weave_ns(10)`
 is a deadline and the difference of two instants is a duration. It reads the backend tick, never the
 host clock, and needs no import.
 

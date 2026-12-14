@@ -53,11 +53,11 @@ module weave_ns_consumer;
       $fatal(1, "the fs->tick conversion does not round up at the tick boundary");
     if (weave_sv_to_ticks_(0) != 0 || weave_sv_to_ticks_(-1) != 0)
       $fatal(1, "a non-positive duration must convert to 0 ticks");
-    t0 = weave_sv_now_fs();
+    t0 = weave_now();
     idle.wait_edge_for(weave_ns(10), hit);  // 10ns, from a scope that counts in ns
     if (hit) $fatal(1, "weave_ns(10): a bound nobody fired must report no hit");
-    if (weave_sv_now_fs() - t0 != weave_ns(10))
-      $fatal(1, "the clock advanced %0d fs over a 10ns bound", weave_sv_now_fs() - t0);
+    if (weave_now() - t0 != weave_ns(10))
+      $fatal(1, "the clock advanced %0d fs over a 10ns bound", weave_now() - t0);
     // The contrast that makes the two checks above meaningful: this module's own $time counts the
     // same interval in ns, a thousandth of the package's tick count.
     if (longint'($time) - raw_t0 != 10)
@@ -68,7 +68,7 @@ module weave_ns_consumer;
     // backend; a bare integer here would be femtoseconds, not this scope's units.
     idle.wait_edge_for(1, hit);  // 1 fs → one tick, i.e. 1000 fs on the clock
     if (hit) $fatal(1, "a 1 fs bound must report no hit");
-    elapsed = weave_sv_now_fs() - t0;
+    elapsed = weave_now() - t0;
     expected = weave_ns(10) + weave_ps(500) + weave_sv_from_ticks_(1);
     if (elapsed != expected) $fatal(1, "the bounds elapsed %0d fs, not %0d", elapsed, expected);
     done_edge.fire();
