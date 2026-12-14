@@ -159,7 +159,7 @@ weave 中断不了它，就不该装作能。
   就停**，而不是等整段跑完；收尾要等多久也由它决定，所以块的大小就是你承诺的响应粒度。
 
 **无主等待**是同一个问题的另一半，`backend_wait` 按“这个操作需要从身份里拿到什么”来区分。不需要
-调用方记录的等待允许没有身份：`sleep`、`Event::wait`、`Pulse::wait`、`sv::Edge::wait`、`gather`，
+调用方记录的等待允许没有身份：`sleep`、`wait_until`、`Event::wait`、`Pulse::wait`、`sv::Edge::wait`、`gather`，
 以及构建在 `Event` 之上的原语（`Lock`、`Semaphore`、`Barrier`、`Queue`、`Condition`）。它退化为一次
 普通的后端等待，没有取消通道；它依旧可见——不属于任何任务，所以单独记在快照自己的无主列表里
 （`debug::snapshot().ownerless_waiters`，`debug::dump` 会打印），不会为它编造任务身份；终止报告上
@@ -226,7 +226,7 @@ id 和句柄 id 比一下）、在组内某个子任务里调用 `TaskGroup::wai
 testbench 调用库的导出函数、同时另一个任务正处于冻结状态时，它看到的是“最后挂起的那个任务”。派发入口
 在 body 前后写入身份（`port::set_owner_task`，并保存旧值，使同一栈上嵌套的 body 结束后原样归还），
 并在 done 回调运行前清空，因此 `current_task()` 的含义就是“此刻正在执行的任务”，任务上下文之外返回
-`nullopt`。事件类等待（`sleep`、`Event`/`Pulse`/`sv::Edge` 等待、`gather`、`Lock`、`Semaphore`、
+`nullopt`。事件类等待（`sleep`、`wait_until`、`Event`/`Pulse`/`sv::Edge` 等待、`gather`、`Lock`、`Semaphore`、
 `Barrier`、`Queue`、`Condition`）允许完全没有身份地运行：它退化为一次普通后端等待，没有取消通道，
 在快照里记入无主列表，而不是任务等待图。上文的生命周期操作在这里终止运行。
 

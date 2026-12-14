@@ -207,7 +207,7 @@ Two cheaper alternatives are preferred when the blocking can be reshaped at all:
 
 **Ownerless waits** are the second tier of the same problem, and `backend_wait` splits them by what
 the operation needs from the identity. A wait that needs no caller record is allowed without one:
-`sleep`, `Event::wait`, `Pulse::wait`, `sv::Edge::wait`, `gather`, and the primitives built on
+`sleep`, `wait_until`, `Event::wait`, `Pulse::wait`, `sv::Edge::wait`, `gather`, and the primitives built on
 `Event` (`Lock`, `Semaphore`, `Barrier`, `Queue`, `Condition`). It becomes a plain backend wait with
 no abort leg, and it stays visible to the diagnostics — in the snapshot's own ownerless list
 (`debug::snapshot().ownerless_waiters`, printed by `debug::dump`) rather than as a task node, since
@@ -289,7 +289,7 @@ library export while another task is frozen used to see whatever task suspended 
 entry publishes the identity around the body (`port::set_owner_task`, saving the previous value so a
 body nested on the same stack gives it back) and clears it before done callbacks run, so
 `current_task()` means "the task executing right now" and returns `nullopt` outside a body. An
-event-based wait (`sleep`, `Event`/`Pulse`/`sv::Edge` waits, `gather`, `Lock`, `Semaphore`,
+event-based wait (`sleep`, `wait_until`, `Event`/`Pulse`/`sv::Edge` waits, `gather`, `Lock`, `Semaphore`,
 `Barrier`, `Queue`, `Condition`) is allowed to run with no identity at all: it becomes a plain
 backend wait with no cancel leg, and it appears in the snapshot's ownerless list instead of the
 task wait graph. The task-lifecycle operations listed above are fatal there.
