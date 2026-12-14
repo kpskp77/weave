@@ -14,7 +14,7 @@ A backend is one implementation of the port contract (see
 3. xmake mapping: add a value to the `--backend` option, compare `get_config` inside the target to
    define the macro and the dependencies.
 4. Regression: `just test-all` must be fully green (name any new self-check target `weave_smoke_*` and
-   add it to the `test-all` recipe in the `justfile`).
+   register it in the `test-sc` or `test-vcs` recipe of the `justfile`; `test-all` only chains them).
 
 Core is not touched: a backend is one macro-guarded file plus its bootstrap entry point. If a
 change reaches into `src/core/` or the public headers, the port contract is missing a suspension
