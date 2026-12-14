@@ -36,7 +36,7 @@ features:
 - [Concepts](/concepts) — the model: tasks, suspension, time, cancellation, failures.
 - [C++ ↔ asyncio](/asyncio) — the mapping table, the structural differences, the known deviations.
 - [Recipes](/recipes) — first test, concurrency, timeouts, data passing, mutual exclusion,
-  rendezvous, SV edges, completion order, cancellation, hang diagnosis.
+  rendezvous, cross-language edges, completion order, cancellation, hang diagnosis.
 - [API reference](/api/) — one page per public header, signatures plus the part of the
   contract most often misread.
 - [Architecture](/architecture), [backends](/backends) and [positioning](/positioning) — why the
