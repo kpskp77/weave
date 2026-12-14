@@ -12,11 +12,13 @@ weave and every library it depends on are published as xmake packages in one rep
 | `svdpi` | the SystemVerilog DPI-C headers | `weave` with `backend = "svdpi"` (the default) |
 | `systemc` | the Accellera SystemC class library | `weave` with `backend = "systemc"` |
 
-Register the repository once — globally, or per project inside `xmake.lua`:
+Add the repository globally:
 
 ```console
 $ xrepo add-repo eda https://github.com/kpskp77/xmake-repo.git
 ```
+
+or per project inside `xmake.lua`:
 
 ```lua
 add_repositories("eda https://github.com/kpskp77/xmake-repo.git")
