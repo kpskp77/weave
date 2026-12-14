@@ -2,11 +2,12 @@
 
 **头文件：** `<weave/task.hpp>`
 
-任务就是一个 C++ 函数（`std::function<void()>`），运行在独立的仿真进程里。创建只是排期；任务体
-要等创建者到达下一个挂起点或结束后才开始。任务最终落在唯一一个终态——**DONE**、**FAILED** 或
-**CANCELLED**，这一步叫**落地**。组合器和 `await` 等的都是落地，不是启动。
+任务就是一个 C++ 函数（`std::function<void()>`），在自己的仿真进程里运行。创建只是把任务排进
+调度：任务体要等创建者走到下一个阻塞点才开始跑，创建者自己结束也算。每个任务只在一种终态上结束——
+**DONE**、**FAILED** 或 **CANCELLED**。进入终态这一步叫**落地**，组合器和 `await` 等的都是
+落地，从不等待启动。
 
-## 一览
+## 概览
 
 | 符号 | 挂起 | 可取消 | 失败 |
 |---|---|---|---|
@@ -25,8 +26,8 @@
 
 ## `Task`
 
-`Task` 是一个很小的值句柄：里面存一个整数 id（无效时为 `-1`），复制只复制引用，不复制任务。
-默认构造的句柄上，除 `id()` 和 `valid()` 之外的任何操作都抛
+`Task` 只是一个很小的值句柄：里面存一个整数 id，无效时为 `-1`。复制它复制的是引用，不是任务。
+除 `id()` 和 `valid()` 之外，在默认构造的句柄上调用任何成员都抛
 `std::logic_error("weave: invalid task handle")`。
 
 ```cpp
@@ -47,25 +48,25 @@ class Task {
 
 ### `id()`、`valid()`
 
-`id()` 是所引用任务的稳定身份：在创建过的所有任务中唯一，从 `1` 开始单调递增，永不复用，且与
-后端 trace、`debug::snapshot()` 打印的 id 相同。`-1` 表示“没有任务”，即默认构造的句柄或
-`current_task()` 的 `nullopt` 情况。`id()` 只用于诊断，不表示调度优先级，也没有行为含义。
-`valid()` 等价于 `id() >= 0`。
+`id()` 是所引用任务的稳定身份：在创建过的全部任务中唯一，从 `1` 起单调递增，永不复用，与后端
+trace、`debug::snapshot()` 打印的 id 相同。`-1` 表示“没有任务”，即默认构造的句柄，或
+`current_task()` 返回 `nullopt` 的情形。`id()` 只承担诊断身份，不代表调度优先级，也不带行为
+含义。`valid()` 就是 `id() >= 0`。
 
 ### `done()`、`cancelled()`
 
-`done()` 在任一终态（DONE、FAILED、CANCELLED）为真，与 `asyncio.Task.done()` 一致。
-`cancelled()` 仅对 CANCELLED 为真。两者都是查询：不挂起，也不等任务落地。任务已被取消但还没
-走到挂起点时，`done()` 仍为假。
+`done()` 对任何终态都为真（DONE、FAILED、CANCELLED），与 `asyncio.Task.done()` 一致。
+`cancelled()` 只对 CANCELLED 为真。两者都只是查询：不挂起，也不等任务落地。取消请求已经发出、
+任务却还没走到阻塞点时，`done()` 仍是假。
 
 ### `get_name()`
 
-返回传给 `create_task` 的名字（`TaskGroup` 的子任务返回组里的名字）。该引用归任务簿记所有，
-整次运行有效；名字只用于诊断，允许重复。
+返回传给 `create_task` 的名字（`TaskGroup` 的子任务返回组名）。这个名字的引用归任务簿记所有，
+整次运行期间保持有效；它只用于诊断，允许重复。
 
 ### `await()`
 
-阻塞到所引用任务落地，然后照搬它的结局：
+阻塞到所引用的任务落地，然后照搬它的结局：
 
 | 终态 | `await()` 的结果 |
 |---|---|
@@ -73,30 +74,30 @@ class Task {
 | FAILED | 重抛任务的异常 |
 | CANCELLED | 抛携带该任务取消消息的 `CancelledError` |
 
-`await()` **从不把取消传播给被等待的任务**。等待方在 `await()` 中被取消，只会中断这次等待，
-被等待的任务继续运行；需要连带把它停下时用 `wait_for`。
+`await()` **从不把取消传播给被等待的任务**。等待者在 `await()` 中途被取消，只中断这次等待，
+被等待的任务照旧运行；要让被等待的任务随等待者一起停下，用 `wait_for`。
 
-在任务上下文之外调用 `await()`，是没有归属的任务生命周期调用：核心走致命路径结束运行，
-不抛异常。等待**当前任务自己**同样致命：任务会等自己落地，这是任何定时器都打不破的永久
-阻塞。两条路都不抛异常，因为 `catch (...)` 不能把一次必然的挂起变成一次看似正常的运行。
+在任务上下文之外调用 `await()`，等于发起一次没有归属的任务生命周期调用：核心走致命路径结束
+运行，不抛异常。等待**当前任务自己**同样致命：那是在等自己落地，任何定时器都打不破。这两种
+情形都不抛异常，因为 `catch (...)` 不该有机会把一次必然的挂起变成一次跑通的运行。
 
 ### `cancel(msg)`
 
-发起协作式取消。调用先置位标志、记下 `msg`、唤醒任务；`CancelledError` 在该任务的**下一个
-weave 挂起点**注入。具体规则：
+发起协作式取消。调用置位一个标志、记下 `msg`、唤醒任务；`CancelledError` 在该任务的**下一个
+weave 阻塞点**注入。具体规则：
 
-- PENDING：任务体不运行，任务落到 CANCELLED。
-- RUNNING：标志置位；下一个挂起点抛 `CancelledError(msg)`。
-- WAITING：立刻唤醒，在挂起点抛出。
+- PENDING：任务体从不运行，任务落到 CANCELLED。
+- RUNNING：标志置位；下一个阻塞点抛 `CancelledError(msg)`。
+- WAITING：任务立刻被唤醒，错误在阻塞点抛出。
 - 终态：`cancel()` 不做事。
 - **第一个**取消者的消息胜出，后续调用不覆盖。空字符串表示普通取消
   （`CancelledError::msg() == std::nullopt`）。
-- `cancel()` 是 `const`：`Task` 句柄的副本并不拥有任务，取消改变的是被引用任务的簿记。因此
-  `const Task&` 也能发起取消，组合器的级联正是这样做的。
-- 任务可以捕获 `CancelledError` 并拒绝取消。若随后正常返回，任务落到 **DONE**——注入时标志已经
-  清除；若抛出别的异常，异常胜出，任务落到 **FAILED**。反过来，取消若在 weave 看不见的挂起
-  期间到达，就不会被注入；任务正常返回，仍落到 **CANCELLED**。
-- 没有任何东西会杀死仿真进程：取消只在挂起点落地，栈按普通异常传播展开，RAII 正常执行。
+- `cancel()` 是 `const`：`Task` 句柄的副本并不拥有任务，而取消改变的是被引用任务的簿记。所以
+  `const Task&` 也能发起取消，组合器的级联取消正是这么做的。
+- 任务可以捕获 `CancelledError` 拒不接受。此后若正常返回，任务落到 **DONE**——注入时标志已经
+  清除；若抛出异常，抛出胜出，任务落到 **FAILED**。反过来的情形是取消到达时，任务体正停在
+  weave 管不到的挂起里：取消永远不会注入，任务正常返回也照样落到 **CANCELLED**。
+- 没有任何东西会杀死仿真进程：取消只在阻塞点落地，RAII 随普通的栈展开照常执行。
 
 ## `create_task()`
 
@@ -107,12 +108,11 @@ template <typename F>
 Task create_task(std::string name, F&& body);
 ```
 
-创建任务并返回句柄。任务体不会同步执行：要等调用者到达下一个挂起点（或结束），任务体才开始
-运行，与 asyncio 的排期一致。模板重载接受任何无参可调用对象；不能无参调用时由 `static_assert`
-拒绝。
+创建任务并返回句柄。任务体不会同步执行：调用者走到下一个阻塞点（或者结束）之后，它才开始运行，
+与 asyncio 的排期一致。模板重载接受任何无参可调用对象；不能无参调用时由 `static_assert` 拒绝。
 
-任务体不得捕获可能在它落地前就销毁的栈帧。要么用 `await`/`gather` 汇合，要么用其他方式保证
-栈帧活得更久；组合器的“先排空再返回”规则正是为此存在。
+任务体不得捕获一个可能在任务落地前就销毁的栈帧。要么用 `await`/`gather` 与它汇合，要么用别的
+办法保证栈帧活得比任务体久；组合器“返回前排空”的规则正是为此存在。
 
 ## `current_task()`
 
@@ -120,9 +120,9 @@ Task create_task(std::string name, F&& body);
 std::optional<Task> current_task() noexcept;
 ```
 
-返回当前正在执行的任务；没有任务上下文时返回 `nullopt`（调度链、完成回调、后端引导回调都属
-此类）。它与 `asyncio.current_task()` 一致，包括 `None` 的情形。该查询不挂起也不抛异常，
-日志和诊断代码可以放心使用。
+返回此刻正在执行的任务；没有任务上下文时返回 `nullopt`（调度链、完成回调、后端引导回调都算
+这种情形）。它与 `asyncio.current_task()` 一致，`None` 的情形也包括在内。这个查询不挂起、不抛
+异常，日志和诊断代码里可以放心用。
 
 ## `sleep()`
 
@@ -130,12 +130,12 @@ std::optional<Task> current_task() noexcept;
 void sleep(duration t);
 ```
 
-挂起 `t` 的仿真时间。`sleep(0_fs)` 是真正的零时长**让出**：调用者被挂起，另一个就绪任务可以运行，
-但时钟不前进。轮询循环要写得公平就用它；实现不得把它变成空操作。非正 duration 按 `0` tick
-处理，仍让出一次。
+挂起 `t` 这段仿真时间。`sleep(0_fs)` 是真正的零时长**让出**：调用者被挂起，另一个就绪任务可以
+运行，时钟却不前进。轮询循环要写得公平就该用它，实现不得把它变成空操作。非正的 duration 按
+`0` tick 处理，仍让出一次。
 
-`sleep` 是叶子等待：任务上下文之外（testbench 进程）也允许调用，只是不能取消。在任务上下文里，
-睡眠期间被取消，`CancelledError` 就在这次调用抛出。
+`sleep` 是叶子等待：任务上下文之外（testbench 进程）也允许调用，只是那里取消不了。在拥有它的
+任务里，睡眠期间置位的取消会在这次调用处抛 `CancelledError`。
 
 ## `CancelledError`
 
@@ -147,16 +147,16 @@ struct CancelledError {
 };
 ```
 
-取消信号，对应 `asyncio.CancelledError`。它刻意**不**派生自 `std::exception`：通用的
-`catch (const std::exception&)` 兜底不能吞掉取消，否则任务会被误判成 DONE，`gather`、
-`TaskGroup` 和 `wait_for` 的终态判断随之失真。捕获时写 `catch (const weave::CancelledError&)`
-或 `catch (...)`。
+取消信号，对应 `asyncio.CancelledError`。它刻意**不**派生自 `std::exception`，所以
+`catch (const std::exception&)` 这类通用兜底吞不掉它。一旦吞掉，任务看上去就成了 DONE，
+`gather`、`TaskGroup` 和 `wait_for` 对终态的判定随之出错。要捕获就写
+`catch (const weave::CancelledError&)`，或者直接 `catch (...)`。
 
 - 普通取消时 `msg()` 为 `nullopt`，否则是取消者给出的文本。
-- `msg()` 的视图只在抛出该异常的那次 throw 生命周期内有效；需要带出去就复制。
+- `msg()` 返回的视图只在承载它的那次 throw 期间有效；要带出处理函数就复制一份。
 - `what()` 返回消息；没有消息时返回 `"weave::CancelledError"`。
-- 该类型抛出成本很低：复制和析构都不抛，也没有堆成员。它是多态类型，跨 DSO 的 catch 才能匹配；
-  不要指望它可平凡复制。
+- 这个类型抛出成本很低：复制和析构都不抛，也没有堆成员。做成多态是为了跨 DSO 的 catch 能匹配；
+  别指望它可平凡复制。
 
 ## 示例
 
@@ -189,7 +189,7 @@ WEAVE_TEST(task_demo) {
 }
 ```
 
-取消是请求，不保证任务立刻停下：
+取消是请求，并不保证任务立刻停下：
 
 ```cpp
 Task slow = create_task("slow", [] {
@@ -225,7 +225,7 @@ try {
 
 ## 相关
 
-- [Event](event.md)：不用轮询就能安排顺序。
+- [Event](event.md)：不靠轮询安排顺序。
 - [Combinators](sync.md)：`gather`、`wait_for`、`TaskGroup` 及其取消级联。
 - [Diagnostics](debug.md)：`debug::snapshot()` 报告每个任务卡在什么上。
 - [概念：任务生命周期](../concepts.md#任务有生命周期)与[取消](../concepts.md#取消是协作式的)。

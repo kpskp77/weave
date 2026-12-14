@@ -1,6 +1,6 @@
 # C++ ↔ asyncio
 
-weave 的 API 语义**遵循 asyncio**。
+weave 的 API 语义**跟随 asyncio**。
 
 ## 映射
 
@@ -28,8 +28,8 @@ weave 的 API 语义**遵循 asyncio**。
 | `PriorityQueue<T>` / `LifoQueue<T>` | `asyncio.PriorityQueue` / `asyncio.LifoQueue` | API 与 `Queue` 相同；最小优先（小顶堆 ≡ heapq）/ 后进先出 |
 | `gather(t1, t2, ...)` | `await asyncio.gather(*aws)` | 默认形式（首个失败即抛出） |
 | `gather({t1, ...}, return_exceptions)` | `await asyncio.gather(*aws, return_exceptions=True)` | 返回 `vector<exception_ptr>`，不会提前抛出 |
-| `wait_for(t, d)` | `await asyncio.wait_for(aw, t)` | asyncio 3.12+ 超时语义；取消**等待者**同样会取消 `t`，并等它结束 |
-| `timeout(body, d)` | `async with asyncio.timeout(d)` | 给一段工作设定上界：任务体作为子任务运行，超时先取消、等它结束，再抛 `TimeoutError`；期限覆盖任务体的整个执行过程（这里没有协程块，无法在进入时开始计时） |
+| `wait_for(t, d)` | `await asyncio.wait_for(aw, t)` | asyncio 3.12+ 超时语义；取消**等待者**同样会取消 `t`，并等它落地 |
+| `timeout(body, d)` | `async with asyncio.timeout(d)` | 给一段工作划上界：任务体作为子任务运行，超时先取消、等它落地，再抛 `TimeoutError`；期限覆盖任务体的整段执行，因为这里没有协程块，期限没法在进入时挂上 |
 | `wait({t1, ...}, return_when, timeout)` | `await asyncio.wait(fs, ...)` | 返回 `{done, pending}`；不取消子任务 |
 | `shield(t)` | `asyncio.shield(aw)` | 返回代理任务；取消/超时止步于代理 |
 | `as_completed({t1, ...})` | `asyncio.as_completed(fs)` | `next()` 阻塞，按完成顺序产出 |
@@ -39,44 +39,47 @@ weave 的 API 语义**遵循 asyncio**。
 | `TimeoutError` | `TimeoutError` | 超时信号；派生自 `std::exception` |
 | `BrokenBarrierError` | `asyncio.BrokenBarrierError` | 屏障被破坏或重置的信号；派生自 `std::runtime_error`（≡ `RuntimeError`） |
 | `QueueEmpty` / `QueueFull` / `QueueShutDown` | `asyncio.QueueEmpty` / `asyncio.QueueFull` / `asyncio.QueueShutDown` | `*_nowait` 形式抛 `QueueEmpty`/`QueueFull`；阻塞版 `put()`/`get()` 还会抛 `QueueShutDown`；派生自 `std::runtime_error`（≡ `RuntimeError`） |
-| `weave::fatal(why)` | — | 主动终止运行（asyncio 没有对应设施，名字按 C++ 惯例取）：打印 `weave: fatal: <why> (task N '<name>')`、dump 等待图，再经后端的失败通道（`$fatal` / `SC_REPORT_FATAL`）终止；不抛异常，也不返回 |
-| `WEAVE_TEST` + 注册表 | pytest / 各类 runner | asyncio 没有对应设施；由后端 bootstrap 入口点驱动 |
+| `weave::fatal(why)` | — | 结束运行（asyncio 没有对应设施，名字按 C++ 惯例取）：打印 `weave: fatal: <why> (task N '<name>')`、dump 等待图，再经后端的失败通道（`$fatal` / `SC_REPORT_FATAL`）终止；不抛异常，也不返回 |
+| `WEAVE_TEST` + 注册表 | pytest / 各类 runner | asyncio 没有对应设施，由后端引导入口驱动 |
 
 ## 模型差异（相对 Python，务必先读）
 
-除映射表之外还有五处结构性差异，绝大多数误用都源于此：
+映射表之外还有五处结构性差异。绝大多数误用都出在这五处：
 
-- **契约违例直接终止运行**：core 能够证明的违例不可恢复——可诊断的等待环、在没有 weave 任务的进程里
-  调用需要任务记录的生命周期原语、对自己 `Task::await()`、在组内子任务里调 `TaskGroup::wait()`、
-  对自己调 `shield()`。这些违例一律先打印
+- **契约违例直接终止运行**：core 能证明的违例不可恢复，包括可诊断的等待环（对自己
+  `Task::await()`、在组内子任务里调 `TaskGroup::wait()`、对自己调 `shield()`），以及在没有 weave
+  任务的进程里调用任务生命周期原语。这类调用一律先打印
   `weave: fatal: <what> (site <file:line>, task N '<name>')`、dump 等待图，再终止仿真（`$fatal` /
-  `SC_REPORT_FATAL`）。它们刻意不走异常：随便一个 `catch (...)` 都会把必然的挂死变成一次“只是有点
-  慢”的运行；而在没有任务归属的调用点上退栈，会直接穿过使用方自己的 DPI export。调用方能够恢复的
-  误用（`Lock`/`Semaphore` 协议错误、组合子误用）仍然抛 `std::logic_error`。
-- **没有协程，也没有 await**：组合子是普通的阻塞调用，不是 awaitable。事件类操作——`sleep`、
-  `Event`/`Pulse`/`sv::Edge` 等待、`gather`，以及 `Lock`/`Semaphore`/`Barrier`/`Queue`/`Condition`
-  ——没有任务上下文也能用；任务生命周期操作（`Task::await`、`wait_for`、`timeout`、`wait`、
-  `as_completed::next`、`TaskGroup::wait`）则需要，否则走 fatal 终止。所有组合子都不返回 future：
-  默认的 `gather(...)` 阻塞到任务结束或出现首个失败/取消，本身不返回值。
-- **没有事件循环对象**：调度由仿真内核负责。`create_task` 建出的任务不会立刻运行：**父任务到达下一个
-  真正的挂起点（或结束）之后**，它才开跑，与 asyncio `create_task` 的时序一致。
-- **取消不会拆栈**：`cancel()` 只置位标志并唤醒任务，`CancelledError` 在阻塞点注入，于是调用栈按普通
-  异常传播的方式展开，RAII 一定会执行；杀掉仿真进程（`process::kill()`、SV `disable`）则明令禁止，
-  所以全程没有异步拆栈这一步。
-- **在 weave 之外挂起的代码，在那段时间里不可取消**：`cancel()` 只在 weave 自己的阻塞点生效，所以
-  任务体阻塞在另一个 DPI export、SV 等待或第三方阻塞调用期间会继续运行（`state` 仍是 `RUNNING`，
-  等待图里没有节点），`wait_for` / `TaskGroup` 的收尾也只能等它返回之后才完成。asyncio 也一样——
-  协程里跑同步阻塞代码会把事件循环卡死，交给执行器的活跑起来也停不下——差别只在 weave 的期限由
-  内核驱动，`wait_for` 照样在 `d` 到点，只有最后等它落地这一段要等外部阻塞结束。这类区域应当交给
-  `shield`，或者把通知改成等 `Event` / `sv::Edge`；在任务之外，事件类等待（包括 `Lock`、
-  `Semaphore`、`Barrier`、`Queue`、`Condition`）可以挂起，任务生命周期调用则直接终止运行。见
-  [架构](architecture.md#weave-管不到的挂起外部阻塞与无主等待)。反过来的情形更糟：阻塞点位于
-  **仿真器栈帧之下**（C++ 任务体调 SV export，export 又 import 回 C++），取消根本递不进去——
-  异常要穿过使用方自己的 `import "DPI-C"`，IEEE 1800 §35.9.2 禁止这样做，VCS 会以 `DPI-UED`
-  结束运行。异常绝不能离开 import：要么别让阻塞点出现在 import 里，要么就在那里接住并正常返回。
+  `SC_REPORT_FATAL`）。它们刻意不走异常：随便一个 `catch (...)`
+  都会把必然的挂死变成一次“只是有点慢”的运行；而在无主调用点上退栈，异常会直接穿过使用方自己的 DPI
+  export。调用方自己能恢复的误用（`Lock`/`Semaphore` 协议错误、组合子误用）仍然抛
+  `std::logic_error`。
+- **没有协程，也没有 await**：组合子是普通的阻塞调用，不是 awaitable。事件类操作（`sleep`、`Event`/
+  `Pulse`/`sv::Edge` 等待、`gather`，以及 `Lock`/`Semaphore`/`Barrier`/`Queue`/`Condition`）
+  没有任务上下文也能用；任务生命周期操作（`Task::await`、`wait_for`、`timeout`、`wait`、
+  `as_completed::next`、`TaskGroup::wait`）则需要任务上下文，否则走致命路径。所有组合子都不返回
+  future：默认的 `gather(...)` 阻塞到任务落地，或到出现首个失败/取消，本身没有返回值。
+- **没有事件循环对象**：调度由仿真内核承担。`create_task` 建出的任务不会立刻运行：
+  **父任务到达下一个真正的挂起点（或者结束）之后**，它才开始跑。这时序与 asyncio 的 `create_task`
+  一致。
+- **取消不会拆栈**：`cancel()` 只置标志、唤醒任务，`CancelledError`
+  在阻塞点注入。于是调用栈按普通异常传播展开，RAII 一定执行。杀掉仿真进程（`process::kill()`、SV
+  `disable`）是明令禁止的，所以全程没有异步拆栈这一步。
+- **在 weave 之外挂起的代码，在那段时间里不可取消**：`cancel()` 只在 weave 自己的阻塞点落地。
+  任务体阻塞在另一个 DPI export、SV 等待或第三方阻塞调用期间会继续跑，`state` 仍是 `RUNNING`，
+  等待图里没有它的节点；`wait_for` / `TaskGroup` 的收尾也只能等它返回。asyncio 也是这样：
+  协程里跑同步阻塞代码会把事件循环卡死，交给执行器的活跑起来也停不下。差别只在 weave
+  的期限由内核驱动，`wait_for` 照样在 `d` 到点，只有最后等它落地这一段要等外部阻塞结束。
+  这类区域该交给 `shield`，或者把通知改成等 `Event` / `sv::Edge`。在任务体之外，事件类等待（包括
+  `Lock`、`Semaphore`、`Barrier`、`Queue`、`Condition`）可以挂起，任务生命周期调用则直接终止运行。见
+  [架构](architecture.md#weave-管不到的挂起外部阻塞与无主等待)。反过来的情形更糟：
+  阻塞点位于**仿真器栈帧之下**（C++ 任务体调 SV export，export 又 import 回 C++）时，
+  取消根本递不进去。异常要穿过使用方自己的 `import "DPI-C"`，IEEE 1800 §35.9.2 禁止这样做，VCS 会以
+  `DPI-UED` 结束运行。异常绝不能离开 import：要么别让阻塞点出现在 import 里，
+  要么在那里接住并正常返回。
 
 ## 已知偏差
 
-- `Barrier` 没有 `async with` 形式：守卫无法把 `wait()` 的索引交还给函数体，而 Python 的
-  `async with barrier` 可以（它返回 `wait()` 的索引），所以请显式调用 `wait()`；
-  `abort()` / `reset()` 在 asyncio 里写作 `async def`，在 weave 里是普通的非挂起成员函数。
+- `Barrier` 没有 `async with` 形式：守卫没法把 `wait()` 的索引交还给函数体，而 Python 的
+  `async with barrier` 就能做到：它返回的正是 `wait()` 的索引，所以请显式调用 `wait()`。`abort()` /
+  `reset()` 在 asyncio 里写作 `async def`，在 weave 里是普通的非挂起成员函数。

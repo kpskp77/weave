@@ -2,16 +2,16 @@
 
 [English](README.md) | 简体中文
 
-**C++ 测试逻辑与 EDA 仿真内核之间的行为编排层**。API 参照 Python asyncio 设计，但不使用 C++20
-协程：阻塞语义完全由后端承载——每个任务都运行在仿真进程上下文（SV process 或 SystemC SC_THREAD）
-里，`sleep`/`wait` 经后端的挂起点冻结整个 C++ 调用栈。
+weave 是 C++ 测试逻辑与 EDA 仿真内核之间的**行为编排层**。API 借自 Python asyncio，但不用 C++20
+协程：阻塞语义全部由后端承担，所以每个任务都跑在仿真进程上下文里（SV process，或者 SystemC 的
+SC_THREAD）；`sleep`/`wait` 经后端的挂起点冻结整个 C++ 调用栈。
 
-由这一个前提推出其余全部：任一 CPU 瞬间只有一个任务在跑，两个阻塞点之间的代码天然原子、不需要加锁；
-取消是协作式的，从不杀进程；时间一律是仿真时间。asyncio 对照表、五处结构性差异与已知偏差都在同一页：
-[C++ ↔ asyncio](docs/zh/asyncio.md)。
+其余结论都从这一条前提推出来。任一 CPU 瞬间只有一个任务在跑，两个阻塞点之间的代码天然原子，不必
+加锁。取消是协作式的，从不杀进程。时间一律是仿真时间。asyncio 对照表、五处结构性差异和已知偏差
+都写在同一页：[C++ ↔ asyncio](docs/zh/asyncio.md)。
 
-weave 只做行为编排。DUT 信号访问、总线 driver/monitor、UVM 组件、transaction 与覆盖率、TLM 建模
-以及仿真内核本身，都交给 SystemVerilog/UVM/SystemC；边界清单见[定位](docs/zh/positioning.md)。
+weave 只编排行为。DUT 信号访问、总线 driver 和 monitor、UVM 组件、transaction 与覆盖率、TLM
+建模，连同仿真内核本身，都归 SystemVerilog/UVM/SystemC。边界清单见[定位](docs/zh/positioning.md)。
 
 ## 快速开始
 
@@ -31,9 +31,9 @@ WEAVE_TEST(my_test) {
 
 ## 安装
 
-weave 与它依赖的库都是 xmake 包，发布在 [`kpskp77/xmake-repo`](https://github.com/kpskp77/xmake-repo)。
-仓库注册一次即可——全局用 `xrepo add-repo eda https://github.com/kpskp77/xmake-repo.git`，或在
-`xmake.lua` 里按项目注册：
+weave 和它依赖的库都以 xmake 包发布，放在同一个仓库
+[`kpskp77/xmake-repo`](https://github.com/kpskp77/xmake-repo) 里。仓库只注册一次：全局执行
+`xrepo add-repo eda https://github.com/kpskp77/xmake-repo.git`，或者在项目的 `xmake.lua` 里注册：
 
 ```lua
 add_repositories("eda https://github.com/kpskp77/xmake-repo.git")
@@ -47,14 +47,14 @@ target("my_test")
     add_packages("weave")
 ```
 
-环境要求：xmake >= 2.8、支持 C++17 的编译器、CMake（包的制作脚本用它构建）。包不替你做三件事：
-SVDPI 边界的 SystemVerilog 一侧随源码树发布、不随包安装，`libweave.so` 的动态依赖要在加载器搜索
-路径上，testbench 还要调用 bootstrap 入口点。这些以及从源码构建本仓库，都在
-[开始使用](docs/zh/getting-started.md)。
+要求 xmake >= 2.8、支持 C++17 的编译器，还有 CMake，包的制作脚本经 CMake 构建。有三件事包不替
+你做：SVDPI 边界的 SystemVerilog 一侧跟着源码树发布，不随包安装；`libweave.so` 的动态依赖得在
+加载器的搜索路径上；testbench 还必须调用引导入口。这些内容，以及怎么从源码构建本仓库，
+见[开始使用](docs/zh/getting-started.md)。
 
 ## 文档
 
-渲染好的站点：<https://kpskp77.github.io/weave/>。
+站点版本：<https://kpskp77.github.io/weave/>。
 
 | 页面 | 回答什么 |
 |---|---|
@@ -63,9 +63,9 @@ SVDPI 边界的 SystemVerilog 一侧随源码树发布、不随包安装，`libw
 | [C++ ↔ asyncio](docs/zh/asyncio.md) | 完整映射表、模型差异、已知偏差 |
 | [常见任务](docs/zh/recipes.md) | 第一个测试、并发、超时、数据传递、排查挂死 |
 | [API 参考](docs/zh/api/index.md) | 每个公开头一页，按 include 顺序 |
-| [架构](docs/zh/architecture.md) | 为什么实现是这个形状 |
+| [架构](docs/zh/architecture.md) | 实现为什么长成这样 |
 | [后端](docs/zh/backends.md) | DPI 协议、SystemC 集成、ABI 说明 |
-| [定位](docs/zh/positioning.md) | weave 不提供什么，以及会撞上的限制 |
+| [定位](docs/zh/positioning.md) | weave 不提供什么，会撞上哪些限制 |
 
 ## 构建与运行
 
@@ -74,10 +74,10 @@ just test-all     # 语义自检：构建 smoke payload，并通过 xmake run �
 just example-all  # 示例回归：一次跑通 systemc 与 svdpi 两个后端
 ```
 
-两者都不能省：`tests/` 中的断言体与 `examples/` 中的程序永远不会被编译进对方的 payload；示例完全
-按用户的方式构建（只用公共头、链接 `libweave.so`，真正跨越 DSO 边界）。产物位于
-`build/<plat>/<arch>/<mode>/`；没有 VCS/IES 时，SVDPI 运行脚本会打印 SKIP 并返回 0（等价于只做编译
-检查）。后端切换与 SystemC 入口点见[后端](docs/zh/backends.md)。
+两条都不能省。`tests/` 里的断言体和 `examples/` 里的程序，从不编进对方的 payload。示例按使用方
+的方式构建：只用公共头，链接 `libweave.so`，真正跨过 DSO 边界。产物落在
+`build/<plat>/<arch>/<mode>/`。没有 VCS/IES 时，SVDPI 运行脚本打印 SKIP 并返回 0，等同于只做编译
+检查。后端怎么切换、SystemC 入口点怎么调，见[后端](docs/zh/backends.md)。
 
 ## 目录结构
 
@@ -96,6 +96,6 @@ README.md         仓库说明（英文）
 README_zh.md      它的中文孪生（本文件）；README 不建站
 ```
 
-库与公共头以 **C++17** 为最低标准：17 即已完整（没有任何公共头把 C++20+ 的特性当作必需），更新的
-标准可用于你自己的翻译单元，而不用协程是设计决策、不是标准限制。详见
+库和公共头以 **C++17** 为下限。17 下能力已经齐全：没有哪个公共头把 C++20+ 的特性当成必需。更新的
+标准可以用在你自己的翻译单元里。不用协程是设计决定，不是标准限制。细节见
 [开始使用](docs/zh/getting-started.md#语言标准)。
