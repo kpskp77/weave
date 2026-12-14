@@ -40,6 +40,10 @@ class duration {
 };
 ```
 
+`duration(n)` is the raw-count door: `n` is femtoseconds, so it is there for interop with a value
+already measured in fs, not for everyday code — spell the unit at the call site (`300_ns`,
+`n * 1_fs`). Zero needs no unit: `duration{}`.
+
 A duration is a **signed** span. `d1 - d2` may be negative, which is legal and useful for offsets;
 a negative duration handed to `sleep`, `wait_for` or a bounded `wait` is treated as zero ticks
 elsewhere in the API. The type never wraps:
@@ -84,7 +88,8 @@ operator rejects an out-of-range value at compile time; these are the largest ac
 | `_s` | `9223_s` |
 
 All literal operators are in `weave::literals`. They are `constexpr` and take an unsigned integer,
-so a negative literal is a compile error.
+so a negative span is spelled with unary minus — `-5_fs` is `-(5_fs)` — never by handing a negative
+value to a literal operator.
 
 ## `time_point`
 
@@ -147,7 +152,7 @@ void wait_until(time_point deadline);
 
 Suspends the caller until backend time reaches `deadline`. It is the absolute-deadline form of
 `sleep`: `wait_until(now() + d)` and `sleep(d)` land on the same tick. A deadline at or before
-`now()` returns **without suspending** — not even a zero-time yield. Use `sleep(0)` when the intent
+`now()` returns **without suspending** — not even a zero-time yield. Use `sleep(0_fs)` when the intent
 is to hand control to another ready task.
 
 `wait_until` is event-based and a leaf wait, so it is legal outside a task context. For an owning

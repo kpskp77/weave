@@ -253,7 +253,7 @@ WaitResult wait(std::initializer_list<Task> tasks, ReturnWhen return_when,
     });
   }
 
-  // nullopt = no timeout; a non-positive duration (duration{0} and negative values) is
+  // nullopt = no timeout; a non-positive duration (duration{} and negative values) is
   // special-cased to a direct snapshot (matching asyncio.wait(timeout=0)'s immediate return),
   // without a zero-time yield — otherwise the result would depend on delta scheduling order and be
   // nondeterministic.

@@ -77,6 +77,9 @@ constexpr std::int64_t checked_div(std::int64_t a, std::int64_t b) {
 
 class duration {
 public:
+  // Raw-count door: `fs` is femtoseconds, meant for a value already measured in that unit. Everyday
+  // code spells the unit instead (`300_ns`, `n * 1_fs`); zero needs no unit and is spelled
+  // `duration{}`.
   constexpr explicit duration(int64_t fs = 0) : fs_(fs) {}
   constexpr int64_t count() const { return fs_; }  // femtoseconds
 
@@ -265,7 +268,7 @@ time_point now() noexcept;
 // Suspends until backend time reaches `deadline` (≡ asyncio `loop.call_at`; the equivalent delay
 // form is `sleep(max(0, deadline - now()))`). A deadline at or before now() returns **without
 // suspending** — not even a 0-tick yield: there is nothing to wait for, and a caller that wants to
-// yield must say `sleep(0)`. It is the deadline form of `sleep`, so it shares sleep's context
+// yield must say `sleep(0_fs)`. It is the deadline form of `sleep`, so it shares sleep's context
 // rules: an event-based wait, usable outside a task body, where the deadline is the only way to
 // leave it. `now()` is callable from anywhere.
 void wait_until(time_point deadline);

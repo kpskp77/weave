@@ -141,8 +141,8 @@ case. The query never suspends and never throws, so it is safe in logging and di
 void sleep(duration t);
 ```
 
-Suspends for simulation time `t`. `sleep(0)` is a real zero-time **yield**: the caller is suspended
-and another ready task may run, but the clock does not advance. It is the fair way to write a
+Suspends for simulation time `t`. A zero duration, `sleep(0_fs)`, is a real zero-time **yield**: the
+caller is suspended and another ready task may run, but the clock does not advance. It is the fair way to write a
 polling loop; an implementation may not turn it into a no-op. A non-positive duration is treated as
 `0` ticks and still yields once.
 
@@ -216,7 +216,7 @@ Task slow = create_task("slow", [] {
   }
 });
 
-sleep(0);                 // let `slow` start and reach its sleep
+sleep(0_fs);              // let `slow` start and reach its sleep
 slow.cancel("shutdown");  // injected at the sleep
 slow.await();             // throws CancelledError("shutdown")
 ```

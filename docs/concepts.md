@@ -31,8 +31,8 @@ Two rules follow:
   read or modify anything your task published. Leave shared state in a valid shape *before* the
   call that may suspend.
 
-`sleep(0)` is the explicit yield: it suspends for zero simulation time, letting other ready tasks
-run, and is the fair way to write a polling loop.
+`sleep(0_fs)` — `sleep` with a zero duration — is the explicit yield: it suspends for zero simulation
+time, letting other ready tasks run, and is the fair way to write a polling loop.
 
 A blocking point reached **outside a task context** — a testbench process, `sc_main`, a non-task
 `SC_THREAD` — is an **ownerless wait**: it suspends the process like any other, it can never be

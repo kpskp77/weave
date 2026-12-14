@@ -102,7 +102,7 @@ task only; `CANCELLED` does not count as an exception here (matching CPython's
 `not f.cancelled() and f.exception() is not None`). On timeout the tasks are grouped by their state
 at that instant; nothing is cancelled.
 
-`std::nullopt` (the default) means no timeout. `duration{0}` is special-cased to an immediate
+`std::nullopt` (the default) means no timeout. `duration{}` (zero) is special-cased to an immediate
 snapshot: no blocking, no yield, even if every task is already done. Non-positive durations behave
 the same way. If the waiter itself is cancelled, `CancelledError` propagates and the child tasks are
 unaffected.

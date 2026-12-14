@@ -198,7 +198,7 @@ Two cheaper alternatives are preferred when the blocking can be reshaped at all:
   on `sv::Edge::wait()` (or on an `Event::wait()`). The wait is then a weave wait, so cancellation
   and timeouts apply directly and no proxy is needed.
 - **Poll cooperatively between chunks**: a body that can break its work into steps may call
-  `sleep(0)` between them. It passes through the blocking point, so an armed cancellation is
+  `sleep(0_fs)` between them. It passes through the blocking point, so an armed cancellation is
   injected there and the body stops with ordinary unwinding (at the cost of a scheduling step per
   chunk). The terminal state is CANCELLED under either shape — an armed flag that survives to the
   end is honoured too (see "Why cancellation is cooperative") — so what chunking buys is stopping
@@ -249,7 +249,7 @@ import.
 
 So the obligation sits with the consumer: **an exception must never leave an import.** Two shapes
 honour it — keep weave blocking points out of imports (the two recommendations above: fire an
-edge / `Event`, or chunk with `sleep(0)` between pure-C++ frames), or catch at the import's own
+edge / `Event`, or chunk with `sleep(0_fs)` between pure-C++ frames), or catch at the import's own
 boundary, return normally, and have the SV side return on its own (SV then sees the cancellation as
 a status, not as an exception). Weave cannot convert the throw for the consumer: only a frame of
 the consumer's own can stop an unwind, and only SV code can return the SV frames above it.
@@ -413,7 +413,7 @@ than possibly too short. `now()` goes the other way: it asks the backend for its
 (`port::now_ticks`, one of the contract's two non-suspending queries) and converts with the same tick
 rate, so `wait_until(now() + d)` and `sleep(d)` land on the same tick. Reading the clock never
 advances it (a simulator does not move between two suspension points) and the core clamps the value
-monotonically: a caller measuring an idle interval cannot observe time going backwards. `sleep(0)` clamps to 0 ticks, which still passes through the single
+monotonically: a caller measuring an idle interval cannot observe time going backwards. `sleep(0_fs)` clamps to 0 ticks, which still passes through the single
 blocking point: the caller really suspends and hands the scheduling step over, while the simulated
 clock does not advance (≡ `asyncio.sleep(0)`). The zero-tick wait is not a no-op that skips the
 port — a sleep that returns without suspending would defeat every pure-yield loop.

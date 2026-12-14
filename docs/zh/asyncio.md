@@ -13,7 +13,7 @@ weave 的 API 语义**遵循 asyncio**。
 | `task.get_name()` | `task.get_name()` | |
 | `task.id()` | `id(task)` | 稳定、单调递增、不回收；无效句柄为 -1 |
 | `current_task()` | `asyncio.current_task()` | 返回 `optional<Task>`；没有任务上下文（harness 链、done 回调）时为 `nullopt`；不挂起 |
-| `sleep(d)` | `await asyncio.sleep(t)` | `sleep(0)` 只让出一次，时间不前进 |
+| `sleep(d)` | `await asyncio.sleep(t)` | `sleep(0_fs)` 只让出一次，时间不前进 |
 | `now()` | `loop.time()` | 绝对仿真时间；不挂起，单调不减 |
 | `time_point` + `wait_until(tp)` | `loop.call_at` | `wait_until(now() + d)` ≡ `sleep(d)`；截止时间已过则不挂起，直接返回 |
 | `Event` | `asyncio.Event` | set/clear 竞态按边沿语义处理；标志一直保持（sticky） |

@@ -38,6 +38,9 @@ class duration {
 };
 ```
 
+`duration(n)` 是裸计数入口：`n` 的单位是飞秒，留给互操作场景（拿到的值本来就以飞秒计），日常
+代码在调用处写出单位（`300_ns`、`n * 1_fs`）。零不需要单位：写 `duration{}`。
+
 duration 是**有符号**跨度。`d1 - d2` 可以为负，这合法且常用于表示偏移；把负 duration 交给
 `sleep`、`wait_for` 或带界的 `wait` 时，这些接口按 0 tick 处理。该类型从不回绕：
 
@@ -79,7 +82,8 @@ constexpr bool operator==(duration, duration);  // 以及 != < > <= >=
 | `_ms` | `9223372_ms` |
 | `_s` | `9223_s` |
 
-字面量运算符都在 `weave::literals` 里，参数是无符号整数，因此负数字面量编译不过。
+字面量运算符都在 `weave::literals` 里，参数是无符号整数，因此负跨度要写成一元负号——`-5_fs` 就是
+`-(5_fs)`——不能把负数交给字面量运算符。
 
 ## `time_point`
 
@@ -137,7 +141,7 @@ void wait_until(time_point deadline);
 
 挂起调用者，直到后端时间到达 `deadline`。它是 `sleep` 的绝对时刻形式：`wait_until(now() + d)`
 与 `sleep(d)` 落在同一个 tick。截止时间等于或早于 `now()` 时**不挂起**直接返回，连零时长让出
-都没有。想让别的就绪任务先跑，写 `sleep(0)`。
+都没有。想让别的就绪任务先跑，写 `sleep(0_fs)`。
 
 `wait_until` 基于事件，是叶子等待，任务上下文之外也能调用。在任务上下文里，等待期间被取消，
 `CancelledError` 就在这次调用抛出。

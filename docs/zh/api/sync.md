@@ -93,7 +93,7 @@ WaitResult wait(std::initializer_list<Task> tasks,
 CPython 的 `not f.cancelled() and f.exception() is not None`）。超时时按该瞬间的状态分组，
 不取消任何任务。
 
-`std::nullopt`（默认）表示不超时。`duration{0}` 特判为立即快照：不阻塞、不让出，即使所有任务
+`std::nullopt`（默认）表示不超时。`duration{}`（零）特判为立即快照：不阻塞、不让出，即使所有任务
 都已完成也一样。非正时长行为相同。等待者自身被取消时传播 `CancelledError`，子任务不受影响。
 
 ## `shield`

@@ -130,7 +130,7 @@ std::optional<Task> current_task() noexcept;
 void sleep(duration t);
 ```
 
-挂起 `t` 的仿真时间。`sleep(0)` 是真正的零时长**让出**：调用者被挂起，另一个就绪任务可以运行，
+挂起 `t` 的仿真时间。`sleep(0_fs)` 是真正的零时长**让出**：调用者被挂起，另一个就绪任务可以运行，
 但时钟不前进。轮询循环要写得公平就用它；实现不得把它变成空操作。非正 duration 按 `0` tick
 处理，仍让出一次。
 
@@ -201,7 +201,7 @@ Task slow = create_task("slow", [] {
   }
 });
 
-sleep(0);                 // 让 `slow` 启动并走到它的 sleep
+sleep(0_fs);              // 让 `slow` 启动并走到它的 sleep
 slow.cancel("shutdown");  // 在 sleep 处注入
 try {
   slow.await();           // 抛 CancelledError("shutdown")

@@ -112,8 +112,8 @@ struct WaitResult {
 // exceptions, and never cancels child tasks. FIRST_EXCEPTION triggers an early return on FAILED
 // only (CANCELLED does not count, matching CPython's not f.cancelled() and f.exception() is not
 // None). On timeout the tasks are grouped by their state at that moment; nullopt (the default,
-// corresponding to asyncio's timeout=None) means no timeout; duration{0} is special-cased to an
-// immediate snapshot (no blocking, no yield), and non-positive durations are handled the same way.
+// corresponding to asyncio's timeout=None) means no timeout; duration{} (zero) is special-cased to
+// an immediate snapshot (no blocking, no yield); non-positive durations are handled the same way.
 // If the waiter itself is cancelled → CancelledError propagates and the child tasks are unaffected.
 WaitResult wait(std::initializer_list<Task> tasks,
                 ReturnWhen return_when = ReturnWhen::ALL_COMPLETED,

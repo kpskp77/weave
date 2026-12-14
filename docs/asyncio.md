@@ -13,7 +13,7 @@ Weave's API semantics **follow asyncio**.
 | `task.get_name()` | `task.get_name()` | |
 | `task.id()` | `id(task)` | Stable, monotonically increasing, never recycled; -1 for an invalid handle |
 | `current_task()` | `asyncio.current_task()` | `optional<Task>`; `nullopt` outside a task context (harness chain, done callbacks); non-suspending |
-| `sleep(d)` | `await asyncio.sleep(t)` | `sleep(0)` yields for zero time |
+| `sleep(d)` | `await asyncio.sleep(t)` | `sleep(0_fs)` yields for zero time |
 | `now()` | `loop.time()` | Absolute simulation time; no suspension, non-decreasing |
 | `time_point` + `wait_until(tp)` | `loop.call_at` | `wait_until(now() + d)` ≡ `sleep(d)`; an expired deadline returns without suspending |
 | `Event` | `asyncio.Event` | set/clear races use edge semantics; the flag is sticky |
