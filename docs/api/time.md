@@ -108,6 +108,16 @@ wait_until(now() + 5_ms);        // a deadline 5 ms from now
 wait_until(time_point(5_ms));    // the absolute instant t = 5 ms
 ```
 
+Free operators mirror the compound forms:
+
+```cpp
+constexpr time_point operator+(time_point, duration);
+constexpr time_point operator+(duration, time_point);
+constexpr time_point operator-(time_point, duration);
+constexpr duration operator-(time_point, time_point);  // elapsed span, may be negative
+constexpr bool operator==(time_point, time_point);  // and != < > <= >=
+```
+
 `time_point - time_point` yields the elapsed `duration` (possibly negative); `time_point ± duration`
 yields another instant. Comparisons are defined on the instant. Both `+`/`-` and the compound forms
 throw `std::overflow_error` if the underlying femtosecond count overflows.

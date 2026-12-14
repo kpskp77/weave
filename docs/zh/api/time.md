@@ -103,6 +103,16 @@ wait_until(now() + 5_ms);        // 从现在起 5 ms 后的截止时刻
 wait_until(time_point(5_ms));    // 绝对时刻 t = 5 ms
 ```
 
+自由运算符与复合赋值一一对应：
+
+```cpp
+constexpr time_point operator+(time_point, duration);
+constexpr time_point operator+(duration, time_point);
+constexpr time_point operator-(time_point, duration);
+constexpr duration operator-(time_point, time_point);  // 流逝的跨度，可以为负
+constexpr bool operator==(time_point, time_point);  // 以及 != < > <= >=
+```
+
 `time_point - time_point` 得到流逝的 `duration`（可以为负）；`time_point ± duration` 得到另一个
 时刻。比较按时刻进行。`+`、`-` 以及复合赋值在飞秒计数溢出时抛 `std::overflow_error`。
 
