@@ -13,7 +13,7 @@
 | `gather(tasks...)` | `void` | 是，按完成顺序的第一个失败 | 仅当 gather 自身被取消 |
 | `gather(tasks, return_exceptions)` | `std::vector<std::exception_ptr>` | 从不 | 仅当 gather 自身被取消 |
 | `wait_for(task, timeout)` | `void` | 任务自身的失败 | 超时或调用者被取消时 |
-| `timeout(body, limit)` | `void` | body 的失败 | 超时或调用者被取消时 |
+| `timeout(body, limit)` | `void` | 任务体的失败 | 超时或调用者被取消时 |
 | `wait(tasks, when, timeout)` | `WaitResult{done, pending}` | 从不 | 从不 |
 | `shield(inner)` | 代理 `Task` | 在代理被 await 时抛 inner 的失败 | 止于代理 |
 | `as_completed(tasks)` | `AsCompleted` | 经 `next()` → `Task::await()` | 从不 |
@@ -32,12 +32,12 @@ gather(std::initializer_list<Task> tasks, return_exceptions_t);
 inline constexpr return_exceptions_t return_exceptions{};
 ```
 
-默认形式等待全部任务，并抛出它观察到的**第一个**失败，按完成顺序。其余任务**不会**被取消——
-它们继续运行（取消同组兄弟是 `TaskGroup` 的契约）。被取消的子任务在这里算失败，会在调用者处
-抛 `CancelledError`。如果 `gather` 自身被取消，它先取消所有未完成任务，再抛 `CancelledError`。
+默认形式等待全部任务，按完成顺序抛出它观察到的**第一个**失败。其余任务**不会**被取消——
+它们继续运行（取消同组兄弟是 `TaskGroup` 的契约）。被取消的子任务在这里算失败，调用者会收到
+`CancelledError`。如果 `gather` 自身被取消，它先取消所有未完成任务，再抛 `CancelledError`。
 
 变参形式按转发引用接收句柄，所以临时对象也可以：`gather(create_task(...), create_task(...))`。
-只有句柄被复制，任务本身不受影响。
+只复制句柄，任务本身不受影响。
 
 `gather(..., return_exceptions)` 从不提前返回。全部任务落地后，它按输入顺序为每个输入返回一个
 `std::exception_ptr`：
@@ -48,8 +48,8 @@ inline constexpr return_exceptions_t return_exceptions{};
 | FAILED | 子任务的异常 |
 | CANCELLED | 包着 `CancelledError` 的 `exception_ptr` |
 
-结果必须被消费。忽略它就等于空等一轮，还丢掉了每个子任务的失败。这个形式的 `gather` 自身被
-取消时，行为与默认形式相同：取消所有未完成任务，再传播 `CancelledError`。
+结果必须消费掉。忽略它等于空等一轮，还丢掉了每个子任务的失败。这个形式的 `gather` 自己被取消
+时，行为与默认形式相同：取消所有未完成任务，再传播 `CancelledError`。
 
 ## `wait_for` 与 `timeout`
 
@@ -64,14 +64,14 @@ template <typename F> void timeout(F&& body, duration limit);
 - 任务先落地——正常返回，或抛出它的失败；
 - 超时——取消任务，**等取消落地**，再抛 `TimeoutError`；
 - 调用者被取消——取消被等待的任务，等它落地，然后原样重抛调用者的 `CancelledError`（级联
-  不携带消息）。任务绝不会被留在被取消的等待者身后继续运行；它的归宿由 `wait_for` 负责。
+  不携带消息）。任务绝不会留在已取消的等待者身后继续跑；它的收场由 `wait_for` 负责。
 
-`timeout(body, limit)` 就是这一对，把 `body` 作为子任务创建：阻塞到 body 落地、抛出它的失败，
-或者取消它并抛 `TimeoutError`。调用者被取消时经 `wait_for` 传播，所以 body 随调用者一起收场。
-这与 `asyncio.timeout` 有一处偏差：那里截止时间覆盖外围代码块内的各个 await，这里覆盖 body 的
-整个执行过程；对"一个代码块一次调用"的惯用写法，可观察行为相同，而且不需要协程机制。
-`limit <= 0` 不给 body 超出当前仿真瞬间的时间：它被启动后立即受限，因此无法在该瞬间完成的 body
-会被取消并抛 `TimeoutError`。
+`timeout(body, limit)` 就是这一对，把 `body` 作为子任务创建：阻塞到任务体落地、抛出它的失败，
+或者取消它并抛 `TimeoutError`。调用者被取消时经 `wait_for` 传播，所以任务体随调用者一起收场。
+这与 `asyncio.timeout` 有一处偏差：那里截止时间覆盖外围代码块内的各个 await，这里覆盖任务体的
+整个执行过程；对“一个代码块一次调用”的惯用写法，可观察行为相同，而且不需要协程机制。
+`limit <= 0` 不让任务体多出当前仿真瞬间以外的时间：任务体一启动就受限，所以在该瞬间跑不完的
+任务体会被取消，抛 `TimeoutError`。
 
 ## `wait`
 
@@ -104,10 +104,10 @@ CPython 的 `not f.cancelled() and f.exception() is not None`）。超时时按�
 
 `shield` 返回一个代理任务，镜像 `inner` 的终态与异常。区别在于：取消代理——直接取消、经
 `wait_for` 超时、或经 gather 级联——止于代理层，`inner` 继续运行。`Task::await` 本来就不会把
-取消传播给被等待的任务（与 asyncio 一样）；`shield` 是给那些确实会取消子任务的组合子用的。
+取消传播给被等待的任务（与 asyncio 一样）；`shield` 专门给那些确实会取消子任务的组合子用。
 
-shield 也是让 weave 看不见的挂起——另一个 DPI 导出、SV 等待、第三方阻塞调用——保持可组合的
-办法：所有人等代理，于是 `wait_for` 和 `TaskGroup` 的收尾仍保有落地保证，而工作者继续运行。
+weave 看不见的挂起——另一个 DPI 导出、SV 等待、第三方阻塞调用——也要保持可组合，办法同样是
+shield：所有人等代理，于是 `wait_for` 和 `TaskGroup` 的收尾仍保有落地保证，而工作者继续跑。
 对**调用者自身**加 shield 是诊断出来的等待环（代理会等调用者，调用者又在等代理），会像
 对自身调用 `Task::await()` 一样结束运行。
 
@@ -124,9 +124,9 @@ AsCompleted as_completed(std::initializer_list<Task> tasks);
 ```
 
 `next()` 阻塞到下一个任务完成，并按完成顺序返回它。返回的任务已经处于终态，所以 `.await()`
-立即给出结果或重抛异常——调用者必须这样做，否则失败被丢弃。被取消的任务也会产出；对它
+立即给出结果或重抛异常——调用者必须这样做，否则失败就丢了。被取消的任务也会产出；对它
 `await()` 抛 `CancelledError`。全部产出之后再调用 `next()` 抛 `std::logic_error`。取消只打断
-`next()` 本身：已完成队列和子任务都不受影响。设计为单消费者使用。
+`next()` 本身：已完成队列和子任务都不受影响。只支持单个消费者。
 
 ## `ExceptionGroup`
 
@@ -140,11 +140,11 @@ class ExceptionGroup : public std::exception {
 };
 ```
 
-聚合一 `TaskGroup` 的子任务失败。`exceptions()` 按完成顺序返回它们。即使只有一个失败也会被包裹
+聚合 `TaskGroup` 的各个子任务失败。`exceptions()` 按完成顺序返回它们。只有一个失败时也照样包一层
 ——这个组**就是** `TaskGroup::wait()` 抛出的异常。`what()` 的内容是
 `unhandled errors in a weave::TaskGroup (N sub-exceptions)`。它派生自 `std::exception`
-（asyncio 的 `ExceptionGroup` 派生自 `Exception`），因此通用的 `catch (const std::exception&)`
-兜底能处理它，这一点与 `CancelledError` 不同。
+（asyncio 的 `ExceptionGroup` 派生自 `Exception`），所以通用的 `catch (const std::exception&)`
+兜底能接住它，与 `CancelledError` 不同。
 
 ## `TaskGroup`
 
@@ -164,11 +164,11 @@ class TaskGroup {
 结构化并发。子任务用组的 `create_task` 创建；`wait()` 阻塞到它们全部结束：
 
 - 全部结束（成功或被外部取消）——正常返回；
-- 有 **FAILED**——第一个失败取消所有未完成的兄弟；每个子任务落地后，`wait()` 抛一个
+- 有 **FAILED**——第一个失败取消所有未完成的兄弟；等每个子任务都落地后，`wait()` 抛一个
   `ExceptionGroup`，聚合**每一个**子任务失败，包括排空期间落地的失败。`wait()` 之前就已落地的
   子任务按创建顺序重放；
 - 等待者被取消——级联取消所有未完成子任务（消息为空），等它们落地，再抛 `CancelledError`。
-  期间收集到的失败由组机制消费。
+  期间收集到的失败由组自己消费掉。
 
 被**外部**取消的子任务不算失败，也不触发兄弟取消。`cancel(msg)` 从组外主动取消所有未完成
 子任务，`msg` 语义与 `Task::cancel` 相同；`wait()` 看到的完成顺序和终态不受影响。
@@ -274,8 +274,8 @@ WEAVE_TEST(combinator_demo) {
 | `gather(..., return_exceptions)` | 任意子任务状态 | 不抛；每子任务一个 `exception_ptr` |
 | `wait_for` | 超时 | 任务已取消并落地，再抛 `TimeoutError` |
 | `wait_for` | 调用者被取消 | 被等待任务已取消并落地，再抛 `CancelledError` |
-| `timeout` | body 失败 | 重抛 body 的异常 |
-| `timeout` | 到达时限 | body 已取消并落地，再抛 `TimeoutError` |
+| `timeout` | 任务体失败 | 重抛任务体的异常 |
+| `timeout` | 到达时限 | 任务体已取消并落地，再抛 `TimeoutError` |
 | `wait` | 总是 | 子任务状态不抛；仅等待者被取消时抛 `CancelledError` |
 | `shield(inner)` | inner 失败 | `proxy.await()` 重抛该失败 |
 | `as_completed::next` | 没有剩余任务 | `std::logic_error` |

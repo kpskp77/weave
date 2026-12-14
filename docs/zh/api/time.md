@@ -21,7 +21,7 @@ weave 的仿真时间是有符号 64 位**飞秒**计数。`duration` 表示一�
 | `now()` | 否 | — | 不抛异常 |
 | `wait_until(time_point)` | 是 | 是（有主任务） | `CancelledError` |
 
-`wait_until` 是叶子等待：任务上下文和无主进程（testbench 进程）都能调用。无主调用不能被取消。
+`wait_until` 是叶子等待：任务上下文和无主进程（testbench 进程）都能调用。无主等待不能被取消。
 
 ## `duration`
 
@@ -61,7 +61,7 @@ constexpr std::int64_t operator/(duration, duration);  // 整数商
 constexpr bool operator==(duration, duration);  // 以及 != < > <= >=
 ```
 
-`duration / duration` 返回整数商，向零截断（`1_us / 100_ns == 10`）。它是一“倍数”而不是一段
+`duration / duration` 返回整数商，向零截断（`1_us / 100_ns == 10`）。它数的是倍数，不是一段
 时间，所以返回类型不同。`duration` 之间直接比大小；不存在从 `duration` 到 `time_point` 的隐式
 转换。
 
@@ -95,7 +95,7 @@ class time_point {
 };
 ```
 
-转换构造函数是**显式**的：duration 表示延迟，若把 `5_ms` 悄悄当成“t = 5 ms”，两个类型区分
+转换构造函数是**显式**的：`duration` 表示延迟，悄悄把 `5_ms` 当成“t = 5 ms”，这两个类型区分
 延迟与时刻的意义就没了。应当写清楚：
 
 ```cpp
@@ -114,7 +114,7 @@ constexpr bool operator==(time_point, time_point);  // 以及 != < > <= >=
 ```
 
 `time_point - time_point` 得到流逝的 `duration`（可以为负）；`time_point ± duration` 得到另一个
-时刻。比较按时刻进行。`+`、`-` 以及复合赋值在飞秒计数溢出时抛 `std::overflow_error`。
+时刻。比较比的是时刻。`+`、`-` 以及复合赋值在飞秒计数溢出时抛 `std::overflow_error`。
 
 ## `now()`
 
@@ -126,7 +126,7 @@ time_point now() noexcept;
 上一次观测值（首次成功前为 `0`），结果超过 `INT64_MAX` 时饱和到该值。`now()` 不抛异常，也不
 挂起，任何上下文都能调用，包括诊断代码和完成回调。
 
-分辨率就是后端 tick：同一任务在两个挂起点之间的连续语句看到同一个 `now()`，因为当前进程运行
+分辨率就是后端 tick：同一任务在两个挂起点之间的连续语句读到同一个 `now()`，因为当前进程运行
 期间仿真时间不前进。在 `sleep` 两侧各读一次，得到的是流逝的 tick 时间，不是宿主花掉的墙上时间。
 
 ## `wait_until()`
@@ -139,8 +139,8 @@ void wait_until(time_point deadline);
 与 `sleep(d)` 落在同一个 tick。截止时间等于或早于 `now()` 时**不挂起**直接返回，连零时长让出
 都没有。想让别的就绪任务先跑，写 `sleep(0)`。
 
-`wait_until` 基于事件，是叶子等待，任务上下文之外也能调用。有主任务在此等待期间被取消时，
-`CancelledError` 就在这一次调用抛出。
+`wait_until` 基于事件，是叶子等待，任务上下文之外也能调用。在任务上下文里，等待期间被取消，
+`CancelledError` 就在这次调用抛出。
 
 ## 示例
 
@@ -177,10 +177,11 @@ WEAVE_TEST(pacing_demo) {
 | `duration` 算术 | 结果超出 `int64` 飞秒 | `std::overflow_error` |
 | `duration` 除法 | 除数为 `0` | `std::domain_error` |
 | `duration` 字面量 | 数值超出 `int64` 飞秒 | 编译错误 |
-| `wait_until` | 有主任务在等待时被取消 | `CancelledError` |
+| `wait_until` | 等待期间任务被取消 | `CancelledError` |
 
-挂起点位于仿真器栈帧之内时——例如在 `import "DPI-C"` 里发起阻塞调用——等待仍有主、仍可取消，
-但 `CancelledError` 必须在 import 返回前接住：异常不允许穿过 import。见[架构](../architecture.md#weave-管不到的挂起外部阻塞与无主等待)。
+挂起点位于仿真器栈帧之内时——例如在 `import "DPI-C"` 里发起阻塞调用——这次等待仍有归属，
+也仍可取消，但 `CancelledError` 必须在 import 返回前接住：异常不允许穿过 import。参见
+[架构](../architecture.md#weave-管不到的挂起外部阻塞与无主等待)。
 
 ## 相关
 

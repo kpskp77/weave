@@ -50,9 +50,10 @@ try {
 }
 ```
 
-预期结果：要么 body 完成，要么 `TimeoutError` 在 body 取消并**落地之后**才抛出——没有任何东西
-还在后台运行。`timeout(body, d)` 等价于把 body 派生成任务再 `wait_for(task, d)`；截止时间覆盖
-body 的全部执行。等待中的*调用方*自己被取消时，保证同样成立：先把这个子任务取消并等它落地。
+预期结果：要么任务体完成，要么 `TimeoutError` 在任务体取消并**落地之后**才抛出——没有任何东西
+还在后台运行。`timeout(body, d)` 等价于把 `body` 派生成任务再 `wait_for(task, d)`；截止时间覆盖
+任务体的全部执行。等待中的*调用方*自己也被取消时，这条保证照样成立：先取消这个子任务，再等它
+落地。
 
 ### 在任务之间传数据
 
@@ -90,9 +91,9 @@ auto t = create_task("updater", [&] {
 });                          // 即使 CancelledError 展开栈，锁也会释放
 ```
 
-预期结果：无论任务如何交错，`shared_state` 上的不变量都成立。需要许可计数用
-`Semaphore`/`SemaphoreGuard`；超量释放必须报错用 `BoundedSemaphore`；要等受保护状态上的谓词
-成立，用 `Condition`（`acquire`/`wait`/`notify`，或 `wait_for(pred)`）。
+预期结果：无论任务如何交错，`shared_state` 上的不变量都成立。要许可计数，用
+`Semaphore`/`SemaphoreGuard`；超量释放必须报错，用 `BoundedSemaphore`；要等受保护状态上的
+某个谓词成立，用 `Condition`（`acquire`/`wait`/`notify`，或 `wait_for(pred)`）。
 `Condition::wait()` 返回前会重新拿锁——取消路径上也一样。
 
 ### 让固定数量的参与方会合
@@ -107,8 +108,8 @@ auto worker = [&](int id) {
 };
 ```
 
-预期结果：每个参与方的 `wait()` 返回 `[0, parties)` 内互不相同的序号。barrier 可以跨代复用。
-`abort()` 打破它（正在等待和之后到来的等待者都抛 `BrokenBarrierError`，打破状态会粘住）；
+预期结果：每个参与方的 `wait()` 返回 `[0, parties)` 内互不相同的序号。barrier 能跨代复用。
+`abort()` 打破它：正在等待的和之后到来的等待者都抛 `BrokenBarrierError`，打破状态会粘住。
 `reset()` 开启新一代。取消某个等待者不会打破 barrier——释放其余参与方是你的事，用
 `abort()`/`reset()`。
 
@@ -128,7 +129,7 @@ weave_edge clk = new("clk");
 clk.fire();          // 触发与等待都走对象，id_ 不对外
 ```
 
-两侧都不会无休止地等下去：没有人 fire 时，两边都提供了带时限的等待。
+没人 fire 时，两侧都不会无休止等下去：两边都提供带时限的等待。
 
 ```cpp
 bool hit = clk.wait(10_ns);  // 先到时限则为 false
@@ -142,8 +143,8 @@ clk.wait_edge_for(weave_ns(10), hit);  // 时长以飞秒计：C++ 侧的 10_ns 
 预期结果：两侧观察到同样的边沿。名字即绑定——创建顺序无所谓，`bound()` 告诉 C++ 侧 testbench
 是否已认领该名字。边沿不锁存：没有等待者时 fire 即丢失，与 SV event 上的 `->e` 完全一致。
 
-瞬时对象需要的等待句柄是另一种形态：不共享名字，只要一笔属于自己的事件。SV 侧的对应类就是
-`weave_pulse`。
+瞬时对象持有的等待句柄是另一种形态：不共享名字，只用一笔属于自己的事件。SV 侧与它对应的
+就是 `weave_pulse`。
 
 ```systemverilog
 weave_pulse p = new();          // 自己一笔事件，不按名字共享
@@ -188,8 +189,8 @@ wait_for(t, 5_us);                  // 或 TaskGroup 收尾：取消在这里送
 
 预期结果：`wait_for` 抛出 `TimeoutError`（或组收尾完成）后，任务已落地，每个守卫都已释放。
 经验法则：捕获 `CancelledError` 只为清理并原样重抛；别让 `catch (const std::exception&)`
-出现在它附近（它本来就捕不到——这正是设计意图）；当组合子的级联取消不该波及一个长时间运行的
-worker 时，用 `shield(t)`。
+出现在它附近（它本来就捕不到——这正是设计意图）；组合子的级联取消不该波及长时间运行的
+worker 时，就用 `shield(t)`。
 
 ### 诊断挂死，并按自己的判定结束仿真
 

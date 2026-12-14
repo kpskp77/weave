@@ -251,7 +251,8 @@ testbench must construct its edge before the C++ side fires; a leg that creates 
 wait until the C++ side is parked in `wait()`, ordered by an event or another edge.
 
 There is no `wait` without a bound for a testbench process, and no task identity to cancel it — so
-every SV-side wait that can be abandoned uses `wait_edge_for`.
+every SV-side wait that can be abandoned uses a bounded form: `wait_edge_for` on an edge,
+`wait_pulse_for` on a pulse.
 
 ## Example: C++ fires, SystemVerilog waits
 

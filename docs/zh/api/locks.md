@@ -38,7 +38,7 @@ class Lock {
 
 ### 获取
 
-锁空闲时 `acquire()` **立即**取得：不挂起，不让出，所以“是否已被占用”的判断可以写成
+锁空闲时 `acquire()` **立即**取得：不挂起，也不让出。所以判断“是否已被占用”可以直接写成
 `if (!lock.locked()) lock.acquire();`，不会改变调度。锁已被占用时，调用者在一次性的 `Event`
 上排队；排队是唯一的挂起点，排队期间被取消就在那里抛 `CancelledError`，此时调用者并不持有锁。
 
@@ -72,11 +72,11 @@ class LockGuard {
 
 `async with lock:` 的 C++ 对应物：构造调用 `acquire()`，并自己持有一份句柄；析构调用
 `release()`。析构函数不抛异常，也不挂起。`acquire()` 抛 `CancelledError` 时构造失败，guard
-根本不存在，因此不会释放任何东西。栈展开期间取消，则由析构函数释放，与离开 `async with` 块
-一致。
+根本不存在，因此不会释放任何东西。栈展开期间遇到取消，由析构函数负责释放，与离开
+`async with` 块时一致。
 
-误用——例如先手工 `release()` 再让 guard 析构——会在 `noexcept` 析构函数里释放一个未持有的锁，
-直接**终止**进程。不要把手工释放和 guard 混用。
+误用——例如先手工 `release()` 再让 guard 析构——会让 `noexcept` 析构函数对一个未持有的锁调用
+`release()`，直接**终止**进程。不要把手工释放和 guard 混用。
 
 ## `Condition`
 
@@ -99,7 +99,7 @@ class Condition {
 };
 ```
 
-绑定到一把锁的条件变量。`acquire()`、`release()`、`locked()` 都转给底层锁，因此
+条件变量绑定到一把锁。`acquire()`、`release()`、`locked()` 都转给底层锁，因此
 `LockGuard guard(cond.mutex())` 就是进入临界区的作用域写法。`Condition()` 新建一把锁；
 `Condition(Lock)` 复用已有的锁，对应 `asyncio.Condition(lock)`。
 
@@ -111,11 +111,11 @@ class Condition {
 2. **放开底层锁**；
 3. 阻塞到被通知；
 
-被唤醒后，它在返回**之前重新取得锁**。因此“`wait()` 返回时临界区重新成立”这一不变量成立，
+被唤醒后，它在返回**之前重新取得锁**。所以不变量“`wait()` 返回时临界区重新成立”始终有效，
 谓词可以安全复查。
 
-等待期间被取消不允许把锁弄丢：等待者先从条件队列摘下，重新取得锁，然后才抛 `CancelledError`。
-捕获时锁在手里，这与 asyncio 3.13+ 的要求一致。
+等待期间发生取消，锁也不能丢：等待者先从条件队列摘下，重新取得锁，然后才抛 `CancelledError`。
+捕获时锁在手里，这正是 asyncio 3.13+ 的要求。
 
 ### `wait_for(pred)`
 
@@ -125,8 +125,8 @@ void wait_for(Pred pred);
 ```
 
 即 `while (!pred()) wait();`。谓词在持锁状态下运行，因此不得阻塞：在谓词里调用 `sleep()`、
-`Queue::get()` 或内层 `wait()` 会自死锁。谓词必须能按 `pred()` 调用，并且能用 `!` 做布尔判断；
-不满足时是带具名 `static_assert` 诊断的编译错误，不会退化成一长串模板报错。
+`Queue::get()` 或内层 `wait()` 会自死锁。谓词必须能用 `pred()` 调用，也要接受 `!` 做布尔
+判断；不满足时是带具名 `static_assert` 诊断的编译错误，不会退化成一长串模板报错。
 
 `wait_for` 返回时锁在手里。虚假通知只会让谓词再求值一次，绝不会让它虚假返回。
 
@@ -206,6 +206,6 @@ producer.await();
 ## 相关
 
 - [Semaphore](semaphore.md)：计数许可与有界变体。
-- [Event](event.md)：每个排队等待底下的那个一次性事件。
+- [Event](event.md)：每次排队等待都挂在一个一次性事件上。
 - [Combinators](sync.md)：`TaskGroup` 与任务级同步。
 - [概念：交接与插队](../concepts.md#交接与插队)。

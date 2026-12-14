@@ -4,7 +4,7 @@ layout: home
 hero:
   name: weave
   text: EDA 仿真的 C++ 行为编排层
-  tagline: 以 asyncio 为参考的 C++ API，构建在 SV-DPI 或 SystemC 之上。
+  tagline: 以 asyncio 为蓝本的 C++ API，架在 SV-DPI 或 SystemC 之上。
   actions:
     - theme: brand
       text: 开始使用
@@ -25,7 +25,7 @@ features:
   - title: 取消是协作式的
     details: CancelledError 在下一个阻塞点注入。没有抢占，也不会在调用中途杀掉任务。
   - title: 基于仿真时间，而不是系统时间
-    details: 时长是 int64 的飞秒，时间只增不减；超时由内核自带的定时服务负责。
+    details: 时长用 int64 飞秒表示，时钟只增不减；超时交给内核自带的定时服务。
   - title: 两套后端，一套 API
     details: SVDPI 对接任意 IEEE 1800 仿真器，另有 SystemC；后端在构建时选定，公共头文件看不到后端差异。
 ---
