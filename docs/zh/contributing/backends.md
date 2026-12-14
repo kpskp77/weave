@@ -44,7 +44,7 @@ core 不动：一个后端就是一个宏保护的文件，加一个引导入口
   只 import 自己的 package，通常不是 `weave_pkg`。没有这层处理时，第一次这样的回调就让
   VCS 2018.09 以 `Error-[DPI-DXFNF] … 'weave_sv_current_task_' … is not defined or visible`
   中止整场仿真（shuttle 正是撞上了这个）。让每个嵌入 weave 的库各自记住并恢复 weave 的作用域，
-  等于把后端细节泄漏给每一个消费者。所以 `src/backend/svdpi.cpp` 给**每一个** import 套上作用域
+  等于把后端细节泄漏给每一个消费者，所以 `src/backend/svdpi.cpp` 给**每一个** import 套上作用域
   守卫：缓存 `svGetScopeFromName(WEAVE_SV_PACKAGE)` 的结果，调用期间切过去，返回时恢复调用方原来
   的作用域；消费者自己的 export 仍然要它自己的作用域。消费者因此不必自带 `svSetScope`。这个宏
   默认是 `"weave_pkg"`，可用 `-DWEAVE_SV_PACKAGE=` 覆盖，只有 C++ 这一侧需要它。
