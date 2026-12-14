@@ -59,9 +59,9 @@ suspend. The split above is by what a call needs from the caller's identity — 
 `Semaphore::release`, `Barrier::abort`/`reset`, `Queue::shutdown`, `debug::snapshot` and
 `debug::dump` never suspend and are callable from any process context that runs simulation code.
 
-A suspension reached under simulator frames — a C++ blocking call made from an `import "DPI-C"` —
-cannot deliver a cancellation, and an exception must never leave an import. Keep blocking points out
-of imports; the architecture page explains the backend reason.
+A suspension reached under simulator frames — a C++ blocking call made from an `import "DPI-C"` — is
+still owned and cancellable for a task, but the resulting `CancelledError` must be caught before the
+import returns: no exception may leave an import. The architecture page explains the backend reason.
 
 ## Failures
 

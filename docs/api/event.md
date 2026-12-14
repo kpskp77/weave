@@ -148,9 +148,11 @@ WEAVE_TEST(event_demo) {
 | `Event::wait(d)` | deadline expires first | returns `false` |
 | `Pulse::wait()`, `Pulse::wait(d)` | owning task cancelled while queued | `CancelledError` |
 | `Pulse::wait(d)` | deadline expires first | returns `false` |
-| any wait | called from inside an `import "DPI-C"` (simulator frames) | not supported: a blocking point must not suspend there; see [architecture](../architecture.md#suspension-outside-weave-foreign-blocking-and-ownerless-waits) |
 
 No `Event` or `Pulse` operation throws `std::logic_error`; the types have no protocol preconditions.
+A wait entered from inside an `import "DPI-C"` is still owned and cancellable for a task, but the
+`CancelledError` must be caught before the import returns: no exception may leave an import. See
+[architecture](../architecture.md#suspension-outside-weave-foreign-blocking-and-ownerless-waits).
 
 ## Related
 

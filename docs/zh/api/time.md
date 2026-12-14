@@ -168,7 +168,9 @@ WEAVE_TEST(pacing_demo) {
 | `duration` 除法 | 除数为 `0` | `std::domain_error` |
 | `duration` 字面量 | 数值超出 `int64` 飞秒 | 编译错误 |
 | `wait_until` | 有主任务在等待时被取消 | `CancelledError` |
-| `wait_until` | 在 `import "DPI-C"` 内调用（仿真器栈帧下） | 不支持：阻塞点不能在这里挂起，见[架构](../architecture.md#weave-管不到的挂起外部阻塞与无主等待) |
+
+挂起点位于仿真器栈帧之内时——例如在 `import "DPI-C"` 里发起阻塞调用——等待仍有主、仍可取消，
+但 `CancelledError` 必须在 import 返回前接住：异常不允许穿过 import。见[架构](../architecture.md#weave-管不到的挂起外部阻塞与无主等待)。
 
 ## 相关
 

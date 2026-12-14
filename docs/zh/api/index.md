@@ -53,8 +53,9 @@ API 就是普通的阻塞式 C++：没有协程、没有 `await`、没有 future
 `Semaphore::release`、`Barrier::abort`/`reset`、`Queue::shutdown`、`debug::snapshot` 和
 `debug::dump` 都不挂起，任何执行仿真代码的进程都能调用。
 
-如果挂起点位于仿真器调用栈之内——例如 `import "DPI-C"` 里的 C++ 代码发起阻塞调用——取消无法
-送达，异常也不允许穿过 import。不要把挂起点放进 import。
+如果挂起点位于仿真器调用栈之内——例如 `import "DPI-C"` 里的 C++ 代码发起阻塞调用——有主任务
+在这里仍会被取消，但 `CancelledError` 必须在 import 返回前接住：异常不允许穿过 import。后端原因
+见架构页。
 
 ## 失败分档
 

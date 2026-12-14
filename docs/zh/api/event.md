@@ -137,9 +137,10 @@ WEAVE_TEST(event_demo) {
 | `Event::wait(d)` | 截止先到 | 返回 `false` |
 | `Pulse::wait()`、`Pulse::wait(d)` | 有主任务排队期间被取消 | `CancelledError` |
 | `Pulse::wait(d)` | 截止先到 | 返回 `false` |
-| 任一等待 | 在 `import "DPI-C"` 内调用（仿真器栈帧下） | 不支持：阻塞点不能在这里挂起，见[架构](../architecture.md#weave-管不到的挂起外部阻塞与无主等待) |
 
 `Event` 和 `Pulse` 的任何操作都不抛 `std::logic_error`；这两个类型没有协议前置条件。
+在 `import "DPI-C"` 里进入的等待仍有主、仍可取消，但 `CancelledError` 必须在 import 返回前接住：
+异常不允许穿过 import。见[架构](../architecture.md#weave-管不到的挂起外部阻塞与无主等待)。
 
 ## 相关
 
