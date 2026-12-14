@@ -3,8 +3,8 @@
 **头文件：** `<weave/semaphore.hpp>`
 
 `Semaphore` 是计数许可。`acquire()` 取走一个，没有空闲许可就挂起；`release()` 归还一个。
-`BoundedSemaphore` 多一条规矩：归还后计数不许超过构造时的值。普通信号量默默接受的一类错误，
-它当场报出来。两者的行为与 `asyncio.Semaphore`、`asyncio.BoundedSemaphore` 一一对应。
+`BoundedSemaphore` 多一条规矩：归还后计数不许超过构造时的值。有一类错误普通信号量会默默接受，
+它则当场报出来。两者的行为与 `asyncio.Semaphore`、`asyncio.BoundedSemaphore` 一一对应。
 
 ## 概览
 
@@ -34,7 +34,7 @@ class Semaphore {
 ```
 
 `value` 是初始空闲许可数。还有许可时，`acquire()` 不挂起：递减计数后直接返回，不让出。计数
-到零才开始排队，按 FIFO 顺序。`release()` 递增计数，并在同一个不挂起的调用里把许可交给队首
+到零后，等待者才按 FIFO 顺序排队。`release()` 递增计数，并在同一个不挂起的调用里把许可交给队首
 等待者。存在等待者时计数保持为零，`locked()` 仍为 `true`，因为这份许可已经交到队首手里。
 `release()` 永远成功，普通信号量没有多归还检查。
 
@@ -98,7 +98,7 @@ class BoundedSemaphoreGuard {
 
 守卫持有自己的句柄副本（句柄共享同一信号量），不依赖调用方句柄活多久。它与 `acquire` 严格
 配对：析构次数多于构造次数，`release()` 抛 `std::logic_error`；析构是 `noexcept`，这种情形
-直接终止。构造成功的守卫一定会归还。
+会直接终止进程。构造成功的守卫一定会归还。
 
 ## 示例：单槽位交接
 

@@ -4,7 +4,7 @@ layout: home
 hero:
   name: weave
   text: EDA 仿真的 C++ 行为编排层
-  tagline: 一套形似 asyncio 的 C++ API，架在 SV-DPI 或 SystemC 之上。
+  tagline: 一套形似 asyncio、基于 SV-DPI 或 SystemC 的 C++ API。
   actions:
     - theme: brand
       text: 开始使用

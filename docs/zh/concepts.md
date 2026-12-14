@@ -133,6 +133,6 @@ SystemVerilog `weave_edge` 绑定，谁先创建都行；`bound()` 报告 testbe
 
 ## 测试自注册
 
-`WEAVE_TEST(name) { ... }` 定义并注册一个测试体。后端引导入口（SVDPI：testbench 里的
-`weave_run`；SystemC：`sc_main` 里的 `weave::sc::run()`）按名字顺序串行运行全部已注册测试；
+`WEAVE_TEST(name) { ... }` 定义并注册一个测试体。后端引导入口按名字顺序串行运行全部已注册
+测试（SVDPI 用 testbench 里的 `weave_run`，SystemC 用 `sc_main` 里的 `weave::sc::run()`）；
 任何一个失败，整轮就失败。

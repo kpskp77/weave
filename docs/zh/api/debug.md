@@ -74,8 +74,9 @@ struct UnretrievedFailure {
 std::vector<UnretrievedFailure> take_unretrieved_failures();
 ```
 
-它返回所有处于 FAILED、异常却一直没人取走的任务——没被 await、没被 gather、也没被任何组合子收走，
-并且从未报告过——同时把每个任务标记为已报告，所以同一个任务最多报告一次。这就是 asyncio 那句
+有些任务处于 FAILED，异常一直没人取走，也从未报告过——没被 await、没被 gather，也没被任何
+组合子收走。它返回这些任务，同时把每个任务标记为已报告，所以同一个任务最多报告一次。这就是
+asyncio 那句
 "Task exception was never retrieved" 告警的对应物。
 注册测试的驱动在每个测试结束后调用它并打印结果，一个失败又无人 await 的任务因此只出现一次，
 位置在它所属测试的 `[PASS]`/`[FAIL]` 行与下一个测试之间。**报告只是告警**：整轮不会因此失败。

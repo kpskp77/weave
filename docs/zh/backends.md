@@ -1,6 +1,6 @@
 # Weave 后端
 
-每个后端都实现一次端口契约（见[架构](architecture.md)）。
+每个后端都是端口契约的一份实现（见[架构](architecture.md)）。
 
 ## 后端概览
 

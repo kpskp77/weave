@@ -10,8 +10,9 @@ SC_THREAD）；`sleep`/`wait` 经后端的挂起点冻结整个 C++ 调用栈。
 加锁。取消是协作式的，从不杀进程。时间一律是仿真时间。asyncio 对照表、五处结构性差异和已知偏差
 都写在同一页：[C++ ↔ asyncio](docs/zh/asyncio.md)。
 
-weave 只编排行为。DUT 信号访问、总线 driver 和 monitor、UVM 组件、transaction 与覆盖率、TLM
-建模，连同仿真内核本身，都归 SystemVerilog/UVM/SystemC。边界清单见[定位](docs/zh/positioning.md)。
+weave 只编排行为。这些都由 SystemVerilog/UVM/SystemC 负责：DUT 信号访问、总线 driver 和
+monitor、UVM 组件、transaction 与覆盖率、TLM 建模，以及仿真内核本身。边界清单见
+[定位](docs/zh/positioning.md)。
 
 ## 快速开始
 
@@ -47,9 +48,9 @@ target("my_test")
     add_packages("weave")
 ```
 
-要求 xmake >= 2.8、支持 C++17 的编译器，还有 CMake，包的制作脚本经 CMake 构建。有三件事包不替
+要求 xmake >= 2.8、支持 C++17 的编译器以及 CMake；包的制作脚本经 CMake 构建。有三件事包不替
 你做：SVDPI 边界的 SystemVerilog 一侧跟着源码树发布，不随包安装；`libweave.so` 的动态依赖得在
-加载器的搜索路径上；testbench 还必须调用引导入口。这些内容，以及怎么从源码构建本仓库，
+加载器的搜索路径上；testbench 还必须调用引导入口。这些内容与从源码构建本仓库的步骤，
 见[开始使用](docs/zh/getting-started.md)。
 
 ## 文档

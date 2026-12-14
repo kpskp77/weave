@@ -6,13 +6,14 @@
 包 `weave_pkg`，提供引导任务 `weave_run`、类 `weave_edge` 与 `weave_pulse`、飞秒单位构造函数，还有
 时钟。testbench 只 import 这个包，别的都不碰。
 
-公开与私有写在名字的拼写上。testbench 能用的标识符不带尾下划线，也不带 `weave_sv_` 前缀
+一个标识符是公开还是私有，由名字的拼写决定。testbench 能用的标识符不带尾下划线，也不带
+`weave_sv_` 前缀
 （`weave_run`、`weave_edge`、`weave_ns`、`weave_now`）。其余标识符末尾恰好一个下划线，包级
 变量、function、task、类成员都算在内，类成员另外还加 `local`。`weave_sv_*` 标记 DPI 符号表，
 表里的符号在边界两侧都是私有的。
 
-边是 `Event` 的稳定 id 对应物。`Event` 给每个等待者新分配一个唤醒事件，多个等待者因此才安全，代价
-是没有稳定 id 可以交给 testbench。边的 id 就是名字，整轮运行不变。
+边是 `Event` 的稳定 id 对应物。`Event` 给每个等待者新分配一个唤醒事件，正因如此才能安全支持
+多个等待者，代价是没有稳定 id 可以交给 testbench。边的 id 就是名字，整轮运行不变。
 
 语义照搬端口的边语义：**不锁存**。对端还没开始等，`fire()` 就先发生了，这次 fire 就丢了，
 与 SystemVerilog 事件上的 `->e` 一样。这是与 `Event` 的刻意区别：`Event` 锁存。
@@ -76,8 +77,8 @@ void claim_edge(const char* name, int ev_id) noexcept;
   回 `false`，因为什么都不锁存。没有任务上下文时也能用（testbench 侧进程），那里界限是唯一出路；对
   持有任务，取消仍抛 `CancelledError`。
 - **`bound()`** 在这个名字上已有 SystemVerilog 的 `weave_edge` 对象之后为 `true`。SystemC 后端下恒
-  为 `false`，没有 testbench 能认领；SVDPI 下则要等 testbench 认领。要在两种后端都跑的 payload，
-  按 `bound()` 选分支。
+  为 `false`，没有 testbench 能认领；SVDPI 下则要等 testbench 认领。如果 payload 要在两种后端都
+  运行，就按 `bound()` 选分支。
 
 `lookup_edge` 与 `claim_edge` 是供 DPI 调用的辅助函数，导出为
 `weave_sv_edge_id_`、`weave_sv_edge_bind_`。`lookup_edge` 返回名字已登记的 id，两边都没创建时返
@@ -126,8 +127,8 @@ SV 的时长与 C++ 的 `duration` 是同一个量：有符号 int64 的**飞秒
 面量写法：C++ 的 `10_ns` 到这边是 `weave_ns(10)`。其他写法都会踩单位。裸 `time` 值不行：它跨作用域
 时只是一段按*调用者*时间单位算的整数，什么也不换算。在 1 ns 模块里写的 `10ns`，传到这里是 `10`。
 
-计数一旦超出 int64 飞秒范围，运行经 `$fatal` 结束，不回绕，与 C++ 越界字面量在编译期得到的判决一
-样。`weave_fs(n)` 是恒等函数，给已经是飞秒的计数用。
+与 C++ 越界字面量在编译期得到的判决一样，计数一旦超出 int64 飞秒范围，运行就经 `$fatal` 结束，
+不回绕。`weave_fs(n)` 是恒等函数，给已经是飞秒的计数用。
 
 `weave_now()` 给出同一单位下的仿真时钟，所以 `weave_now() + weave_ns(10)` 是一个截止时刻，两个时刻
 之差是一个时长。它读后端 tick，不读宿主时钟，也不需要 import。
@@ -150,8 +151,8 @@ endclass
 
 `new` 先向 C++ 要它登记的 id（`weave_sv_edge_id_`）。只有 C++ 还没提到这个名字，这一侧才创建事件并
 发布（`weave_sv_edge_bind_`）。`valid()` 即 `id_ >= 0`，注册失败的句柄靠它区分开。`wait_edge_for`
-用 `hit` 给出与 C++ 有界形式相同的两种答案，理由也一样：testbench 进程没有可取消的任务身份，界限是
-走出无人 fire 的等待的唯一途径。
+用 `hit` 给出与 C++ 有界形式相同的两种答案，理由也一样：testbench 进程没有可取消的任务身份，
+要走出无人 fire 的等待，只能靠界限。
 
 两侧的界限都是**以飞秒计的 duration**：这里是 `10_ns`，那里是 `weave_ns(10)`；后端边界上各自换算
 成 tick。别传裸 `time` 值：它以调用者时间单位的整数进入 SystemVerilog，什么也不换算。
@@ -199,7 +200,7 @@ endclass
   闭。随后销毁自己拥有的 id，按对象分配的事件因此不会在整轮运行里堆积。id 不能在仍登记的等待者脚下
   消失，所以有等待者时，最后一个离开的人在撤回登记的同一步里把 id 交回。
 
-通知属于某个对象、不属于某个名字，用 pulse；两种语言必须就*哪一个*事件达成一致，用 edge。
+通知归属于某个对象而不是某个名字时，用 pulse；两种语言必须就*哪一个*事件达成一致时，用 edge。
 
 ## 绑定与生命周期
 
@@ -218,8 +219,8 @@ id；SystemVerilog 按名字索取，C++ 还没出现时发布自己的 id。
 
 必须配对的 fire 与 wait 靠事件或另一条边排序，绝不靠 `#delay` 假设。经典陷阱：C++ 侧在 testbench
 构造 `weave_edge` 之前就 fire，这次 fire 随即丢失（不锁存），testbench 永远等下去。所以 testbench
-要先构造自己的边，C++ 侧之后才能 fire；更晚创建边的分支必须等 C++ 侧停进 `wait()`，用事件或另一条
-边排序。
+要先构造自己的边，C++ 侧之后才能 fire；更晚创建边的分支必须用事件或另一条边排序，等 C++ 侧
+停进 `wait()`。
 
 testbench 进程没有不带界限的 `wait`，也没有可取消的任务身份，所以 SV 侧每一个可能半路放弃的等待都
 有有界形式：边用 `wait_edge_for`，pulse 用 `wait_pulse_for`。
@@ -298,8 +299,8 @@ WEAVE_TEST(edge_demo) {
 | `weave_pulse::wait_pulse_for` | 界限到 / 非正界限 | `hit` 为 `0` |
 | `weave_s/ms/us/ns/ps/fs(n)` | 计数超出 int64 飞秒范围 | `$fatal` 结束运行 |
 
-SV 侧的等待都不抛异常：边界上没有异常机制，也没有可取消的任务身份。所以这一侧的失败只有三种：返回
-的标志、吞掉的无操作、运行的结束。
+SV 侧的等待都不抛异常：边界上没有异常机制，也没有可取消的任务身份，所以这一侧的失败只有三种：
+返回的标志、吞掉的无操作、运行的结束。
 
 ## 相关
 

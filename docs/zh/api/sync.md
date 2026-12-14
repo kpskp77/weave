@@ -32,8 +32,8 @@ gather(std::initializer_list<Task> tasks, return_exceptions_t);
 inline constexpr return_exceptions_t return_exceptions{};
 ```
 
-默认形式等全部任务结束，按完成顺序抛出它看到的**第一个**失败。其余任务**不会**被取消，它们继续
-跑（取消兄弟是 `TaskGroup` 的契约）。被取消的子任务在这里也算失败，调用者会收到
+默认形式等全部任务结束，按完成顺序抛出它看到的**第一个**失败。`gather` **不会**取消其余任务，
+它们继续跑（取消兄弟是 `TaskGroup` 的契约）。被取消的子任务在这里也算失败，调用者会收到
 `CancelledError`。`gather` 自己被取消时，它先取消所有未完成任务，再抛 `CancelledError`。
 
 变参形式按转发引用接收句柄，所以临时对象也行：`gather(create_task(...), create_task(...))`。复制的
@@ -48,8 +48,8 @@ inline constexpr return_exceptions_t return_exceptions{};
 | FAILED | 子任务的异常 |
 | CANCELLED | 包着 `CancelledError` 的 `exception_ptr` |
 
-结果必须消费掉。丢掉它等于空等一轮，还丢掉了每个子任务的失败。这个形式的 `gather` 自己被取消时，行
-为与默认形式相同：取消所有未完成任务，再传播 `CancelledError`。
+调用者必须消费结果。丢掉它等于空等一轮，还丢掉了每个子任务的失败。这个形式的 `gather` 自己
+被取消时，行为与默认形式相同：取消所有未完成任务，再传播 `CancelledError`。
 
 ## `wait_for` 与 `timeout`
 

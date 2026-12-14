@@ -190,7 +190,7 @@ wait_for(t, 5_us);                  // 或 TaskGroup 收尾：取消在这里送
 
 预期结果：`wait_for` 抛出 `TimeoutError`（或者组收尾结束）之后，任务已经落地，每个守卫都释放了。
 几条经验：捕获 `CancelledError` 只用来清理现场，然后原样重抛；别在它附近写
-`catch (const std::exception&)`，那个捕获本来就接不住它，这是有意为之；组合子的级联取消不该落到
+`catch (const std::exception&)`，那个捕获本来就接不住它——这是有意为之；组合子的级联取消不该落到
 长时间运行的 worker 身上时，用 `shield(t)` 挡一层。
 
 ### 诊断挂死，并按自己的判定结束仿真

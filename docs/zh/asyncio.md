@@ -65,11 +65,11 @@ weave 的 API 语义**跟随 asyncio**。
 - **取消不会拆栈**：`cancel()` 只置标志、唤醒任务，`CancelledError`
   在阻塞点注入。于是调用栈按普通异常传播展开，RAII 一定执行。杀掉仿真进程（`process::kill()`、SV
   `disable`）是明令禁止的，所以全程没有异步拆栈这一步。
-- **在 weave 之外挂起的代码，在那段时间里不可取消**：`cancel()` 只在 weave 自己的阻塞点落地。
+- **代码挂在 weave 之外时取消不了**：`cancel()` 只在 weave 自己的阻塞点落地。
   任务体阻塞在另一个 DPI export、SV 等待或第三方阻塞调用期间会继续跑，`state` 仍是 `RUNNING`，
   等待图里没有它的节点；`wait_for` / `TaskGroup` 的收尾也只能等它返回。asyncio 也是这样：
-  协程里跑同步阻塞代码会把事件循环卡死，交给执行器的活跑起来也停不下。差别只在 weave
-  的期限由内核驱动，`wait_for` 照样在 `d` 到点，只有最后等它落地这一段要等外部阻塞结束。
+  协程里跑同步阻塞代码会把事件循环卡死，交给执行器的活跑起来也停不下。差别在于 weave 的期限
+  由内核驱动：`wait_for` 照样在 `d` 到点，只有最后等它落地这一步要等外部阻塞结束。
   这类区域该交给 `shield`，或者把通知改成等 `Event` / `sv::Edge`。在任务体之外，事件类等待（包括
   `Lock`、`Semaphore`、`Barrier`、`Queue`、`Condition`）可以挂起，任务生命周期调用则直接终止运行。见
   [架构](architecture.md#weave-管不到的挂起外部阻塞与无主等待)。反过来的情形更糟：

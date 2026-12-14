@@ -36,8 +36,8 @@ target("my_test")
     add_packages("weave")
 ```
 
-`add_packages("weave")` 负责头文件目录、库本身，以及传递下来的链接关系。要求 xmake >= 2.8、支持
-C++17 的编译器，还有 CMake，包的制作脚本经 CMake 构建。
+`add_packages("weave")` 负责头文件目录、库本身，以及传递下来的链接关系。要求 xmake >= 2.8、
+支持 C++17 的编译器以及 CMake；包的制作脚本经 CMake 构建。
 
 有两件事包不管：
 
@@ -49,7 +49,7 @@ C++17 的编译器，还有 CMake，包的制作脚本经 CMake 构建。
   （`simv` 也算）都得找到它们。用 `xmake run` 启动，它把包的库目录塞进 `LD_LIBRARY_PATH`；也可以
   自己导出这些目录。
 
-每个后端怎么集成，`sc_main` 包括在内，见[后端](backends.md)。
+包括 `sc_main` 在内的后端集成方式见[后端](backends.md)。
 
 ## 从源码构建本仓库
 
