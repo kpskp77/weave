@@ -1,11 +1,20 @@
-# SystemVerilog edges
+# SystemVerilog
 
-**Headers:** `<weave/sv.hpp>`, `sv/weave_edge.svh`
+**Headers:** `<weave/sv.hpp>`, `sv/weave_pkg.sv`
 
-`sv::Edge` is a named edge shared between C++ and SystemVerilog: one edge both languages fire and
-wait on, bound by name. It is the stable-id counterpart of `Event`. `Event` allocates a fresh wake
-event per waiter (which is what makes it safe for many waiters), so it has no stable id to hand to a
-testbench; an edge's id is the name, fixed for the whole run.
+The cross-language surface. On the C++ side `sv::Edge` is a named edge both languages fire and wait
+on; on the SystemVerilog side the package `weave_pkg` supplies the bootstrap task `weave_run`, the
+classes `weave_edge` and `weave_pulse`, the femtosecond unit constructors and the clock. A testbench
+imports the package and touches nothing else.
+
+Public and private is spelled by the name: a testbench-facing identifier carries no trailing
+underscore (`weave_run`, `weave_edge`, `weave_ns`, `weave_sv_now_fs`), every other identifier —
+package variable, function, task, class member — ends in exactly one, and a class member is
+additionally `local`. The `weave_sv_*` DPI symbols are private on both sides of the boundary.
+
+An edge is the stable-id counterpart of `Event`. `Event` allocates a fresh wake event per waiter
+(which is what makes it safe for many waiters), so it has no stable id to hand to a testbench; an
+edge's id is the name, fixed for the whole run.
 
 The semantics are the port's edge semantics: **nothing is latched**. A `fire()` that happens before
 the peer waits is lost, exactly like `->e` on a SystemVerilog event. This is a deliberate difference
@@ -20,6 +29,25 @@ from `Event`, which latches.
 | `e.wait()` | `e.wait_edge()` | yes | yes (C++ task) |
 | `e.wait(10_ns) -> bool` | `e.wait_edge_for(weave_ns(10), hit)` | yes, bounded | yes (C++ task) |
 | `e.bound()` | `e.valid()`, `e.name()` | no | — |
+
+SystemVerilog-only symbols:
+
+| Symbol | Suspends | Cancellable | Failures |
+|---|---|---|---|
+| `weave_run(status)` | yes, until the root task lands | no | none; `status` reports the landing |
+| `weave_s/ms/us/ns/ps/fs(n)` | no | — | out-of-range count ends the run (`$fatal`) |
+| `weave_sv_now_fs()` | no | — | never fails |
+| `weave_pulse p = new()` | no | — | — |
+| `p.fire()` | no | — | no-op on a closed pulse |
+| `p.wait_pulse()` | yes, until fired or closed | no | returns on a close |
+| `p.wait_pulse_for(d, hit)` | yes, bounded | no | `hit` reports fire/close vs. expired bound |
+| `p.generation()` | no | — | — |
+| `p.is_closed()` | no | — | — |
+| `p.close()` | no | — | idempotent |
+
+No SV-side wait is cancellable: a testbench process has no weave task identity to cancel, so a
+bound (`wait_edge_for`, `wait_pulse_for`) is the only way out of a wait nobody fires. The same wait
+reached from a C++ task is cancellable — that column describes the C++ caller.
 
 ## C++ side
 
@@ -67,6 +95,58 @@ leaves `bound()` false.
 
 ## SystemVerilog side
 
+`import weave_pkg::*;` brings in everything below. The package is split into fragments under `sv/`,
+one subject each; the names listed here are the whole testbench-facing contract.
+
+### `weave_run`
+
+```systemverilog
+task automatic weave_run(output int status);
+```
+
+The one entry point a testbench calls. It bootstraps C++ — creating and spawning the root task that
+runs the registered tests — then suspends this process until that root task is terminal and reports
+its landing: `0` passed, `1` failed, `2` cancelled, the same three values `weave::sc::run()` returns.
+
+```systemverilog
+initial begin
+  automatic int status;
+  weave_run(status);
+  if (status != 0) $fatal(1, "WEAVE TEST FAILED (status=%0d)", status);
+end
+```
+
+It is the only wait on this side with nothing to bound it: it ends when the run does.
+
+### Durations and the clock
+
+```systemverilog
+function automatic longint weave_s(input longint n);
+function automatic longint weave_ms(input longint n);
+function automatic longint weave_us(input longint n);
+function automatic longint weave_ns(input longint n);
+function automatic longint weave_ps(input longint n);
+function automatic longint weave_fs(input longint n);
+
+function automatic longint weave_sv_now_fs();
+```
+
+An SV duration is the same quantity as a C++ `duration`: a signed int64 count of **femtoseconds**. A
+unit constructor is the SV spelling of a literal — `10_ns` on the C++ side is `weave_ns(10)` here —
+and it is the only unit-safe way to write one. A bare `time` value is not: it crosses a scope
+boundary as an integer in the *caller's* timeunit with nothing converted, so a `10ns` literal
+written in a 1 ns module arrives as `10`.
+
+A count that would overflow int64 femtoseconds ends the run through `$fatal` instead of wrapping —
+the verdict an out-of-range C++ literal gets at compile time. `weave_fs(n)` is the identity, for a
+count already in femtoseconds.
+
+`weave_sv_now_fs()` is the simulation clock in that same unit, so `weave_sv_now_fs() + weave_ns(10)`
+is a deadline and the difference of two instants is a duration. It reads the backend tick, never the
+host clock, and needs no import.
+
+### `class weave_edge`
+
 ```systemverilog
 class weave_edge;
   local string name_;
@@ -93,6 +173,57 @@ and each side converts it to ticks at the backend boundary. Never pass a bare `t
 crosses into SystemVerilog as an integer in the caller's timeunit, with nothing converted.
 `wait_edge_for` converts with `weave_sv_to_ticks_`; a sub-tick duration rounds up to one tick, so a
 positive bound always waits, and a non-positive bound is a query answered without suspending.
+
+### `class weave_pulse`
+
+```systemverilog
+class weave_pulse;
+  local int     id_ = -1;
+  local longint fires_ = 0;
+  local int     waiters_ = 0;
+  local bit     closed_ = 1'b0;
+
+  function new();
+  function bit is_closed();
+  function longint generation();
+  function void fire();
+  task wait_pulse();
+  task wait_pulse_for(input longint timeout_fs, output bit hit);
+  function void close();
+endclass
+```
+
+The SystemVerilog twin of [`Pulse`](event.md#pulse), and the second half of the cross-language
+surface: `weave_edge` is one event per *name*, shared by everyone who names it and alive for the
+run, which is exactly what a cross-language binder needs and exactly what a per-object wakeup cannot
+use. A transient object — one wait handle per request — needs an event of its own that dies with it.
+Each `weave_pulse` owns a private id, `close()` destroys it, and the semantics match `Pulse`.
+
+- **`new()`** creates the private event. Never suspends.
+- **`fire()`** advances `generation()` and releases the waiters present right now. Nothing is
+  latched, so a fire with no waiter is lost and a waiter that started after a fire never sees it.
+  Never suspends, and a no-op on a closed pulse.
+- **`wait_pulse()`** suspends until the next fire or until the pulse is closed, whichever comes
+  first, and returns immediately when the pulse is already closed. Unbounded — use `wait_pulse_for`
+  when the wait must be able to end on its own.
+- **`wait_pulse_for(timeout_fs, hit)`** is the bounded form, the twin of the C++
+  `bool Pulse::wait(duration)`. `hit` is `1` when a fire released the wait *or* when a `close()` did;
+  `0` when the bound expired first, and `0` immediately for a non-positive bound (nothing is
+  latched, so there is nothing to report and nothing to wait for).
+- **`generation()`** is the fire count, the same diagnostic `Pulse::generation()` provides: a caller
+  that was busy between two of its own waits compares a snapshot to find out whether it missed an
+  edge. `hit` is decided by this count rather than by the wait status, because the status leg cannot
+  tell a fire older than the wait apart from a fresh one.
+- **`is_closed()`** reports the state `close()` set; a close releases the wait, so a `hit` that no
+  fire explains is a close.
+- **`close()`** is idempotent and never suspends: it releases the waiters it finds — they must wake
+  up to observe the closed state — and destroys the id it owned, so a per-object event does not
+  accumulate for the run's lifetime. An id must never vanish under a registered waiter, so when
+  waiters exist the last one out returns the id in the same non-suspending step that retracts its
+  registration.
+
+A pulse instead of an edge whenever the notification belongs to an object rather than to a name; an
+edge instead of a pulse whenever the two languages must agree on *which* event they mean.
 
 ## Binding and lifetime
 
@@ -190,9 +321,20 @@ and fails on SystemC, where `bound()` is always `false`.
 | `wait(timeout)` | non-positive timeout | `false` without suspending |
 | `lookup_edge` / `claim_edge` | any failure | swallowed; `-1` / no-op |
 | `weave_edge::new` | registration failed | `valid()` is `false` |
+| `weave_edge::wait_edge_for` | bound expired | `hit` is `0`; nothing latched |
+| `weave_pulse::fire`, `close` | pulse already closed | no-op, no failure |
+| `weave_pulse::wait_pulse_for` | closed before the call | returns with `hit` `0` |
+| `weave_pulse::wait_pulse_for` | fire or close during the wait | `hit` is `1` |
+| `weave_pulse::wait_pulse_for` | bound expired / non-positive bound | `hit` is `0` |
+| `weave_s/ms/us/ns/ps/fs(n)` | count out of int64 femtoseconds | `$fatal` ends the run |
+
+No SV-side wait throws: there is no exception mechanism across the boundary and no task identity
+to cancel, so every failure on this side is a returned flag, a swallowed no-op, or the run's end.
 
 ## Related
 
-- [Event](event.md) — the latched, per-waiter counterpart for C++-only code.
+- [Event](event.md) — the latched, per-waiter counterpart for C++-only code, and `Pulse`, the
+  per-object edge `weave_pulse` mirrors.
 - [Time](time.md) — the femtosecond durations both sides use.
+- [Backends](../backends.md) — the DPI symbol table and the suspension model behind these names.
 - [Architecture: suspension outside weave](../architecture.md#suspension-outside-weave-foreign-blocking-and-ownerless-waits).

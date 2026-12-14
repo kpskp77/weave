@@ -146,5 +146,5 @@ WEAVE_TEST(event_demo) {
 
 - [Lock](locks.md)：互斥与条件变量。
 - [Queue](queue.md)：队列原语建立在同一套事件机制上。
-- [SV edges](sv.md)：跨语言的 `sv::Edge` 通知。
+- [SystemVerilog](sv.md)：两种跨语言通知，`sv::Edge` 与 `weave_pulse`。
 - [概念：事件的三种形态](../concepts.md#事件有三种)。

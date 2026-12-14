@@ -1,8 +1,9 @@
 # API 参考
 
-weave 的公开符号全部声明在 `include/weave/` 下，按领域分成多个头文件；总头文件
-`<weave/weave.hpp>` 一次包含全部。本参考逐符号写明契约：做什么、是否挂起、能否被取消、抛什么
-异常、能从哪些上下文调用，以及一个固定用法的例子。
+weave 的公开 C++ 符号全部声明在 `include/weave/` 下，按领域分成多个头文件；总头文件
+`<weave/weave.hpp>` 一次包含全部。公开面的 SystemVerilog 那一半是包 `sv/weave_pkg.sv`，两半共用
+同一页文档。本参考逐符号写明契约：做什么、是否挂起、能否被取消、抛什么异常、能从哪些上下文
+调用，以及一个固定用法的例子。
 
 ## 页面怎么读
 
@@ -28,7 +29,8 @@ API 就是普通的阻塞式 C++：没有协程、没有 `await`、没有 future
 | `<weave/barrier.hpp>` | `Barrier`、`BrokenBarrierError` | [Barrier](barrier.md) |
 | `<weave/sync.hpp>` | `gather`、`wait_for`、`timeout`、`wait`、`shield`、`as_completed`、`TaskGroup`、`TimeoutError`、`ExceptionGroup` | [Combinators](sync.md) |
 | `<weave/debug.hpp>` | `debug::snapshot`、`debug::take_unretrieved_failures`、`debug::dump`、`weave::fatal` | [Diagnostics](debug.md) |
-| `<weave/sv.hpp>` | `sv::Edge` | [SV edges](sv.md) |
+| `<weave/sv.hpp>` | `sv::Edge`、`lookup_edge`、`claim_edge` | [SystemVerilog](sv.md) |
+| `sv/weave_pkg.sv` | `weave_run`、`weave_edge`、`weave_pulse`、`weave_s` … `weave_fs`、`weave_sv_now_fs` | [SystemVerilog](sv.md) |
 | `<weave/test.hpp>` | `WEAVE_TEST`、`register_test` | [Tests](test.md) |
 | `<weave/sc.hpp>` | `weave::sc::run` | [Tests](test.md#weavescrun) |
 
@@ -48,6 +50,10 @@ API 就是普通的阻塞式 C++：没有协程、没有 `await`、没有 future
 不存在单独的“叶子等待”类别：每次挂起都落在同一个基于 `Event` 的阻塞点，`sleep` 与
 `Lock::acquire` 的区别在于挂起前发布什么，而不在于挂起方式。上表按调用对调用者身份的需求划分：
 不需要身份，或需要 `TaskRecord`。
+
+SystemVerilog 侧的等待（`weave_run`、`wait_edge`、`wait_edge_for`、`wait_pulse`、
+`wait_pulse_for`）不属于上表任何一行：它挂起的是 testbench 进程，这种进程从不携带任务身份，
+因此永不可取消，唯一的出口是消费者跑完或一个界限。它们见 [SystemVerilog](sv.md) 页。
 
 `create_task`、`Task::cancel`、各类查询、`Event::set`/`clear`、`Pulse::fire`、`Lock::release`、
 `Semaphore::release`、`Barrier::abort`/`reset`、`Queue::shutdown`、`debug::snapshot` 和

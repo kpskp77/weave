@@ -158,5 +158,5 @@ A wait entered from inside an `import "DPI-C"` is still owned and cancellable fo
 
 - [Lock](locks.md) — mutual exclusion and condition variables.
 - [Queue](queue.md) — the queue primitives are built on the same event machinery.
-- [SV edges](sv.md) — `sv::Edge`, the cross-language notification.
+- [SystemVerilog](sv.md) — `sv::Edge` and `weave_pulse`, the two cross-language notifications.
 - [Concepts: events](../concepts.md#events-come-in-three-flavours).

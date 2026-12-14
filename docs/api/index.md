@@ -1,9 +1,10 @@
 # API reference
 
 Every public symbol in weave is declared in `include/weave/`, one header per domain, and the
-umbrella header `<weave/weave.hpp>` includes them all. This reference documents the contract of each
-symbol: what it does, whether it suspends, whether it can be cancelled, what it throws, where it may
-be called from, and the example that pins the intended use.
+umbrella header `<weave/weave.hpp>` includes them all. The SystemVerilog half of the surface is the
+package `sv/weave_pkg.sv`; both halves are documented on the same page. This reference documents the
+contract of each symbol: what it does, whether it suspends, whether it can be cancelled, what it
+throws, where it may be called from, and the example that pins the intended use.
 
 ## How to read a page
 
@@ -32,7 +33,8 @@ section below the table.
 | `<weave/barrier.hpp>` | `Barrier`, `BrokenBarrierError` | [Barrier](barrier.md) |
 | `<weave/sync.hpp>` | `gather`, `wait_for`, `timeout`, `wait`, `shield`, `as_completed`, `TaskGroup`, `TimeoutError`, `ExceptionGroup` | [Combinators](sync.md) |
 | `<weave/debug.hpp>` | `debug::snapshot`, `debug::take_unretrieved_failures`, `debug::dump`, `weave::fatal` | [Diagnostics](debug.md) |
-| `<weave/sv.hpp>` | `sv::Edge` | [SV edges](sv.md) |
+| `<weave/sv.hpp>` | `sv::Edge`, `lookup_edge`, `claim_edge` | [SystemVerilog](sv.md) |
+| `sv/weave_pkg.sv` | `weave_run`, `weave_edge`, `weave_pulse`, `weave_s` … `weave_fs`, `weave_sv_now_fs` | [SystemVerilog](sv.md) |
 | `<weave/test.hpp>` | `WEAVE_TEST`, `register_test` | [Tests](test.md) |
 | `<weave/sc.hpp>` | `weave::sc::run` | [Tests](test.md#weavescrun) |
 
@@ -54,6 +56,11 @@ There is no separate "leaf wait" class: every suspension ends in the same `Event
 point, so `sleep` and `Lock::acquire` differ in what they publish before suspending, not in how they
 suspend. The split above is by what a call needs from the caller's identity — nothing, or a
 `TaskRecord`.
+
+A SystemVerilog-side wait (`weave_run`, `wait_edge`, `wait_edge_for`, `wait_pulse`, `wait_pulse_for`)
+belongs to none of the rows above: it suspends a testbench process, which never carries a task
+identity, so it is never cancellable and its only way out is the consumer finishing or a bound. The
+[SystemVerilog](sv.md) page covers them.
 
 `create_task`, `Task::cancel`, the queries, `Event::set`/`clear`, `Pulse::fire`, `Lock::release`,
 `Semaphore::release`, `Barrier::abort`/`reset`, `Queue::shutdown`, `debug::snapshot` and

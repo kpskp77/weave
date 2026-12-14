@@ -28,7 +28,7 @@ const api = [
   ['/api/barrier', 'Barrier', '/zh/api/barrier'],
   ['/api/sync', 'Combinators', '/zh/api/sync'],
   ['/api/debug', 'Diagnostics', '/zh/api/debug'],
-  ['/api/sv', 'SV edges', '/zh/api/sv'],
+  ['/api/sv', 'SystemVerilog', '/zh/api/sv'],
   ['/api/test', 'Tests', '/zh/api/test'],
 ]
 
