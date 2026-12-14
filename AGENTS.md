@@ -63,7 +63,7 @@ just example-all  # example regression, both backends
 - A changed public header compiles standalone under C++17, C++20 and C++23 with
   `-Wall -Wextra -Werror`.
 - A changed English doc has its Chinese twin updated in the same commit, rewritten from the facts
-  rather than translated sentence by sentence.
+  and reread standalone under the Chinese prose rules rather than translated sentence by sentence.
 - A changed doc passes `just docs-build`, whose dead cross-reference check is the link gate.
 - No debug `printf`, no commented-out code, no temporary files left behind.
 
@@ -212,13 +212,27 @@ stylua <changed .xmake>                                                    # .st
 - Write a Chinese twin from the facts, not from the English sentences: list the facts first, draft
   the Chinese from that list, then use the English only to check that none was lost. If a
   paragraph translated back to English reproduces the source word order, rewrite it.
-- Chinese prose: one clause per sentence; keep subject and predicate close; split long
-  attributive chains; prefer active voice (`被` only when the agent is unknown or irrelevant).
-  Replace nominalizations (`对……进行……`, `进行……处理`) and `使得……` / `通过……来……` with a verb
-  where one exists. Keep identifiers, API names and error text verbatim; translate only the prose
-  around them.
+- Chinese prose carries one main point per sentence: split stacked clauses, long attributive chains
+  (`……的……的……`) and nested conditions into their own sentences. Keep subject and predicate
+  adjacent: no long modifier or parenthetical between them, and no long fronted `……时（例如……）`
+  clause.
+- Prefer active voice (`被` / `由` only when the actor is unknown or irrelevant). Replace
+  nominalizations (`对……进行……`, `进行……处理`) and `使得……` / `通过……来……` with a verb where one
+  exists.
+- Never calque English syntax or word order. Name the Chinese fact and actor directly instead of
+  translating English constructions such as "X that use them" (`用到它们的 X`) or "in an owning
+  task" (`在拥有它的任务里`).
+- Reuse the Chinese term already established in `docs/zh/` for a concept (`有主任务`, `叶子等待`,
+  `置位的取消`, …); grep the Chinese tree before coining or reusing a term. Keep identifiers, API
+  names and error text verbatim; translate only the prose around them.
 - Bad: `批量等待取快照，且永不排除调用者；这是完成屏障，不是 result_all()。`
   Good: `批量等待只等调用时的那份快照，调用者自己也在其中。它只负责等完成，不汇总失败；要读失败，仍从发布句柄上取。`
+- Bad: `挂起点落在仿真器栈帧里时（例如在 import 中发起阻塞调用），这次等待仍有归属……`
+  Good: `在 import 中发起阻塞调用时，挂起点落在仿真器栈帧里。这次等待仍有归属……`
+- Bad: `在拥有它的任务里，等待期间置位的取消会在这次调用处抛 CancelledError。`
+  Good: `任务有主时，等待期间置位的取消就在这里以 CancelledError 抛出。`
+- Reread each changed Chinese paragraph alone, with the English page closed, and rewrite every
+  sentence that still reads as a translation before finishing.
 - Code, comments, identifiers, test names and commit messages are English.
 - Commits are Conventional Commits: `type(scope): subject`, one line, imperative-ish, no body unless
   a *why* is genuinely non-obvious. Types: `feat`, `fix`, `docs`, `chore`, `refactor`, `test`,
