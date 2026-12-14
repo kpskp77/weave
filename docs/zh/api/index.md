@@ -38,13 +38,16 @@ API 就是普通的阻塞式 C++：没有协程、没有 `await`、没有 future
 ## 挂起点与任务上下文
 
 **任务上下文**指正在执行 weave 任务体的进程。`current_task()` 能报告它；调度链（完成回调、
-后端引导代码）和 testbench 进程没有任务上下文。调用据此分成三类：
+后端引导代码）和 testbench 进程没有任务上下文。会挂起的调用据此分成两类：
 
 | 类别 | 成员 | 无任务上下文时 |
 |---|---|---|
-| 叶子等待 | `sleep`、`wait_until`、`Event::wait`、`Pulse::wait`、`sv::Edge::wait` | 允许，但这是**无主等待**：挂起进程，由 `debug::snapshot().ownerless_waiters` 列出，只有带时长的重载能给它设界。没有任务可取消，所以它不能被取消；同一成员在任务体内调用时是有主等待，可以被取消。 |
-| 事件驱动的原语 | `Lock::acquire`、`Condition::wait`、`Semaphore::acquire`、`Barrier::wait`、`Queue::put`/`get`/`join`、`gather` | 同样允许：排队路径等的是一个 `Event`。在任务之外调用时等待无主，不能取消；在任务体内调用时，取消从阻塞点注入。 |
+| 会挂起的调用 | `sleep`、`wait_until`、`Event::wait`、`Pulse::wait`、`sv::Edge::wait`、`Lock::acquire`、`Condition::wait`、`Semaphore::acquire`、`Barrier::wait`、`Queue::put`/`get`/`join`、`gather` | 允许，作为**无主等待**：没有 `TaskRecord` 时进程停在同一个阻塞点，等待由 `debug::snapshot().ownerless_waiters` 列出；没有任务可取消，取消无法投递；只有带时长的重载能给它设界。在任务体内调用时，它们都拥有这次等待，取消从阻塞点注入。 |
 | 任务生命周期调用 | `Task::await`、`wait_for`、`timeout`、`wait`、`as_completed::next`、`TaskGroup::wait` | **致命**。它们需要一个任务来承担这次等待；核心打印 `weave: fatal: ...` 并结束本次运行。 |
+
+不存在单独的“叶子等待”类别：每次挂起都落在同一个基于 `Event` 的阻塞点，`sleep` 与
+`Lock::acquire` 的区别在于挂起前发布什么，而不在于挂起方式。上表按调用对调用者身份的需求划分：
+不需要身份，或需要 `TaskRecord`。
 
 `create_task`、`Task::cancel`、各类查询、`Event::set`/`clear`、`Pulse::fire`、`Lock::release`、
 `Semaphore::release`、`Barrier::abort`/`reset`、`Queue::shutdown`、`debug::snapshot` 和

@@ -43,13 +43,17 @@ Including `<weave/weave.hpp>` is always valid and is the recommended default.
 
 A **task context** is a process that runs a weave task body. `current_task()` reports it; the
 harness chain (done callbacks, backend bootstrap code) and testbench processes have none. Two classes
-of calls exist:
+of suspending calls exist:
 
 | Class | Members | Outside a task context |
 |---|---|---|
-| Leaf waits | `sleep`, `wait_until`, `Event::wait`, `Pulse::wait`, `sv::Edge::wait` | Allowed, as an **ownerless wait**: it suspends the process, is listed by `debug::snapshot().ownerless_waiters`, and only the overloads that take a duration can bound it. There is no task to cancel, so it cannot be cancelled. Called from inside a task, the same member is an owned wait and *is* cancellable. |
-| Event-backed primitives | `Lock::acquire`, `Condition::wait`, `Semaphore::acquire`, `Barrier::wait`, `Queue::put`/`get`/`join`, `gather` | Allowed by the same rule: their queueing path waits on an `Event`. Called outside a task the wait is ownerless and cannot be cancelled; inside a task it is cancellable at the blocking point. |
+| Suspending calls | `sleep`, `wait_until`, `Event::wait`, `Pulse::wait`, `sv::Edge::wait`, `Lock::acquire`, `Condition::wait`, `Semaphore::acquire`, `Barrier::wait`, `Queue::put`/`get`/`join`, `gather` | Allowed, as an **ownerless wait**: with no `TaskRecord` the process suspends at the shared blocking point, the wait is listed by `debug::snapshot().ownerless_waiters`, no cancellation can be delivered (there is no task to cancel), and only the overloads that take a duration can bound it. Called from inside a task, every one of them owns the wait and *is* cancellable there. |
 | Task-lifecycle calls | `Task::await`, `wait_for`, `timeout`, `wait`, `as_completed::next`, `TaskGroup::wait` | **Fatal.** They need a task to own the wait; the core prints `weave: fatal: ...` and ends the run. |
+
+There is no separate "leaf wait" class: every suspension ends in the same `Event`-based blocking
+point, so `sleep` and `Lock::acquire` differ in what they publish before suspending, not in how they
+suspend. The split above is by what a call needs from the caller's identity — nothing, or a
+`TaskRecord`.
 
 `create_task`, `Task::cancel`, the queries, `Event::set`/`clear`, `Pulse::fire`, `Lock::release`,
 `Semaphore::release`, `Barrier::abort`/`reset`, `Queue::shutdown`, `debug::snapshot` and
