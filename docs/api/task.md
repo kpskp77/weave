@@ -22,6 +22,7 @@ its *landing*. Combinators and `await` wait for landings, never for starts.
 | `current_task()` | no | — | never throws |
 | `create_task(name, body)` | no | — | — |
 | `sleep(d)` | yes, for `d` | yes | `CancelledError` |
+| `wait_until(time_point)` | yes, until deadline | yes | `CancelledError` |
 | `CancelledError` | — | — | a control signal, not a `Task` member |
 
 ## `Task`
@@ -150,6 +151,38 @@ polling loop; an implementation may not turn it into a no-op. A non-positive dur
 be cancelled. In an owning task, cancellation armed during the sleep is delivered as
 `CancelledError`.
 
+## `wait_until()`
+
+```cpp
+void wait_until(time_point deadline);
+```
+
+Suspends the caller until backend time reaches `deadline`. It is the absolute-deadline form of
+`sleep`: `wait_until(now() + d)` and `sleep(d)` land on the same tick. A deadline at or before
+`now()` returns **without suspending** — not even a zero-time yield. Use `sleep(0_fs)` when the intent
+is to hand control to another ready task.
+
+`wait_until` is the same kind of leaf wait as `sleep`: it is legal outside a task context, where it
+cannot be cancelled. For an owning task, a cancellation armed while it waits is delivered as
+`CancelledError` at this call.
+
+```cpp
+WEAVE_TEST(pacing_demo) {
+  const duration period = 100_ns;
+  const duration total = 8 * period;
+  const time_point deadline = now() + total;
+
+  int ticks = 0;
+  while (now() + period <= deadline) {
+    wait_until(now() + period);
+    ++ticks;
+  }
+
+  // Each iteration suspends for exactly one period: 800 ns / 100 ns = 8.
+  if (ticks != 8) throw std::logic_error("pacing_demo: expected 8 periods");
+}
+```
+
 ## `CancelledError`
 
 ```cpp
@@ -232,10 +265,16 @@ slow.await();             // throws CancelledError("shutdown")
 | `await()` | task CANCELLED | `CancelledError` |
 | `await()` | waiter cancelled | `CancelledError`; the awaited task is not cancelled |
 | `sleep()` | task cancelled while sleeping | `CancelledError` |
+| `wait_until()` | task cancelled while waiting | `CancelledError` (owning task only) |
 | `cancel()` | called on an already-terminal task | no effect |
+
+Under simulator frames — a blocking call made from inside an `import "DPI-C"` — the wait is still
+owned and cancellable, but the `CancelledError` must be caught before the import returns: no
+exception may leave an import. See [architecture](../architecture.md#suspension-outside-weave-foreign-blocking-and-ownerless-waits).
 
 ## Related
 
+- [Time](time.md) — `duration`, `time_point` and `now()`.
 - [Event](event.md) — ordering work without polling.
 - [Combinators](sync.md) — `gather`, `wait_for`, `TaskGroup` and their cancellation cascades.
 - [Diagnostics](debug.md) — `debug::snapshot()` reports what every task is blocked on.

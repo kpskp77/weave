@@ -24,8 +24,8 @@ section below the table.
 
 | Header | Public symbols | Reference |
 |---|---|---|
-| `<weave/time.hpp>` | `duration`, `time_point`, `now`, `wait_until`, `literals` | [Time](time.md) |
-| `<weave/task.hpp>` | `Task`, `create_task`, `current_task`, `sleep`, `CancelledError` | [Tasks](task.md) |
+| `<weave/time.hpp>` | `duration`, `time_point`, `now`, `literals` | [Time](time.md) |
+| `<weave/task.hpp>` | `Task`, `create_task`, `current_task`, `sleep`, `wait_until`, `CancelledError` | [Tasks](task.md) |
 | `<weave/event.hpp>` | `Event`, `Pulse` | [Event](event.md) |
 | `<weave/locks.hpp>` | `Lock`, `LockGuard`, `Condition` | [Lock](locks.md) |
 | `<weave/queue.hpp>` | `Queue<T>`, `LifoQueue<T>`, `PriorityQueue<T>`, `QueueEmpty`, `QueueFull`, `QueueShutDown` | [Queue](queue.md) |

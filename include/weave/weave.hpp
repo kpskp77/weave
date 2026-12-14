@@ -9,7 +9,7 @@
 // This header is the umbrella — depending on <weave/weave.hpp> alone yields the whole public
 // API. Header layering (dependencies point downwards):
 //   time.hpp     time representation (int64 femtoseconds + literals)
-//   task.hpp     task primitives (Task / create_task / sleep / CancelledError)
+//   task.hpp     task primitives (Task / create_task / sleep / wait_until / CancelledError)
 //   event.hpp    event primitives (Event / Pulse)
 //   sv.hpp       cross-language named edges (sv::Edge) — no dependencies
 //   debug.hpp    diagnostics (debug::snapshot / debug::dump) and the run's last resort

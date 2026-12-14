@@ -20,10 +20,9 @@ never crosses the API as a bare integer in an unknown unit.
 | `time_point` `+ -` and comparisons | no | — | `std::overflow_error` |
 | `time_point time_since_epoch()` | no | — | — |
 | `now()` | no | — | never throws |
-| `wait_until(time_point)` | yes | yes (owning task) | `CancelledError` |
 
-`wait_until` is a leaf wait: it may be called from an ownerless process (a testbench process) as
-well as from a task. An ownerless `wait_until` cannot be cancelled.
+This page covers time values and the clock; the suspending calls that use them are documented
+under [Tasks](task.md) (`sleep`, `wait_until`) and [Combinators](sync.md) (bounded waits).
 
 ## `duration`
 
@@ -144,20 +143,6 @@ same `now()`, because the simulator's time does not advance while the current pr
 the clock twice around a `sleep` observes the elapsed tick time, not the wall-clock time the host
 spent.
 
-## `wait_until()`
-
-```cpp
-void wait_until(time_point deadline);
-```
-
-Suspends the caller until backend time reaches `deadline`. It is the absolute-deadline form of
-`sleep`: `wait_until(now() + d)` and `sleep(d)` land on the same tick. A deadline at or before
-`now()` returns **without suspending** — not even a zero-time yield. Use `sleep(0_fs)` when the intent
-is to hand control to another ready task.
-
-`wait_until` is event-based and a leaf wait, so it is legal outside a task context. For an owning
-task, a cancellation armed while it waits is delivered as `CancelledError` at this call.
-
 ## Example
 
 ```cpp
@@ -168,21 +153,20 @@ task, a cancellation armed while it waits is delivered as `CancelledError` at th
 using namespace weave;
 using namespace weave::literals;
 
-WEAVE_TEST(pacing_demo) {
+WEAVE_TEST(time_demo) {
   const duration period = 100_ns;
   const duration total = 8 * period;
 
   // A deadline is a time_point, not a duration.
-  const time_point deadline = now() + total;
+  const time_point start = now();
+  const time_point deadline = start + total;
 
-  int ticks = 0;
-  while (now() + period <= deadline) {
-    wait_until(now() + period);
-    ++ticks;
+  if (deadline - start != total) {
+    throw std::logic_error("time_demo: deadline arithmetic drifted");
   }
-
-  // Each iteration suspends for exactly one period: 800 ns / 100 ns = 8.
-  if (ticks != 8) throw std::logic_error("pacing_demo: expected 8 periods");
+  if (now() < start) {
+    throw std::logic_error("time_demo: clock moved backwards");
+  }
 }
 ```
 
@@ -193,14 +177,9 @@ WEAVE_TEST(pacing_demo) {
 | `duration` arithmetic | result outside `int64` femtoseconds | `std::overflow_error` |
 | `duration` division | divisor `0` | `std::domain_error` |
 | `duration` literal | value outside `int64` femtoseconds | compile error |
-| `wait_until` | task cancelled while waiting | `CancelledError` (owning task only) |
-
-Under simulator frames — a blocking call made from inside an `import "DPI-C"` — the wait is still
-owned and cancellable, but the `CancelledError` must be caught before the import returns: no
-exception may leave an import. See [architecture](../architecture.md#suspension-outside-weave-foreign-blocking-and-ownerless-waits).
 
 ## Related
 
-- [Tasks](task.md) — `sleep`, cancellation and terminal states.
+- [Tasks](task.md) — `sleep`, `wait_until`, cancellation and terminal states.
 - [Concepts: time](../concepts.md#time-is-simulation-time) — the model behind simulation time.
 - [asyncio](../asyncio.md) — `loop.time()` and `loop.call_at` correspondence.

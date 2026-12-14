@@ -22,6 +22,7 @@
 | `current_task()` | 否 | — | 不抛异常 |
 | `create_task(name, body)` | 否 | — | — |
 | `sleep(d)` | 是，持续 `d` | 是 | `CancelledError` |
+| `wait_until(time_point)` | 是，到截止时刻 | 是 | `CancelledError` |
 | `CancelledError` | — | — | 控制信号，不是 `Task` 的成员 |
 
 ## `Task`
@@ -134,8 +135,38 @@ void sleep(duration t);
 运行，时钟却不前进。轮询循环要写得公平就该用它，实现不得把它变成空操作。非正的 duration 按
 `0` tick 处理，仍让出一次。
 
-`sleep` 是叶子等待：任务上下文之外（testbench 进程）也允许调用，只是那里取消不了。在拥有它的
-任务里，睡眠期间置位的取消会在这次调用处抛 `CancelledError`。
+`sleep` 是叶子等待：任务上下文之外（testbench 进程）也允许调用，只是那里取消不了。
+任务有主时，睡眠期间置位的取消就在这里以 `CancelledError` 抛出。
+
+## `wait_until()`
+
+```cpp
+void wait_until(time_point deadline);
+```
+
+挂起调用者，直到后端时间走到 `deadline`。它是 `sleep` 的绝对时刻形式：`wait_until(now() + d)`
+与 `sleep(d)` 落在同一个 tick。截止时间等于或早于 `now()` 时**不挂起**，连零时长让出都没有。
+想让别的就绪任务先跑，写 `sleep(0_fs)`。
+
+`wait_until` 和 `sleep` 一样是叶子等待：任务上下文之外（testbench 进程）也能调用，只是那里
+取消不了。任务有主时，等待期间置位的取消就在这里以 `CancelledError` 抛出。
+
+```cpp
+WEAVE_TEST(pacing_demo) {
+  const duration period = 100_ns;
+  const duration total = 8 * period;
+  const time_point deadline = now() + total;
+
+  int ticks = 0;
+  while (now() + period <= deadline) {
+    wait_until(now() + period);
+    ++ticks;
+  }
+
+  // 每轮正好挂起一个周期：800 ns / 100 ns = 8。
+  if (ticks != 8) throw std::logic_error("pacing_demo: expected 8 periods");
+}
+```
 
 ## `CancelledError`
 
@@ -221,10 +252,16 @@ try {
 | `await()` | 任务 CANCELLED | `CancelledError` |
 | `await()` | 等待方被取消 | `CancelledError`；被等待任务不取消 |
 | `sleep()` | 睡眠期间任务被取消 | `CancelledError` |
+| `wait_until()` | 等待期间任务被取消 | `CancelledError`（仅限有主任务） |
 | `cancel()` | 任务已到终态 | 无效果 |
+
+在 `import "DPI-C"` 里发起阻塞调用时，挂起点落在仿真器栈帧里。这次等待仍有归属，也仍可
+取消，但必须在 import 返回前接住 `CancelledError`：异常不许穿过 import。参见
+[架构](../architecture.md#weave-管不到的挂起外部阻塞与无主等待)。
 
 ## 相关
 
+- [Time](time.md)：`duration`、`time_point` 与 `now()`。
 - [Event](event.md)：不靠轮询安排顺序。
 - [Combinators](sync.md)：`gather`、`wait_for`、`TaskGroup` 及其取消级联。
 - [Diagnostics](debug.md)：`debug::snapshot()` 报告每个任务卡在什么上。

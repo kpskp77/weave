@@ -19,10 +19,9 @@ weave 的仿真时间一律用有符号 64 位整数计**飞秒**。`duration` �
 | `time_point` 的 `+ -` 与比较 | 否 | — | `std::overflow_error` |
 | `time_point::time_since_epoch()` | 否 | — | — |
 | `now()` | 否 | — | 不抛异常 |
-| `wait_until(time_point)` | 是 | 是（有主任务） | `CancelledError` |
 
-`wait_until` 是叶子等待。任务能调用它，无主进程（testbench 进程）也能调用。无主的那次等待
-取消不了。
+本页只讲时间值和时钟。挂起调用分属 [Tasks](task.md)（`sleep`、`wait_until`）和
+[Combinators](sync.md)（带界的等待）两页。
 
 ## `duration`
 
@@ -135,19 +134,6 @@ time_point now() noexcept;
 语句读到同一个 `now()`。在 `sleep` 两侧各读一次，读到的是流逝的 tick 时间，不是宿主花掉的
 墙上时间。
 
-## `wait_until()`
-
-```cpp
-void wait_until(time_point deadline);
-```
-
-挂起调用者，直到后端时间走到 `deadline`。它是 `sleep` 的绝对时刻形式：`wait_until(now() + d)`
-与 `sleep(d)` 落在同一个 tick。截止时间等于或早于 `now()` 时**不挂起**，连零时长让出都没有。
-想让别的就绪任务先跑，写 `sleep(0_fs)`。
-
-`wait_until` 基于事件，是叶子等待，没有任务上下文也能调用。有主任务时，等待期间来的取消
-就在这次调用抛出 `CancelledError`。
-
 ## 示例
 
 ```cpp
@@ -158,21 +144,20 @@ void wait_until(time_point deadline);
 using namespace weave;
 using namespace weave::literals;
 
-WEAVE_TEST(pacing_demo) {
+WEAVE_TEST(time_demo) {
   const duration period = 100_ns;
   const duration total = 8 * period;
 
   // 截止时间是 time_point，不是 duration。
-  const time_point deadline = now() + total;
+  const time_point start = now();
+  const time_point deadline = start + total;
 
-  int ticks = 0;
-  while (now() + period <= deadline) {
-    wait_until(now() + period);
-    ++ticks;
+  if (deadline - start != total) {
+    throw std::logic_error("time_demo: deadline arithmetic drifted");
   }
-
-  // 每轮正好挂起一个周期：800 ns / 100 ns = 8。
-  if (ticks != 8) throw std::logic_error("pacing_demo: expected 8 periods");
+  if (now() < start) {
+    throw std::logic_error("time_demo: clock moved backwards");
+  }
 }
 ```
 
@@ -183,14 +168,9 @@ WEAVE_TEST(pacing_demo) {
 | `duration` 算术 | 结果超出 `int64` 飞秒 | `std::overflow_error` |
 | `duration` 除法 | 除数为 `0` | `std::domain_error` |
 | `duration` 字面量 | 数值超出 `int64` 飞秒 | 编译错误 |
-| `wait_until` | 等待期间任务被取消 | `CancelledError` |
-
-挂起点落在仿真器栈帧里时（例如在 `import "DPI-C"` 内部发起阻塞调用），这次等待仍有归属，也
-仍可取消，但 `CancelledError` 必须在 import 返回前接住：异常不许穿过 import。参见
-[架构](../architecture.md#weave-管不到的挂起外部阻塞与无主等待)。
 
 ## 相关
 
-- [Tasks](task.md)：`sleep`、取消与终态。
+- [Tasks](task.md)：`sleep`、`wait_until`、取消与终态。
 - [概念：仿真时间](../concepts.md#时间一律是仿真时间)：时间模型。
 - [asyncio](../asyncio.md)：与 `loop.time()`、`loop.call_at` 的对应关系。

@@ -83,10 +83,10 @@ static_assert(std::is_nothrow_copy_constructible_v<CancelledError> &&
 // A wait that can never be satisfied because the waiter is part of what it waits for is *not* an
 // exception: only the edges visible in the core are diagnosable — `Task::await()` on itself,
 // `TaskGroup::wait()` called from one of the group's own children, and `shield()` on the running
-// task — because those are the only "who waits for whom" relations the bookkeeping knows. A cycle through Event set/wait (who will
-// set the event this task is blocked on) is not expressible in the API surface, so it is not
-// diagnosed: that hang has to be surveyed instead (debug::snapshot(), see docs/architecture.md,
-// "Deadlock diagnostics").
+// task — because those are the only "who waits for whom" relations the bookkeeping knows. A cycle
+// through Event set/wait (who will set the event this task is blocked on) is not expressible in the
+// API surface, so it is not diagnosed: that hang has to be surveyed instead (debug::snapshot(), see
+// docs/architecture.md, "Deadlock diagnostics").
 //
 // Such a violation ends the simulation on the spot (detail::fatal_report → port::fatal). There
 // is deliberately no exception type for it: a `catch (...)` anywhere in user code could swallow the
@@ -176,5 +176,13 @@ Task create_task(std::string name, F&& body) {
 // not advance. The hand-over is not optional bookkeeping — it is what makes a pure-yield loop fair;
 // an implementation may not turn it into a no-op.
 void sleep(duration t);
+
+// Suspends until backend time reaches `deadline` (≡ asyncio `loop.call_at`; the equivalent delay
+// form is `sleep(max(0, deadline - now()))`). A deadline at or before now() returns **without
+// suspending** — not even a 0-tick yield: there is nothing to wait for, and a caller that wants to
+// yield must say `sleep(0_fs)`. It is the deadline form of `sleep`, so it shares sleep's context
+// rules: an event-based wait, usable outside a task body, where the deadline is the only way to
+// leave it. `now()` is callable from anywhere.
+void wait_until(time_point deadline);
 
 }  // namespace weave

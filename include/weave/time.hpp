@@ -265,14 +265,6 @@ constexpr bool operator>=(time_point lhs, time_point rhs) {
 // Never suspends, so it is callable from any context.
 time_point now() noexcept;
 
-// Suspends until backend time reaches `deadline` (≡ asyncio `loop.call_at`; the equivalent delay
-// form is `sleep(max(0, deadline - now()))`). A deadline at or before now() returns **without
-// suspending** — not even a 0-tick yield: there is nothing to wait for, and a caller that wants to
-// yield must say `sleep(0_fs)`. It is the deadline form of `sleep`, so it shares sleep's context
-// rules: an event-based wait, usable outside a task body, where the deadline is the only way to
-// leave it. `now()` is callable from anywhere.
-void wait_until(time_point deadline);
-
 namespace literals {
 constexpr duration operator""_fs(unsigned long long v) {
   return duration(detail::fs_scaled(v, 1));

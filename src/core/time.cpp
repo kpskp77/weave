@@ -3,7 +3,6 @@
 // clock query. The tick rate comes from the port contract and is backend-agnostic.
 
 #include <cstdint>
-#include <weave/task.hpp>  // sleep (wait_until) — time.hpp itself stays below task.hpp
 #include <weave/time.hpp>
 
 #include "port.hpp"
@@ -57,14 +56,6 @@ time_point now() noexcept {
     // Query unavailable: keep the last observed time (no exception may cross a DPI boundary).
   }
   return time_point(detail::from_ticks(last));
-}
-
-void wait_until(time_point deadline) {
-  const duration remaining = deadline - now();
-  // Explicit early return rather than relying on to_ticks' 0-clamp: sleep(0) is a real yield, while
-  // an expired deadline must not suspend at all.
-  if (remaining.count() <= 0) return;
-  sleep(remaining);
 }
 
 }  // namespace weave

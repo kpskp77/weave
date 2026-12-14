@@ -281,6 +281,14 @@ void sleep(duration t) {
   detail::backend_wait(-1, detail::to_ticks(t), detail::Ownerless::Allow, "sleep");
 }
 
+void wait_until(time_point deadline) {
+  const duration remaining = deadline - now();
+  // Explicit early return rather than relying on to_ticks' 0-clamp: sleep(0) is a real yield, while
+  // an expired deadline must not suspend at all.
+  if (remaining.count() <= 0) return;
+  sleep(remaining);
+}
+
 std::optional<Task> current_task() noexcept {
   // record()/task_from_id() throw on an id that is out of range; the identity is only set to a live
   // id, so this is unreachable, but "never throws" is part of the contract here.
