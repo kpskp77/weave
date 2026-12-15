@@ -121,7 +121,7 @@ public:
   // Reached any terminal state (DONE / FAILED / CANCELLED), matching asyncio.Task.done()
   [[nodiscard]] bool done() const;
   [[nodiscard]] bool cancelled() const;
-  [[nodiscard]] bool valid() const noexcept { return id_ >= 0; }
+  [[nodiscard]] bool valid() const noexcept { return id_ > 0; }
   const std::string& get_name() const;  // Matches asyncio.Task.get_name()
 
   // Cooperative cancellation (matching asyncio Task.cancel(msg), Python 3.9+):

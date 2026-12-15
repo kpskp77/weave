@@ -53,7 +53,7 @@ class Task {
 monotonically increasing from `1`, never recycled, and equal to the id printed by the backend trace
 and by `debug::snapshot()`. `-1` means "no task" (a default-constructed handle or
 `current_task()`'s `nullopt` case). `id()` is a diagnostic identity, not a scheduling priority, and
-carries no behavioural meaning. `valid()` is exactly `id() >= 0`.
+carries no behavioural meaning. `valid()` is exactly `id() > 0` (equivalently `id() >= 1`).
 
 ### `done()`, `cancelled()`
 
@@ -258,7 +258,7 @@ slow.await();             // throws CancelledError("shutdown")
 
 | Operation | Condition | Result |
 |---|---|---|
-| any member except `id()`/`valid()` | invalid handle (`id() < 0`) | `std::logic_error` |
+| any member except `id()`/`valid()` | invalid handle (`id() < 1`) | `std::logic_error` |
 | `await()` | called outside a task context | run ends via the fatal path |
 | `await()` | called on the current task | run ends via the fatal path |
 | `await()` | task FAILED | rethrows the task's exception |
