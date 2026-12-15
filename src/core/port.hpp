@@ -68,10 +68,10 @@ std::int64_t now_ticks();
 // answerable before the simulation starts (0).
 //
 // Per process, not per C++ stack: a slice of another task suspending in its own process must never
-// clobber this one, whereas a nested body on this very stack is handled by the core's
-// save/restore of the return value. Across a cross-language callback the two answers differ — the
-// C++ stack belongs to the caller, the identity to the process — and only the backend can tell
-// them apart, which is why the identity lives here and not in core bookkeeping.
+// clobber this one, and every task body is dispatched in a freshly spawned process (port::spawn)
+// that starts with no identity. Across a cross-language callback the two answers differ — the C++
+// stack belongs to the caller, the identity to the process — and only the backend can tell them
+// apart, which is why the identity lives here and not in core bookkeeping.
 int owner_task();
 
 // Publishes owner_task's value; 0 clears it. Called by the core's dispatch entry (weave_task_main_)

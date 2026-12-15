@@ -295,9 +295,9 @@ Related hygiene: the identity of the executing task is kept **per simulation pro
 (`port::owner_task`), not in a core global. A task suspended in its own process therefore cannot
 disturb the identity of a process that called into C++ from simulation code — a testbench calling a
 library export while another task is frozen used to see whatever task suspended last. The dispatch
-entry publishes the identity around the body (`port::set_owner_task`, saving the previous value so a
-body nested on the same stack gives it back) and clears it before done callbacks run, so
-`current_task()` means "the task executing right now" and returns `nullopt` outside a body. Leaf waits and synchronization composite waits
+entry publishes the identity around the body in the task's own freshly spawned process
+(`port::set_owner_task`) and clears it before done callbacks run, so `current_task()` means "the task
+executing right now" and returns `nullopt` outside a body. Leaf waits and synchronization composite waits
 (`sleep`, `wait_until`, `Event`/`Pulse`/`sv::Edge` waits, `gather`, `Lock`, `Semaphore`, `Barrier`,
 `Queue`, `Condition`) are allowed to run with no identity at all: it becomes a plain
 backend wait with no cancel leg, and it appears in the snapshot's ownerless list instead of the

@@ -232,9 +232,8 @@ C++ exceptions shall not propagate out of any imported subroutine.
 相关的一致性规则：执行中任务的身份由**后端按仿真进程**保存（`port::owner_task`），不是核心里的
 全局变量。所以一个在自己进程里挂起的任务，干扰不到“从仿真代码回调进 C++ 的那个进程”的身份——过去
 testbench 调用库的导出函数、同时另一个任务正处于冻结状态时，它看到的是最后挂起的那个任务。派发
-入口在任务体前后写入身份（`port::set_owner_task`，并保存旧值，好让同一栈上嵌套的任务体结束后原样
-归还），并在 done 回调运行前清空，因此 `current_task()` 的含义就是此刻正在执行的任务，任务上下文
-之外返回 `nullopt`。叶子等待和同步类组合等待（`sleep`、`wait_until`、`Event`/`Pulse`/`sv::Edge` 等待、
+入口在任务自己新创建的仿真进程里为任务体写入身份（`port::set_owner_task`），并在 done 回调运行前
+清空，因此 `current_task()` 的含义就是此刻正在执行的任务，任务上下文之外返回 `nullopt`。叶子等待和同步类组合等待（`sleep`、`wait_until`、`Event`/`Pulse`/`sv::Edge` 等待、
 `gather`、`Lock`、`Semaphore`、`Barrier`、`Queue`、`Condition`）允许完全没有身份地运行：它退化成
 一次普通后端等待，没有取消通道，在快照里记入无主列表，而不是任务等待图。上文的
 任务生命周期类组合等待在这里终止运行。
