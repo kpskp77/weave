@@ -20,7 +20,7 @@ WEAVE_TEST(first_test) {
 }
 ```
 
-预期结果：后端的引导入口会打印 PASSED。SystemC 的入口是
+预期结果：根任务落地时整轮打印 `WEAVE TEST PASSED`。SystemC 的入口是
 `int sc_main(int, char**) { return weave::sc::run(); }`；SVDPI 下则让 testbench 编译
 `sv/weave_pkg.sv`，再调用 `weave_run(status)`。
 

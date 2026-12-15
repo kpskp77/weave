@@ -81,8 +81,9 @@ std::vector<UnretrievedFailure> take_unretrieved_failures();
 Returns every FAILED task whose exception has never been retrieved — awaited, gathered, or collected
 by a combinator — nor reported before, and marks each as reported, so the report fires at most once
 per task. This is the analogue of asyncio's "Task exception was never retrieved" warning. The
-registered-test driver calls it after every test and prints the entries, so a failing task that
-nobody awaits shows up exactly once, between that test's `[PASS]`/`[FAIL]` line and the next test's.
+registered-test driver calls it after every test and logs the entries through `simlog`
+(`"weave.registry"`, warning), so a failing task that nobody awaits shows up exactly once, between
+that test's `[PASS]`/`[FAIL]` line and the next test's.
 Reporting is **warning-only**: it does not fail the run.
 
 The walk is pure bookkeeping: no suspension, no task context needed, no simulation state touched.

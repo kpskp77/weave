@@ -17,8 +17,9 @@
 //   #include <weave/weave.hpp>
 //   extern "C" int sc_main(int, char**);
 //   extern "C" int sc_main(int, char**) { return weave::sc::run(); }
-//   // run() spawns the root task and the reporting process: on a terminal state it prints
-//   // PASSED/FAILED, sc_start() runs until sc_stop(), and root_status() becomes the exit code
+//   // run() spawns the root task and the stop process: the core prints PASSED/FAILED when the
+//   // root task reaches a terminal state, sc_start() runs until sc_stop(), and root_status()
+//   // becomes the exit code
 //
 // Verified on xmake-repo SystemC 3.0.2 on a real kernel; interface behaviour mirrors
 // sv/weave_pkg.sv.
@@ -30,7 +31,6 @@
 #endif
 
 #include <cstdint>
-#include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <memory>
@@ -190,24 +190,18 @@ namespace sc {
 int run() {
   const int done_ev = detail::run_registered_test();
   if (done_ev < 0) return -1;
-  // Reporting process: waits for the root task's terminal state, prints the result and stops the
-  // simulation. sc_event has no memory: if the root task is already terminal
-  // before the reporting process's first wait (e.g. the first test fails at delta 0), the delta
-  // notification would be missed — so check the state first and only wait when it is not terminal;
-  // no other process can interleave between the state check and the wait (single active process),
-  // so there is no race.
+  // Stop process: waits for the root task's terminal state and stops the simulation (the core's
+  // landing-path report prints the result line). sc_event has no memory: if the root task is
+  // already terminal before this process's first wait (e.g. the first test fails at delta 0), the
+  // delta notification would be missed — so check the state first and only wait when it is not
+  // terminal; no other process can interleave between the state check and the wait (single active
+  // process), so there is no race.
   sc_core::sc_spawn([done_ev] {
     while (detail::root_status() < 0) sc_core::wait(event_by_id(done_ev));
-    const int st = detail::root_status();
-    if (st == 0)
-      std::printf("WEAVE TEST PASSED\n");
-    else
-      std::printf("WEAVE TEST FAILED (status=%d)\n", st);
-    std::fflush(stdout);
     sc_core::sc_stop();
   });
-  sc_core::sc_start();  // Runs until sc_stop (called by the reporting process on the root's
-                        // terminal state)
+  sc_core::sc_start();  // Runs until sc_stop (called by the stop process on the root's terminal
+                        // state)
   return detail::root_status();
 }
 

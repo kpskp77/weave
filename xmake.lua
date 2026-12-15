@@ -299,8 +299,9 @@ end)
 -- ── examples payloads (examples/; run by just example-all) ─────────────────────
 
 -- The example regression is built the way a **user** would: only examples/*.cpp are compiled, the
--- example code may use nothing but the public API in include/weave/, and it links libweave.so via
--- add_deps("weave") (never inlining core sources), so it genuinely crosses the DSO boundary. Both
+-- example code may use only weave's public API (include/weave/) plus the public simlog dependency
+-- inherited from weave, and it links libweave.so via add_deps("weave") (never inlining core sources),
+-- so it genuinely crosses the DSO boundary. Both
 -- forms are always defined (not gated on --backend): just example-all switches configurations
 -- within a single recipe (xmake f between the two runs), so both target definitions must be
 -- resolvable regardless of the current --backend.

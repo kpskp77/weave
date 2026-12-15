@@ -3,11 +3,12 @@
 // thrown as an ExceptionGroup once all of them have landed; an outer cancellation cascade-cancels
 // every child.
 
-#include <cstdio>
 #include <exception>
 #include <stdexcept>
 #include <string>
 #include <weave/weave.hpp>
+
+#include "demo_log.hpp"
 
 using namespace weave;
 using namespace weave::literals;
@@ -19,7 +20,7 @@ WEAVE_TEST(taskgroup_demo) {
     tg.create_task("tg_fast", [] { sleep(10_ns); });
     tg.create_task("tg_slow", [] { sleep(20_ns); });
     tg.wait();  // Returns only after both have finished
-    std::printf("[taskgroup_demo] all children done\n");
+    weave_demo::log()->info("[taskgroup_demo] all children done");
   }
 
   // ── failure path: the first failure cancels siblings, and wait()
@@ -43,7 +44,7 @@ WEAVE_TEST(taskgroup_demo) {
     }
     if (!victim.cancelled())
       throw std::logic_error("taskgroup_demo: siblings must be cancelled on failure");
-    std::printf("[taskgroup_demo] failure cascaded to siblings\n");
+    weave_demo::log()->info("[taskgroup_demo] failure cascaded to siblings");
   }
 
   // ── outer cancellation: the caller of wait() is cancelled → cascade
@@ -69,6 +70,6 @@ WEAVE_TEST(taskgroup_demo) {
     }
     if (!a.cancelled() || !b.cancelled())
       throw std::logic_error("taskgroup_demo: outer cancel must cascade to all children");
-    std::printf("[taskgroup_demo] outer cancel cascaded\n");
+    weave_demo::log()->info("[taskgroup_demo] outer cancel cascaded");
   }
 }

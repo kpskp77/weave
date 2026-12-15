@@ -4,10 +4,11 @@
 // Isolated usage of each primitive is spread across this directory by domain; a typical
 // end-to-end test lives in demo_test.cpp.
 
-#include <cstdio>
 #include <stdexcept>
 #include <string>
 #include <weave/weave.hpp>
+
+#include "demo_log.hpp"
 
 using namespace weave;
 using namespace weave::literals;
@@ -99,5 +100,5 @@ WEAVE_TEST(task_demo) {
   if (!stubborn.done() || stubborn.cancelled())
     throw std::logic_error("task_demo: swallowed cancel must end DONE");
 
-  std::printf("[task_demo] create_task / await / sleep / cancel ok\n");
+  weave_demo::log()->info("[task_demo] create_task / await / sleep / cancel ok");
 }

@@ -20,7 +20,8 @@ WEAVE_TEST(first_test) {
 }
 ```
 
-Success looks like: the backend bootstrap reports PASSED. Under SystemC the entry point is
+Success looks like: the run prints `WEAVE TEST PASSED` when the root task lands. Under SystemC the
+entry point is
 `int sc_main(int, char**) { return weave::sc::run(); }`; under SVDPI your testbench compiles
 `sv/weave_pkg.sv` and calls `weave_run(status)`.
 

@@ -18,17 +18,18 @@
 // Assertion bodies stay in tests/ (see AGENTS.md); the backend entry points are sc_main.cpp and
 // sv/weave_pkg.sv + tests/weave_tb.sv.
 
-#include <cstdio>
 #include <stdexcept>
 #include <weave/weave.hpp>
+
+#include "test_log.hpp"
 
 using weave::current_task;
 
 WEAVE_TEST(fatal_user_semantics) {
   if (!current_task())
     throw std::logic_error("case1: no task context (a test body always runs inside a task)");
-  std::printf("[fatal-user] about to end the run through weave::fatal: it must not return\n");
-  std::fflush(stdout);
+  weave_test::log()->info(
+      "[fatal-user] about to end the run through weave::fatal: it must not return");
   weave::fatal("caller gave up: the retry loop never converged");
   // Unreachable when the contract holds: fatal ends the simulation instead of unwinding, so a
   // caller cannot catch it. Reaching this line means the entry degraded into an ordinary

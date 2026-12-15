@@ -97,14 +97,15 @@ task automatic weave_run(output int status);
 ```
 
 testbench 唯一要调的入口。它先引导 C++：创建根任务并 spawn，由根任务跑已注册的测试。随后挂起本进
-程，直到根任务进入终态，再报告落地结果：`0` 通过、`1` 失败、`2` 被取消，与 `weave::sc::run()` 返回
-的三个值一致。
+程，直到根任务进入终态，再交回落地状态：`0` 通过、`1` 失败、`2` 被取消，与 `weave::sc::run()` 返回
+的三个值一致。结果行（`WEAVE TEST PASSED` / `WEAVE TEST FAILED (status=N)`）由库在根任务落地时
+自己打印，两个后端输出相同；testbench 只检查 `status`。
 
 ```systemverilog
 initial begin
   automatic int status;
   weave_run(status);
-  if (status != 0) $fatal(1, "WEAVE TEST FAILED (status=%0d)", status);
+  if (status != 0) $fatal(1);
 end
 ```
 

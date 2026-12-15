@@ -55,12 +55,15 @@ bool register_test(std::string name, test_fn fn);
 这合法；它的失败由那条“异常从未被取走”的告警报告（见下），不由创建它的测试报告。写测试时，
 让每个子任务都被 await，或者全部收干净。
 
-每个测试结束后，根任务调用 `debug::take_unretrieved_failures()`，为每个 FAILED
-且异常无人取走的任务打印一行 `[WARN]`：
+每个测试结束后，根任务调用 `debug::take_unretrieved_failures()`，为每个 FAILED 且异常无人取走的任务
+写一行 `[WARN]`：
 
 ```text
-[WARN] task 7 'worker': exception was never retrieved: boom
+[           0 ps][weave.registry][warning] [WARN] task 7 'worker': exception was never retrieved: boom
 ```
+
+所有结果输出都走 `simlog`：`[PASS]`/`[FAIL]` 和套件汇总用 `weave.test`，`[WARN]` 和整轮结论行用
+`weave.registry`。因此 `SIMLOG_LEVEL` 跟管其他诊断一样管它们。
 
 跟 asyncio 的告警一样，这**不**会让整轮失败。告警写出任务名和 `what()`；一个失败又没人 await
 的任务只出现一次，夹在创建它的那个测试的 `[PASS]`/`[FAIL]` 行与下一个测试的输出之间。
@@ -138,8 +141,9 @@ xmake f --backend=svdpi
 xmake run weave_smoke_svdpi_vcs
 ```
 
-协议层面的结果就是上面的进程退出码。`[PASS]`/`[FAIL]` 两行由套件自己的 case 打印，`WEAVE_TEST`
-本身不打印。
+协议层面的结果就是上面的进程退出码。`[PASS]`/`[FAIL]` 两行由套件自己的 case 写进日志，`WEAVE_TEST`
+本身不输出。整轮的结论行——`WEAVE TEST PASSED`，或带上根状态的 `WEAVE TEST FAILED (status=N)`
+——由库在根任务落地时经 `simlog` 写出，两个后端输出相同。
 
 ## 失败
 

@@ -6,9 +6,10 @@
 // Synchronisation relies entirely on event passing, and nothing assumes "what should happen after
 // sleeping this long".
 
-#include <cstdio>
 #include <stdexcept>
 #include <weave/weave.hpp>
+
+#include "demo_log.hpp"
 
 using namespace weave;
 using namespace weave::literals;
@@ -20,10 +21,10 @@ WEAVE_TEST(semaphore_demo) {
     {
       SemaphoreGuard g(s);
       if (!s.locked()) throw std::logic_error("semaphore_demo: guard must hold the permit");
-      std::printf("[semaphore_demo] inside guarded section\n");
+      weave_demo::log()->info("[semaphore_demo] inside guarded section");
     }
     if (s.locked()) throw std::logic_error("semaphore_demo: guard must release at scope exit");
-    std::printf("[semaphore_demo] SemaphoreGuard released at scope exit\n");
+    weave_demo::log()->info("[semaphore_demo] SemaphoreGuard released at scope exit");
   }
 
   // ── counting exclusion: a and b hold permits simultaneously (2 permits),
@@ -38,7 +39,7 @@ WEAVE_TEST(semaphore_demo) {
       s.acquire();
       ++depth;
       max_depth = depth > max_depth ? depth : max_depth;
-      std::printf("[semaphore_demo] %s in critical section (depth=%d)\n", name, depth);
+      weave_demo::log()->info("[semaphore_demo] {} in critical section (depth={})", name, depth);
       sleep(0_fs);  // Yield: give other tasks a chance to compete
       --depth;
       s.release();
@@ -51,7 +52,7 @@ WEAVE_TEST(semaphore_demo) {
     auto c = create_task("sem_c", [&] { worker("c", &a_in); });
     gather(a, b, c);
     if (max_depth != 2) throw std::logic_error("semaphore_demo: depth exceeded permit count");
-    std::printf("[semaphore_demo] counting ok: max depth == permit count\n");
+    weave_demo::log()->info("[semaphore_demo] counting ok: max depth == permit count");
   }
 
   // ── BoundedSemaphore: an over-bound release throws (≡ asyncio's ValueError) ──
@@ -66,7 +67,7 @@ WEAVE_TEST(semaphore_demo) {
       threw = true;
     }
     if (!threw) throw std::logic_error("semaphore_demo: over-release must throw");
-    std::printf("[semaphore_demo] BoundedSemaphore over-release rejected\n");
+    weave_demo::log()->info("[semaphore_demo] BoundedSemaphore over-release rejected");
   }
 
   // ── a queued waiter is cancelled: the permit stays in the semaphore ───
@@ -79,7 +80,7 @@ WEAVE_TEST(semaphore_demo) {
       try {
         s.acquire();
       } catch (const CancelledError&) {
-        std::printf("[semaphore_demo] waiter cancelled while queued\n");
+        weave_demo::log()->info("[semaphore_demo] waiter cancelled while queued");
         throw;  // Keep propagating (swallowing it would wrongly end the task as DONE)
       }
     });
@@ -93,6 +94,7 @@ WEAVE_TEST(semaphore_demo) {
     if (!s.locked())
       throw std::logic_error("semaphore_demo: permit must not leak with the cancelled waiter");
     s.release();  // The permit is still there: releasing makes the semaphore idle again
-    std::printf("[semaphore_demo] cancel while queued keeps the permit in the semaphore\n");
+    weave_demo::log()->info(
+        "[semaphore_demo] cancel while queued keeps the permit in the semaphore");
   }
 }

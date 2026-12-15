@@ -11,7 +11,6 @@
 // $time == 0). The measured time is printed for diagnosis.
 
 #include <chrono>
-#include <cstdio>
 #include <stdexcept>
 #include <string>
 #include <vector>
@@ -52,7 +51,7 @@ WEAVE_TEST(performance_semantics) {
     }
     tg.wait();
     const long ms = elapsed_ms(t0);
-    std::printf("[perf] staggered_timeouts: %ld ms\n", ms);
+    weave_test::log()->info("[perf] staggered_timeouts: {} ms", ms);
     if (ms > kBudgetMs) budget_fail("staggered_timeouts", ms, kBudgetMs);
   });
 
@@ -75,7 +74,7 @@ WEAVE_TEST(performance_semantics) {
     ev.set();            // one set() releases all kN waiters
     tg.wait();
     const long ms = elapsed_ms(t0);
-    std::printf("[perf] shared_event_wake: %ld ms\n", ms);
+    weave_test::log()->info("[perf] shared_event_wake: {} ms", ms);
     if (ms > kBudgetMs) budget_fail("shared_event_wake", ms, kBudgetMs);
   });
 
@@ -99,7 +98,7 @@ WEAVE_TEST(performance_semantics) {
     for (int i = 0; i < kN; i++) evs[i].set();  // trigger each event while all waiters are alive
     tg.wait();
     const long ms = elapsed_ms(t0);
-    std::printf("[perf] sequential_triggers: %ld ms\n", ms);
+    weave_test::log()->info("[perf] sequential_triggers: {} ms", ms);
     if (ms > kBudgetMs) budget_fail("sequential_triggers", ms, kBudgetMs);
   });
 

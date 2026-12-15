@@ -78,8 +78,9 @@ std::vector<UnretrievedFailure> take_unretrieved_failures();
 组合子收走。它返回这些任务，同时把每个任务标记为已报告，所以同一个任务最多报告一次。这就是
 asyncio 那句
 "Task exception was never retrieved" 告警的对应物。
-注册测试的驱动在每个测试结束后调用它并打印结果，一个失败又无人 await 的任务因此只出现一次，
-位置在它所属测试的 `[PASS]`/`[FAIL]` 行与下一个测试之间。**报告只是告警**：整轮不会因此失败。
+注册测试的驱动在每个测试结束后调用它，并经 `simlog`（`"weave.registry"`，warning）写出结果。
+一个失败又无人 await 的任务因此只出现一次，位置在它所属测试的 `[PASS]`/`[FAIL]` 行与下一个测试之间。
+**报告只是告警**：整轮不会因此失败。
 
 这次遍历只做任务簿记：不挂起，不需要任务上下文，也不碰仿真状态。
 

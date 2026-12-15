@@ -178,7 +178,7 @@ xmake 目标都调它，彼此只有 payload 与判定方向不同：
 #include <weave/weave.hpp>
 extern "C" int sc_main(int, char**);
 extern "C" int sc_main(int, char**) { return weave::sc::run(); }
-// run()：spawn 根任务与汇报进程 → 一直 sc_start() 到 sc_stop()
+// run()：spawn 根任务与停机进程 → 一直 sc_start() 到 sc_stop()；根任务落地时由 core 打印 PASSED/FAILED
 // → 把 root_status() 作为进程退出码返回；如果你的目标平台上 SystemC 使用 C++ 链接，去掉 extern "C"
 ```
 

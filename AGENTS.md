@@ -66,6 +66,8 @@ just example-all  # example regression, both backends
   and reread standalone under the Chinese prose rules rather than translated sentence by sentence.
 - A changed doc passes `just docs-build`, whose dead cross-reference check is the link gate.
 - No debug `printf`, no commented-out code, no temporary files left behind.
+- All report and diagnostic output goes through `simlog` (`weave.<module>` in core, `weave.test` in
+  tests, `weave.example` in examples); never `printf`, `std::cout` or `stderr` writes.
 
 ## `src/core/` code rules
 
@@ -183,7 +185,8 @@ just example-all  # example regression, both backends
 - A body that must die goes into `tests/fatal_semantics.cpp`, never a smoke payload.
 - A task body must not capture a stack frame that can die before it finishes: guarantee it finishes
   via `await`/`gather`, or drain the siblings on the exception path.
-- Examples: no `run_case`, one final `printf`, event-driven, passing on both backends.
+- Examples: no `run_case`, one final log line through `simlog`, event-driven, passing on both
+  backends.
 
 ## Code style (before committing)
 

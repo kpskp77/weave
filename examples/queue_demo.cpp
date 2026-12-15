@@ -12,10 +12,11 @@
 // Synchronisation relies entirely on event passing, and nothing assumes "what should happen after
 // sleeping this long".
 
-#include <cstdio>
 #include <stdexcept>
 #include <utility>
 #include <weave/weave.hpp>
+
+#include "demo_log.hpp"
 
 using namespace weave;
 
@@ -28,7 +29,7 @@ WEAVE_TEST(queue_demo) {
       for (int i = 1; i <= 3; ++i) q.put(i);
       produced.set();
       q.join();  // Blocks until the consumer has task_done()'d all three items
-      std::printf("[queue_demo] join returned: all items processed\n");
+      weave_demo::log()->info("[queue_demo] join returned: all items processed");
     });
     auto consumer = create_task("queue_consumer", [&] {
       produced.wait();  // All three items are in the queue
@@ -39,7 +40,7 @@ WEAVE_TEST(queue_demo) {
       }
     });
     gather(producer, consumer);
-    std::printf("[queue_demo] producer/consumer ok: FIFO order preserved\n");
+    weave_demo::log()->info("[queue_demo] producer/consumer ok: FIFO order preserved");
   }
 
   // ── bounded queue: the second put blocks until a get frees the slot ───
@@ -50,14 +51,14 @@ WEAVE_TEST(queue_demo) {
       q.put(1);
       first_in.set();  // The queue is full from here on
       q.put(2);        // Blocks until the main task's get frees the slot
-      std::printf("[queue_demo] blocked put released after a get\n");
+      weave_demo::log()->info("[queue_demo] blocked put released after a get");
     });
     first_in.wait();
     if (!q.full()) throw std::logic_error("queue_demo: queue must be full");
     if (q.get_nowait() != 1) throw std::logic_error("queue_demo: first item must leave first");
     producer.await();
     if (q.get_nowait() != 2) throw std::logic_error("queue_demo: blocked put must land after get");
-    std::printf("[queue_demo] bounded queue ok\n");
+    weave_demo::log()->info("[queue_demo] bounded queue ok");
   }
 
   // ── a queued getter is cancelled: the item stays in the queue ─────────
@@ -70,7 +71,7 @@ WEAVE_TEST(queue_demo) {
         q.get();
         throw std::logic_error("queue_demo: cancelled getter must not receive an item");
       } catch (const CancelledError&) {
-        std::printf("[queue_demo] getter cancelled while queued\n");
+        weave_demo::log()->info("[queue_demo] getter cancelled while queued");
         throw;
       }
     });
@@ -87,7 +88,7 @@ WEAVE_TEST(queue_demo) {
       if (v != 7) throw std::logic_error("queue_demo: item must survive the cancelled getter");
     });
     peer.await();
-    std::printf("[queue_demo] item stays in the queue after a cancelled getter\n");
+    weave_demo::log()->info("[queue_demo] item stays in the queue after a cancelled getter");
   }
 
   // ── shutdown (Python 3.13+): blocked getters are released with
@@ -101,7 +102,7 @@ WEAVE_TEST(queue_demo) {
         q.get();
         throw std::logic_error("queue_demo: getter must not pass after shutdown");
       } catch (const QueueShutDown&) {
-        std::printf("[queue_demo] blocked getter released by shutdown\n");
+        weave_demo::log()->info("[queue_demo] blocked getter released by shutdown");
         throw;
       }
     });
@@ -119,7 +120,7 @@ WEAVE_TEST(queue_demo) {
       threw = true;
     }
     if (!threw) throw std::logic_error("queue_demo: put after shutdown must throw");
-    std::printf("[queue_demo] shutdown ok: queue is closed to further puts\n");
+    weave_demo::log()->info("[queue_demo] shutdown ok: queue is closed to further puts");
   }
 
   // ── PriorityQueue: the lowest priority comes out first ────────────────
@@ -131,9 +132,10 @@ WEAVE_TEST(queue_demo) {
     for (int expect : {1, 2, 3}) {
       const auto entry = q.get_nowait();
       if (entry.first != expect) throw std::logic_error("queue_demo: priority order violated");
-      std::printf("[queue_demo] served (priority=%d, data=%d)\n", entry.first, entry.second);
+      weave_demo::log()->info("[queue_demo] served (priority={}, data={})", entry.first,
+                              entry.second);
     }
-    std::printf("[queue_demo] PriorityQueue lowest-first order ok\n");
+    weave_demo::log()->info("[queue_demo] PriorityQueue lowest-first order ok");
   }
 
   // ── LifoQueue: the most recent item comes out first ───────────────────
@@ -145,7 +147,7 @@ WEAVE_TEST(queue_demo) {
     for (int expect : {3, 2, 1}) {
       if (q.get_nowait() != expect) throw std::logic_error("queue_demo: LIFO order violated");
     }
-    std::printf("[queue_demo] LifoQueue order ok\n");
+    weave_demo::log()->info("[queue_demo] LifoQueue order ok");
   }
 
   // ── a bounded PriorityQueue: put blocks while full; shutdown releases it ──
@@ -159,7 +161,7 @@ WEAVE_TEST(queue_demo) {
         q.put(7);  // Blocks: the queue is full
         throw std::logic_error("queue_demo: putter must not pass after shutdown");
       } catch (const QueueShutDown&) {
-        std::printf("[queue_demo] blocked putter released by shutdown\n");
+        weave_demo::log()->info("[queue_demo] blocked putter released by shutdown");
         throw;
       }
     });
@@ -172,8 +174,8 @@ WEAVE_TEST(queue_demo) {
     }
     if (q.get_nowait() != 42)
       throw std::logic_error("queue_demo: queued item must survive shutdown");
-    std::printf("[queue_demo] bounded PriorityQueue + shutdown ok\n");
+    weave_demo::log()->info("[queue_demo] bounded PriorityQueue + shutdown ok");
   }
 
-  std::printf("[queue_demo] done\n");
+  weave_demo::log()->info("[queue_demo] done");
 }

@@ -2,11 +2,12 @@
 // as_completed. All of them are built on the same task bookkeeping — synchronisation relies
 // entirely on event passing, and nothing assumes "what should happen after sleeping this long".
 
-#include <cstdio>
 #include <exception>
 #include <stdexcept>
 #include <string>
 #include <weave/weave.hpp>
+
+#include "demo_log.hpp"
 
 using namespace weave;
 using namespace weave::literals;
@@ -35,7 +36,7 @@ WEAVE_TEST(sync_demo) {
     go1.set();
     go2.set();
     gather(a, b);  // All succeeded → returns normally
-    std::printf("[sync_demo] gather ok\n");
+    weave_demo::log()->info("[sync_demo] gather ok");
   }
 
   // ── gather(..., return_exceptions): waits for everything to land, then
@@ -64,7 +65,7 @@ WEAVE_TEST(sync_demo) {
         throw std::logic_error("sync_demo: CANCELLED keeps the cancel msg");
     }
     canceller.await();
-    std::printf("[sync_demo] gather(return_exceptions) ok\n");
+    weave_demo::log()->info("[sync_demo] gather(return_exceptions) ok");
   }
 
   // ── wait_for: returns normally on success; on timeout it cancels the
@@ -85,7 +86,7 @@ WEAVE_TEST(sync_demo) {
       // Expected path: after the timeout the task is cancelled and the cancellation completed
     }
     if (!slow.cancelled()) throw std::logic_error("sync_demo: timed-out task must be cancelled");
-    std::printf("[sync_demo] wait_for ok\n");
+    weave_demo::log()->info("[sync_demo] wait_for ok");
   }
 
   // ── wait: only groups by the state at that moment, never rethrows,
@@ -111,7 +112,7 @@ WEAVE_TEST(sync_demo) {
       throw std::logic_error("sync_demo: timeout must return the current grouping");
     gate2.set();
     t.await();
-    std::printf("[sync_demo] wait ok\n");
+    weave_demo::log()->info("[sync_demo] wait ok");
   }
 
   // ── shield: cancel/timeout of the proxy stops at the proxy layer, inner keeps running ──
@@ -131,7 +132,7 @@ WEAVE_TEST(sync_demo) {
     gate.set();
     inner.await();
     if (!inner.done() || inner.cancelled()) throw std::logic_error("sync_demo: inner state");
-    std::printf("[sync_demo] shield ok\n");
+    weave_demo::log()->info("[sync_demo] shield ok");
   }
 
   // ── as_completed: yields one by one in completion order (independent of creation order) ──
@@ -148,6 +149,6 @@ WEAVE_TEST(sync_demo) {
     if (ac.next().get_name() != "ac_first")
       throw std::logic_error("sync_demo: completion order must be second, first");
     if (ac.pending()) throw std::logic_error("sync_demo: all tasks must be produced");
-    std::printf("[sync_demo] as_completed ok\n");
+    weave_demo::log()->info("[sync_demo] as_completed ok");
   }
 }

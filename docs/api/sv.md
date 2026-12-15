@@ -106,14 +106,17 @@ task automatic weave_run(output int status);
 ```
 
 The one entry point a testbench calls. It bootstraps C++ — creating and spawning the root task that
-runs the registered tests — then suspends this process until that root task is terminal and reports
-its landing: `0` passed, `1` failed, `2` cancelled, the same three values `weave::sc::run()` returns.
+runs the registered tests — then suspends this process until that root task is terminal and hands
+back its landing status: `0` passed, `1` failed, `2` cancelled, the same three values
+`weave::sc::run()` returns. The result line (`WEAVE TEST PASSED` / `WEAVE TEST FAILED (status=N)`) is
+printed by the library itself when the root task lands, identically on both backends; the testbench
+only checks `status`.
 
 ```systemverilog
 initial begin
   automatic int status;
   weave_run(status);
-  if (status != 0) $fatal(1, "WEAVE TEST FAILED (status=%0d)", status);
+  if (status != 0) $fatal(1);
 end
 ```
 

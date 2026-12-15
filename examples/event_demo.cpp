@@ -2,9 +2,10 @@
 // every current waiter, and edge semantics (set() snapshots the waiters, a following clear() does
 // not take the release back).
 
-#include <cstdio>
 #include <stdexcept>
 #include <weave/weave.hpp>
+
+#include "demo_log.hpp"
 
 using namespace weave;
 
@@ -50,5 +51,5 @@ WEAVE_TEST(event_demo) {
   proceeded.wait();
   w.await();
 
-  std::printf("[event_demo] set / clear / broadcast / edge ok\n");
+  weave_demo::log()->info("[event_demo] set / clear / broadcast / edge ok");
 }

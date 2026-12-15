@@ -1,6 +1,5 @@
 // Test registry and backend bootstrap entry (run registered tests / query the root task state).
 
-#include <cstdio>
 #include <map>
 #include <utility>
 #include <weave/debug.hpp>
@@ -19,14 +18,14 @@ std::map<std::string, test_fn>& registry() {
 
 // Report any task failure nobody retrieved before the next test starts (asyncio's "Task exception
 // was never retrieved", which fires at most once per task). Warning-only, like asyncio: a task
-// dropped on the floor must be visible, but it does not fail the run. Printed here — next to the
-// [PASS]/[FAIL] lines — rather than through simlog, because it is a run report, not core tracing.
+// dropped on the floor must be visible, but it does not fail the run. Both this warning and the
+// run's headline go through simlog ("weave.registry"), the same stream as the core trace and the
+// test suite's own lines, so SIMLOG_LEVEL controls every diagnostic uniformly.
 void report_unretrieved_failures() {
   for (const debug::UnretrievedFailure& f : debug::take_unretrieved_failures()) {
-    std::printf("[WARN] task %d '%s': exception was never retrieved: %s\n", f.task_id,
-                f.task_name.c_str(), f.what.c_str());
+    detail::trace_registry()->warn("[WARN] task {} '{}': exception was never retrieved: {}",
+                                   f.task_id, f.task_name, f.what);
   }
-  std::fflush(stdout);
 }
 }  // namespace
 
@@ -36,6 +35,20 @@ bool register_test(std::string name, test_fn fn) {
 }
 
 namespace detail {
+
+int root_status() {
+  if (g_root < 0) return -1;
+  switch (record(g_root).state) {
+    case TaskState::DONE:
+      return 0;
+    case TaskState::FAILED:
+      return 1;
+    case TaskState::CANCELLED:
+      return 2;
+    default:
+      return -1;
+  }
+}
 
 int run_registered_test() {
   if (registry().empty()) return -1;
@@ -56,21 +69,18 @@ int run_registered_test() {
     report_unretrieved_failures();
   });
   g_root = root.id_;
+  // The run's headline is the core's report, not a backend's or a testbench's: printing it on the
+  // root's landing path (weave_task_main_) gives every backend the same line at the same point,
+  // after the root body's unretrieved-failure sweep. The fatal path never reaches it, because the
+  // run ends before a root status exists.
+  detail::add_done_callback(g_root, [] {
+    const int st = root_status();
+    if (st == 0)
+      detail::trace_registry()->info("WEAVE TEST PASSED");
+    else
+      detail::trace_registry()->info("WEAVE TEST FAILED (status={})", st);
+  });
   return record(g_root).done_ev;
-}
-
-int root_status() {
-  if (g_root < 0) return -1;
-  switch (record(g_root).state) {
-    case TaskState::DONE:
-      return 0;
-    case TaskState::FAILED:
-      return 1;
-    case TaskState::CANCELLED:
-      return 2;
-    default:
-      return -1;
-  }
 }
 
 }  // namespace detail

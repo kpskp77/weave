@@ -248,8 +248,7 @@ module weave_tb;
       end
     join_none
     weave_run(status);  // run C++ test and wait until the root task is terminal
-    if (status != 0) $fatal(1, "WEAVE TEST FAILED (status=%0d)", status);
-    $display("WEAVE TEST PASSED");
+    if (status != 0) $fatal(1);  // the library printed the result line on the root's landing
     $finish;
   end
 

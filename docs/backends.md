@@ -198,7 +198,8 @@ with **C linkage**:
 #include <weave/weave.hpp>
 extern "C" int sc_main(int, char**);
 extern "C" int sc_main(int, char**) { return weave::sc::run(); }
-// run(): spawns the root task and the reporting process → sc_start() until sc_stop()
+// run(): spawns the root task and the stop process → sc_start() until sc_stop(); the core
+// prints PASSED/FAILED when the root task lands
 // → returns root_status() as the process exit code; if the SystemC on your target platform
 // uses C++ linkage, drop extern "C"
 ```

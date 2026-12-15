@@ -20,7 +20,6 @@
 // Assertion bodies stay in tests/ (see AGENTS.md); the backend entry points are sc_main.cpp and
 // sv/weave_pkg.sv + tests/weave_tb.sv.
 
-#include <cstdio>
 #include <stdexcept>
 #include <weave/weave.hpp>
 
@@ -30,8 +29,7 @@ using weave::current_task;
 using weave::Task;
 
 WEAVE_TEST(fatal_semantics) {
-  std::printf("[fatal] about to await myself: the run must end here\n");
-  std::fflush(stdout);
+  weave_test::log()->info("[fatal] about to await myself: the run must end here");
   const auto self = current_task();
   if (!self)
     throw std::logic_error("case1: no task context (a test body always runs inside a task)");

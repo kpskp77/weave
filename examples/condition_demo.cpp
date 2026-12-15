@@ -8,9 +8,10 @@
 // Synchronisation relies entirely on event passing, and nothing assumes "what should happen after
 // sleeping this long".
 
-#include <cstdio>
 #include <stdexcept>
 #include <weave/weave.hpp>
+
+#include "demo_log.hpp"
 
 using namespace weave;
 
@@ -26,7 +27,7 @@ WEAVE_TEST(condition_demo) {
       c.wait_for([&] { return items > 0; });
       --items;  // Consume only because the predicate held inside the critical section
       c.release();
-      std::printf("[condition_demo] consumer got an item\n");
+      weave_demo::log()->info("[condition_demo] consumer got an item");
     });
     consumer_in.wait();
     c.acquire();  // Blocks until consumer drops the lock inside wait() (queue empty, really
@@ -37,7 +38,7 @@ WEAVE_TEST(condition_demo) {
     c.release();
     consumer.await();
     if (items != 0) throw std::logic_error("condition_demo: item must be consumed");
-    std::printf("[condition_demo] produce/notify/consume handshake ok\n");
+    weave_demo::log()->info("[condition_demo] produce/notify/consume handshake ok");
   }
 
   // ── wait_for with an already-true predicate: passes synchronously, no suspension ──
@@ -55,7 +56,8 @@ WEAVE_TEST(condition_demo) {
     });
     consumer.await();
     if (items != 1) throw std::logic_error("condition_demo: must consume exactly one");
-    std::printf("[condition_demo] wait_for with true predicate passes without blocking\n");
+    weave_demo::log()->info(
+        "[condition_demo] wait_for with true predicate passes without blocking");
   }
 
   // ── a waiter is cancelled: the lock returns to the available state via
@@ -84,6 +86,6 @@ WEAVE_TEST(condition_demo) {
       // Expected path
     }
     if (c.locked()) throw std::logic_error("condition_demo: lock must be free after cancel");
-    std::printf("[condition_demo] cancelled waiter re-acquired then released the lock\n");
+    weave_demo::log()->info("[condition_demo] cancelled waiter re-acquired then released the lock");
   }
 }

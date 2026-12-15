@@ -2,8 +2,8 @@
 // (weave_smoke_sc). Synchronisation is fully event-driven (pure delta cycles) and does not depend
 // on a real clock.
 // Each case prints [PASS]/[FAIL] through run_case, and report summarises at the end (see
-// case_runner.hpp). The root task finishing normally means PASSED (see the reporting process in
-// tests/sc_main.cpp).
+// case_runner.hpp). The root task finishing normally means PASSED (the core prints the run
+// headline on the root's landing path).
 
 #include <cstdio>
 #include <cstdlib>

@@ -7,9 +7,10 @@
 // Synchronisation relies entirely on event passing, and nothing assumes "what should happen after
 // sleeping this long".
 
-#include <cstdio>
 #include <stdexcept>
 #include <weave/weave.hpp>
+
+#include "demo_log.hpp"
 
 using namespace weave;
 using namespace weave::literals;
@@ -21,10 +22,10 @@ WEAVE_TEST(locks_demo) {
     {
       LockGuard g(l);
       if (!l.locked()) throw std::logic_error("locks_demo: guard must hold the lock");
-      std::printf("[locks_demo] inside critical section\n");
+      weave_demo::log()->info("[locks_demo] inside critical section");
     }
     if (l.locked()) throw std::logic_error("locks_demo: guard must release at scope exit");
-    std::printf("[locks_demo] LockGuard released at scope exit\n");
+    weave_demo::log()->info("[locks_demo] LockGuard released at scope exit");
   }
 
   // ── mutual exclusion + FIFO: a queues first, b takes over after a releases ──
@@ -35,14 +36,14 @@ WEAVE_TEST(locks_demo) {
     auto a = create_task("lock_a", [&] {
       queued_a.set();
       l.acquire();
-      std::printf("[locks_demo] a in critical section\n");
+      weave_demo::log()->info("[locks_demo] a in critical section");
       l.release();
     });
     auto b = create_task("lock_b", [&] {
       queued_a.wait();  // b only sets off after a queued (event-driven, no sleep durations)
       queued_b.set();
       l.acquire();
-      std::printf("[locks_demo] b in critical section\n");
+      weave_demo::log()->info("[locks_demo] b in critical section");
       done_b.set();
       l.release();
     });
@@ -51,7 +52,7 @@ WEAVE_TEST(locks_demo) {
     l.release();      // Hands off to a; after a releases, b takes over
     gather(a, b);
     if (!done_b.is_set()) throw std::logic_error("locks_demo: b must run after a");
-    std::printf("[locks_demo] FIFO handoff ok\n");
+    weave_demo::log()->info("[locks_demo] FIFO handoff ok");
   }
 
   // ── a queued waiter is cancelled: the lock does not go with it ────────
@@ -64,7 +65,7 @@ WEAVE_TEST(locks_demo) {
       try {
         l.acquire();
       } catch (const CancelledError&) {
-        std::printf("[locks_demo] waiter cancelled while queued\n");
+        weave_demo::log()->info("[locks_demo] waiter cancelled while queued");
         throw;  // Keep propagating (swallowing it would wrongly end the task as DONE)
       }
     });
@@ -77,6 +78,6 @@ WEAVE_TEST(locks_demo) {
     }
     if (!l.locked()) throw std::logic_error("locks_demo: lock must stay with its owner");
     l.release();
-    std::printf("[locks_demo] cancel while queued keeps the lock with its owner\n");
+    weave_demo::log()->info("[locks_demo] cancel while queued keeps the lock with its owner");
   }
 }
