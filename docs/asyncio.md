@@ -69,9 +69,9 @@ Beyond the mapping table there are four structural differences; most misuse stem
   asyncio's — `cancel()` lands only at weave's own blocking points, so a body blocked in another DPI
   export, an SV wait or a third-party blocking call keeps running (state `RUNNING`, no wait-graph
   node), and `wait_for` / `TaskGroup` teardown can only return once it does. What weave adds is that
-  the state is visible (the dump shows a `RUNNING` task with no wait node), and that its escape hatch
-  is the `shield` proxy where asyncio uses `run_in_executor` / `to_thread`: the waiter is released at
-  once while the worker keeps running. The deadline differs only when the foreign wait still lets
+  the state is visible (the dump shows a `RUNNING` task with no wait node). The escape hatch is
+  asyncio's as well: wait on a `shield` proxy (`asyncio.shield`), so cancellation lands on the proxy
+  at once while the proxied task keeps running. The deadline differs only when the foreign wait still lets
   the simulator run (an SV wait, a `#delay` inside an import): the timeout legs are driven by the
   simulation kernel, so `wait_for` still fires at `d` and only its landing waits out the block. A
   blocking call that stalls the OS thread freezes the kernel just as it freezes asyncio's loop, so

@@ -60,14 +60,13 @@ weave 的 API 语义**跟随 asyncio**。
   `as_completed::next`、`TaskGroup::wait`）则需要任务上下文，否则走致命路径。所有组合子都不返回
   future：默认的 `gather(...)` 阻塞到任务落地，或到出现首个失败/取消，本身没有返回值。
 - **没有事件循环对象**：调度由仿真内核承担，也没有可供调用或驱动的 loop 对象。`create_task`
-  建出的任务不会立刻运行：**父任务到达下一个真正的挂起点（或者结束）之后**，它才开始跑。这时序与
+  创建的任务不会立刻运行：**父任务到达下一个真正的挂起点（或者结束）之后**，它才开始跑。这时序与
   asyncio 的 `create_task` 一致。
 - **代码挂在 weave 之外时取消不了**：这一点和 asyncio 相同。`cancel()` 只在 weave 自己的阻塞点落地。
   任务体阻塞在另一个 DPI export、SV 等待或第三方阻塞调用期间会继续跑，`state` 仍是 `RUNNING`，
   等待图里没有它的节点；`wait_for` / `TaskGroup` 的收尾也只能等它返回。weave 另外把这种状态暴露
-  了出来：dump 里能直接看到这个没有等待节点的 `RUNNING` 任务。逃生办法两边对应：asyncio 用
-  `run_in_executor` / `to_thread`，等待者立刻释放，线程继续跑；weave 用 `shield` 代理任务，等待者等
-  代理，代理体只有 `inner.await()`，取消立刻在代理落地。期限能不能按时到点分两种情形：外部等待如果
+  了出来：dump 里能直接看到这个没有等待节点的 `RUNNING` 任务。逃生办法也和 asyncio 一样，都是等
+  `shield` 代理（asyncio 的 `asyncio.shield`）：取消在代理处立刻落地，被代理的任务继续跑。期限能不能按时到点分两种情形：外部等待如果
   会让出仿真器进程（SV wait、import 里的 `#delay`），仿真时间继续推进，`wait_for` 照样在 `d` 到点，
   只有最后等它落地这一步要等外部阻塞结束；阻塞 OS 线程的调用会把仿真内核一起冻住，和 asyncio
   卡死事件循环一样，期限同样到不了点。这类区域该交给 `shield`，或者把通知改成等 `Event` /
