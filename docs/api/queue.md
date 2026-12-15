@@ -71,10 +71,12 @@ queued is delivered there as `CancelledError`.
 | `get_nowait` | queue empty | `QueueEmpty` |
 | `get_nowait` | queue empty and shut down | `QueueShutDown` (takes precedence) |
 
-Waiters of one direction queue in FIFO order, but the **store is the source of truth**: a woken
-waiter must re-check the store, and another caller may have taken the item or the slot first. This
-is barging, and it is exactly asyncio's behaviour: fairness is in wake order, not in a promise that
-the woken waiter wins. The re-check loop makes the outcome correct either way.
+Waiters of one direction queue in FIFO order, and wake order follows that queue: `put`/`get`
+signals the head waiter first. Waking is not a reservation, though — the **store is the source of
+truth**. Before a woken waiter is resumed and re-checks the store, a caller that did not need to
+queue can take the item or occupy the slot synchronously (barging); a woken waiter that finds the
+store changed queues again at the tail. This is exactly asyncio's behaviour: FIFO governs wake
+order, not delivery, and the re-check loop makes the outcome correct either way.
 
 ## Cancellation and delivery
 
@@ -104,7 +106,9 @@ scope guard if the producer is waiting on `join()`.
 - every later `put` / `put_nowait` raises `QueueShutDown`, whether or not there is room;
 - `get` / `get_nowait` **keep draining** the items already queued; a shut-down queue is wound down,
   not discarded. Once it is empty, they raise `QueueShutDown`;
-- all blocked getters and putters are woken and raise `QueueShutDown` at their in-weave blocking point;
+- all blocked getters and putters are woken; a woken getter re-checks the store, takes a
+  remaining item if one is present, and raises `QueueShutDown` only once the queue is empty,
+  while a woken putter raises `QueueShutDown` because a shut-down queue accepts no further puts;
 - `immediate=true` drains the queued items at once **in retrieval order** and settles the join
   accounting (each drained item cancels one outstanding unit), so `join()` cannot hang on items
   nobody will consume;
