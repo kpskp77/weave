@@ -17,7 +17,7 @@ orchestration surface on one side, the hardware semantics on the other.
 ## Limits inside the scope
 
 - **No preemption and no process kill.** Cancellation lands only at weave blocking points; a task
-  stuck in a foreign blocking call stays stuck until it returns. There is no way to tear a running
+  stuck in an out-of-weave blocking call stays stuck until it returns. There is no way to tear a running
   task down mid-call.
 - **No cancellation under a simulator frame.** A weave blocking point reached inside a consumer's
   `import "DPI-C"` (C++ body → SV export → C++ import) cannot deliver a cancellation: the throw

@@ -49,9 +49,7 @@ weave 的公开符号全部声明在 `include/weave/` 下，一个领域一个�
 | 会挂起的调用 | `sleep`、`wait_until`、`Event::wait`、`Pulse::wait`、`sv::Edge::wait`、`Lock::acquire`、`Condition::wait`、`Semaphore::acquire`、`Barrier::wait`、`Queue::put`/`get`/`join`、`gather` | 允许，作为**无主等待**：没有 `TaskRecord` 时进程停在同一个阻塞点，等待由 `debug::snapshot().ownerless_waiters` 列出；没有任务可取消，取消无法投递；只有带时长的重载能给它设界。在任务体内调用时，它们都拥有这次等待，取消从阻塞点注入。 |
 | 任务生命周期调用 | `Task::await`、`wait_for`、`timeout`、`wait`、`as_completed::next`、`TaskGroup::wait` | **致命**。它们需要一个任务来承担这次等待；核心打印 `weave: fatal: ...` 并结束本次运行。 |
 
-没有单独的“叶子等待”这一类：所有挂起都落在同一个基于 `Event` 的阻塞点上。`sleep` 和
-`Lock::acquire` 的差别在于挂起前发布什么，不在于怎么挂起。上面那张表就按这一点分：
-要么什么都不需要，要么需要一份 `TaskRecord`。
+所有 weave 挂起都落在同一个阻塞点 `backend_wait` → `port::wait` 上。**叶子等待**是挂起的底层：一次调用只做一次内建等待，等待只用事件、超时、取消这三条通道，并且不带任务生命周期状态；成员有 `sleep`、`wait_until`、`Event::wait`、`Pulse::wait`、`sv::Edge::wait`。更高层的调用建在叶子等待上：排队中的 `Lock::acquire` 等的是一个 `Event`，`gather` 等的也是一个 `Event`。上面那张表按“调用需要从身份里拿什么”来分——什么都不需要，或者需要一份 `TaskRecord`——不按叶子调用与组合调用来分。weave 内阻塞与 weave 外阻塞是另一条轴，定义见[概念](../concepts.md#叶子等待与挂起位置的界定)。
 
 SystemVerilog 侧的等待（`weave_run`、`wait_edge`、`wait_edge_for`、`wait_pulse`、
 `wait_pulse_for`）不属于上表任何一行。它挂起的是 testbench 进程，这种进程从不携带任务身份，

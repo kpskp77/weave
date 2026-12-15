@@ -253,7 +253,7 @@ does not make the crossing legal. The SVDPI boundary is the consumer's `import "
 `CancelledError` (or `TimeoutError`, or any exception of the consumer's own) raised while that
 import's frames are still on the stack leaves through it — IEEE 1800 §35.9.2 forbids that, and VCS
 2018.09 ends the run with `Error-[DPI-UED] Uncaught C++ Exception detected`. A weave blocking point
-reached under simulator frames is exactly such a case (see "Suspension outside weave" in
+reached under simulator frames is exactly such a case (see "Out-of-weave blocking" in
 [architecture](architecture.md)), so a cancellation there cannot land. The backend cannot convert
 it: `port::wait` returns normally with `status = 2`, and the throw happens one frame above it. The
 consumer owns the guarantee — catch inside the import and return normally, or keep the blocking

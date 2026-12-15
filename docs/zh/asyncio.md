@@ -62,17 +62,17 @@ weave 的 API 语义**跟随 asyncio**。
 - **没有事件循环对象**：调度由仿真内核承担，也没有可供调用或驱动的 loop 对象。`create_task`
   创建的任务不会立刻运行：**父任务到达下一个真正的挂起点（或者结束）之后**，它才开始跑。这时序与
   asyncio 的 `create_task` 一致。
-- **代码挂在 weave 之外时取消不了**：这一点和 asyncio 相同。`cancel()` 只在 weave 自己的阻塞点落地。
+- **代码阻塞在 weave 外时取消不了**：这一点和 asyncio 相同。`cancel()` 只在 weave 自己的阻塞点落地。
   任务体阻塞在另一个 DPI export、SV 等待或第三方阻塞调用期间会继续跑，`state` 仍是 `RUNNING`，
   等待图里没有它的节点；`wait_for` / `TaskGroup` 的收尾也只能等它返回。weave 另外把这种状态暴露
   了出来：dump 里能直接看到这个没有等待节点的 `RUNNING` 任务。逃生办法也和 asyncio 一样，都是等
-  `shield` 代理（asyncio 的 `asyncio.shield`）：取消在代理处立刻落地，被代理的任务继续跑。期限能不能按时到点分两种情形：外部等待如果
+  `shield` 代理（asyncio 的 `asyncio.shield`）：取消在代理处立刻落地，被代理的任务继续跑。期限能不能按时到点分两种情形：weave 外阻塞如果
   会让出仿真器进程（SV wait、import 里的 `#delay`），仿真时间继续推进，`wait_for` 照样在 `d` 到点，
-  只有最后等它落地这一步要等外部阻塞结束；阻塞 OS 线程的调用会把仿真内核一起冻住，和 asyncio
+  只有最后等它落地这一步要等 weave 外阻塞结束；阻塞 OS 线程的调用会把仿真内核一起冻住，和 asyncio
   卡死事件循环一样，期限同样到不了点。这类区域该交给 `shield`，或者把通知改成等 `Event` /
   `sv::Edge`。在任务体之外，事件类等待（包括 `Lock`、`Semaphore`、`Barrier`、`Queue`、`Condition`）
   可以挂起，任务生命周期调用则直接终止运行。见
-  [架构](architecture.md#weave-管不到的挂起外部阻塞与无主等待)。反过来的情形更糟：
+  [架构](architecture.md#weave-外阻塞与无主等待)。反过来的情形更糟：
   阻塞点位于**仿真器栈帧之下**（C++ 任务体调 SV export，export 又 import 回 C++）时，
   取消根本递不进去。异常要穿过使用方自己的 `import "DPI-C"`，IEEE 1800 §35.9.2 禁止这样做，VCS 会以
   `DPI-UED` 结束运行。异常绝不能离开 import：要么别让阻塞点出现在 import 里，

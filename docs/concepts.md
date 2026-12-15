@@ -34,20 +34,47 @@ Two rules follow:
 `sleep(0_fs)` — `sleep` with a zero duration — is the explicit yield: it suspends for zero simulation
 time, letting other ready tasks run, and is the fair way to write a polling loop.
 
-A blocking point reached **outside a task context** — a testbench process, `sc_main`, a non-task
-`SC_THREAD` — is an **ownerless wait**: it suspends the process like any other, it can never be
-cancelled, and `debug::snapshot()` lists it under `ownerless_waiters` instead of among the tasks.
-Only the event-based waits are legal there; the primitive's timeout form (`Event::wait(d)`) is the
-only way to bound one.
+### Leaf waits and where a suspension sits
+
+Four terms are used precisely:
+
+- **Leaf wait**: a suspending call whose suspension is one intrinsic wait using only the event,
+  timeout and cancellation legs, and which holds no task-lifecycle state: `sleep`, `wait_until`,
+  `Event::wait`, `Pulse::wait`, `sv::Edge::wait`. Higher-level calls are built on leaf waits (a
+  queued `Lock::acquire` waits on an `Event`, `gather` waits on an `Event`).
+- **Task context**: the calling simulation process is executing a task body, so `current_task()` has
+  a value. The identity belongs to the simulation process and stays set across a nested
+  export/import call made by that body; testbench processes, `sc_main`, non-task `SC_THREAD`s, done
+  callbacks and the harness have no task context.
+- **In-weave blocking**: the process suspends at weave's single blocking point (`backend_wait` →
+  `port::wait`). Weave owns the wake-up legs and records the suspension: as a task wait node when
+  there is a task context, or in `ownerless_waiters` when there is none. Only a task context attaches the cancellation leg, so an **ownerless wait** can never be
+  cancelled (there is no `Task` handle to cancel) and only a timeout overload bounds it. Calls that
+  need a task (the task-lifecycle calls) are fatal in an ownerless wait.
+- **Out-of-weave blocking**: the process suspends without reaching `backend_wait` — a consumer's
+  SV wait, a `#delay` inside an import, a blocking third-party call. Weave sees no wait
+  (`state` stays `RUNNING`, no wait node) and cannot deliver a cancellation there. Whether other
+  simulation processes and the clock still advance depends on the mechanism: a simulator-level wait
+  lets the kernel run, blocking the OS thread freezes it.
+
+Task context and in-weave versus out-of-weave blocking are independent axes:
+
+| | task context | no task context |
+|---|---|---|
+| in-weave blocking | owned wait: wait-graph node, cancellation leg, cancellation lands at once | **ownerless wait**: `ownerless_waiters`, no cancellation leg, nothing to cancel |
+| out-of-weave blocking | task body stays `RUNNING`, no wait node; `cancel()` arms a flag that lands after it returns | not a weave wait at all; invisible and uncancellable (e.g. a testbench SV wait) |
+
+Only in-weave blocking is a blocking point; out-of-weave blocking of a task body is the
+exception to the "time does not advance" rule below.
 
 ## Time is simulation time
 
 All times are **simulation time**, stored as int64 femtoseconds (≈ 2.56 h ceiling). Literals build
 durations: `100_ns`, `1_us`, `500_ps`. The backend tick (1 ps on both shipped backends) is the
 resolution: `now()` does not advance between two blocking points of one task, because the body runs
-in zero simulation time. A body that leaves weave's suspension model is the exception — a foreign
-block (see [architecture](architecture.md#suspension-outside-weave-foreign-blocking-and-ownerless-waits))
-lets the clock run on while nobody is waiting on it.
+in zero simulation time. The exception is a task body blocked out of weave (see
+[architecture](architecture.md#out-of-weave-blocking-and-ownerless-waits)): the clock runs on while
+nobody is waiting on it.
 
 - `now()` — read the clock; callable from anywhere, never suspends, never decreases.
 - `wait_until(deadline)` — suspend until an absolute `time_point`; an expired deadline returns

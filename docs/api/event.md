@@ -152,7 +152,7 @@ WEAVE_TEST(event_demo) {
 No `Event` or `Pulse` operation throws `std::logic_error`; the types have no protocol preconditions.
 A wait entered from inside an `import "DPI-C"` is still owned and cancellable for a task, but the
 `CancelledError` must be caught before the import returns: no exception may leave an import. See
-[architecture](../architecture.md#suspension-outside-weave-foreign-blocking-and-ownerless-waits).
+[architecture](../architecture.md#out-of-weave-blocking-and-ownerless-waits).
 
 ## Related
 

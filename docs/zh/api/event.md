@@ -142,7 +142,7 @@ WEAVE_TEST(event_demo) {
 `Event` 和 `Pulse` 的任何操作都不抛 `std::logic_error`，这两个类型没有协议前置条件。在
 `import "DPI-C"` 里进入的等待，对任务来说仍有归属、仍可取消，但 `CancelledError` 必须在 import
 返回前接住：异常不许穿过 import。参见
-[架构](../architecture.md#weave-管不到的挂起外部阻塞与无主等待)。
+[架构](../architecture.md#weave-外阻塞与无主等待)。
 
 ## 相关
 

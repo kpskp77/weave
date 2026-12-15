@@ -339,4 +339,4 @@ to cancel, so every failure on this side is a returned flag, a swallowed no-op, 
   per-object edge `weave_pulse` mirrors.
 - [Time](time.md) — the femtosecond durations both sides use.
 - [Backends](../backends.md) — the DPI symbol table and the suspension model behind these names.
-- [Architecture: suspension outside weave](../architecture.md#suspension-outside-weave-foreign-blocking-and-ownerless-waits).
+- [Architecture: out-of-weave blocking](../architecture.md#out-of-weave-blocking-and-ownerless-waits).

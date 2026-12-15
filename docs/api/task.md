@@ -270,7 +270,7 @@ slow.await();             // throws CancelledError("shutdown")
 
 Under simulator frames — a blocking call made from inside an `import "DPI-C"` — the wait is still
 owned and cancellable, but the `CancelledError` must be caught before the import returns: no
-exception may leave an import. See [architecture](../architecture.md#suspension-outside-weave-foreign-blocking-and-ownerless-waits).
+exception may leave an import. See [architecture](../architecture.md#out-of-weave-blocking-and-ownerless-waits).
 
 ## Related
 

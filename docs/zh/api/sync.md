@@ -106,7 +106,7 @@ WaitResult wait(std::initializer_list<Task> tasks,
 取消、或经 gather 级联取消，都止于代理层，`inner` 继续跑。`Task::await` 本来就不会把取消传给被等待
 的任务（与 asyncio 一样）；`shield` 是给那些确实会取消子任务的组合子准备的。
 
-weave 管不到的挂起也靠 shield 保持可组合：另一个 DPI 导出、SV 等待、第三方阻塞调用都算。所有人都在
+weave 外阻塞也靠 shield 保持可组合：另一个 DPI 导出、SV 等待、第三方阻塞调用都算。所有人都在
 等代理，于是 `wait_for` 与 `TaskGroup` 收尾时仍拿得到落地保证，而工作者继续跑。对**调用者自身**
 加 shield 是一个被诊断出来的等待环（代理等调用者，调用者又在等代理），会结束运行，与对自身调
 用 `Task::await()` 一样。
@@ -288,4 +288,4 @@ WEAVE_TEST(combinator_demo) {
 - [Task](task.md)：每个组合子操作的句柄。
 - [Event](event.md)：组合子赖以唤醒的信号。
 - [概念：仿真进程是协程](../concepts.md#任务就是仿真进程)。
-- [架构：weave 之外的挂起](../architecture.md#weave-管不到的挂起外部阻塞与无主等待)。
+- [架构：weave 外阻塞](../architecture.md#weave-外阻塞与无主等待)。

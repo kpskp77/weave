@@ -223,6 +223,6 @@ task，这样 testbench 里同为 function 的辅助例程也能调用它），S
 合法。SVDPI 的边界就是使用方的 `import "DPI-C"`：只要这个 import 的栈帧还在栈上，抛出的
 `CancelledError`（或 `TimeoutError`，或使用方自己的任何异常）就会从里面穿出去。IEEE 1800 §35.9.2
 不允许这样，VCS 2018.09 以 `Error-[DPI-UED] Uncaught C++ Exception detected` 结束运行。仿真器
-栈帧之下的 weave 阻塞点正好是这种情况（见[架构](architecture.md) 的“weave 管不到的挂起”），
+栈帧之下的 weave 阻塞点正好是这种情况（见[架构](architecture.md) 的“weave 外阻塞与无主等待”），
 那里的取消落不了地。后端也接不住：`port::wait` 正常返回（`status = 2`），抛出发生在它上面一层。
 这个保证落在使用方身上：在 import 内部接住并正常返回，或者干脆别让阻塞点出现在 import 里。

@@ -62,7 +62,7 @@ Snapshot snapshot();
 What a snapshot can and cannot tell you: the core knows which event each task is blocked on and for
 how long, because every suspension passes through the single blocking point. It does **not** know
 who is supposed to wake that event — `Event` and `Pulse` are value objects and any party may
-`set()`/`fire()` — so a snapshot describes a hang, it does not prove a cycle. A foreign suspension
+`set()`/`fire()` — so a snapshot describes a hang, it does not prove a cycle. Out-of-weave blocking
 (a blocking call the core does not drive) is invisible to both lists by construction.
 
 ## `take_unretrieved_failures()`

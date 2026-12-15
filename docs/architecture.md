@@ -80,7 +80,7 @@ frame; that is the documented exception, not a loophole.) This is isomorphic to 
 cooperative cancellation (`CancelledError` raised at await points, catchable and refusable — a body
 that catches it, cleans up and returns normally ends DONE, because cancellation is a request, not a
 kill). A request that never reaches the body still decides the outcome: if the body ends normally
-with the flag still set (it hit no blocking point after the cancel — a foreign suspension, see
+with the flag still set (it hit no blocking point after the cancel — out-of-weave blocking, see
 below), the dispatch entry records CANCELLED instead of DONE, mirroring asyncio's `StopIteration`
 branch ("Task is cancelled right before coro stops", the result discarded); an exception the body
 raises still wins and leaves it FAILED. `cancel(msg)` matches asyncio 3.9+'s `Task.cancel(msg)`: msg is stored in the task bookkeeping, and
@@ -134,26 +134,29 @@ shaped so that no child can outlive the stack frame it captured.
   failure: the children are taken down the same way and the caller's `CancelledError` (with its msg)
   is what propagates.
 
-Waiting for a landing is bounded by the child actually stopping, not by the timeout, so a
-foreign-blocked child stretches `wait_for` / `TaskGroup::wait()` past their deadline — see the next
+Waiting for a landing is bounded by the child actually stopping, not by the timeout, so a child
+blocked out of weave stretches `wait_for` / `TaskGroup::wait()` past their deadline — see the next
 section for why that is the accepted price.
 
-### Suspension outside weave: foreign blocking and ownerless waits
+### Out-of-weave blocking and ownerless waits
 
-Weave owns exactly one suspension point, so code leaves that contract in two ways. Both are
-**invisible** to the bookkeeping rather than mis-recorded by it:
+Weave owns one suspension point, `backend_wait` → `port::wait`; the terms below are fixed in
+[concepts](concepts.md#leaf-waits-and-where-a-suspension-sits). Two shapes sit outside the task wait
+graph, but only one is invisible to weave:
 
-- **A foreign suspension**: a task body blocked in something weave does not drive — an SV wait
+- **Out-of-weave blocking**: a task body blocked in something weave does not drive — an SV wait
   reached through another `export "DPI-C"`, a `#delay` inside a consumer's import, a third-party or
   HLS call that blocks. The body is simply not running: `TaskRecord::state` stays `RUNNING`,
   `wait_ev` stays -1, and `debug::snapshot()` shows no wait node. It does not lie; it cannot see the
   wait.
 - **An ownerless wait**: the calling process runs no task body at all — a testbench process calling
-  a library export, `sc_main`, an `SC_THREAD` that is not a task, or a done callback.
+  a library export, `sc_main`, an `SC_THREAD` that is not a task, or a done callback. This is still
+  in-weave blocking: it reaches `backend_wait` and is recorded in `ownerless_waiters`; it just has
+  no `TaskRecord`, no cancellation leg and no cancellation.
 
-**What a foreign suspension costs.** Cancellation is delivered only at a blocking point, so
-`cancel()` on a foreign-blocked task is armed and stays armed: it lands when the body reaches its
-next weave wait after returning. If the body returns without one, the terminal state is still
+**What out-of-weave blocking costs.** Cancellation is delivered only at a blocking point, so
+`cancel()` on a task blocked out of weave is armed and stays armed: it lands when the body reaches
+its next weave wait after returning. If the body returns without one, the terminal state is still
 CANCELLED — the dispatch entry honours a still-armed flag when the body ends normally (asyncio's
 `StopIteration` branch; an exception from the body still wins and leaves it FAILED), so the
 bookkeeping at least stops reporting a requested cancellation as a clean finish. What no flag can
@@ -163,27 +166,31 @@ shortens that without a preemptive kill, which this design bans (see "Why cancel
 cooperative").
 
 The consequence is narrower than it sounds, and it is worth stating precisely, because the promise
-it strains is the *landing* one, not the timeout one: `wait_for(t, d)` reaches `d` honestly, cancels,
-then waits for `t` to land, and that second leg is not bounded by `d`; `TaskGroup::wait()` drains the
-same way after cancelling the siblings, so it also returns no earlier than they land. (A cancelled
-`gather` is the other shape: it only cascades the cancellation and propagates at once — its children
-keep running, so it is not held up by a foreign region.) So the shape to avoid is
-`wait_for`/`TaskGroup::wait()` on a task that may be foreign-blocked — the timeout keeps its meaning
-(d is when the cancellation is issued), but the call returns no earlier than the foreign region does.
+it strains is the *landing* one, not the timeout one — provided the out-of-weave blocking still lets
+the simulator run: `wait_for(t, d)` reaches `d` honestly, cancels, then waits for `t` to land, and
+that second leg is not bounded by `d`; `TaskGroup::wait()` drains the same way after cancelling the
+siblings, so it also returns no earlier than they land. (A cancelled `gather` is the other shape: it
+only cascades the cancellation and propagates at once — its children keep running, so it is not held
+up by an out-of-weave region.) When the out-of-weave blocking freezes the kernel (a blocking OS
+call), nothing in the simulation advances: neither the deadline fires nor a cancellation is issued
+until it returns. So the shape to avoid is `wait_for`/`TaskGroup::wait()` on a task that may block
+out of weave — the timeout keeps its meaning (d is when the cancellation is issued), but the call
+returns no earlier than the out-of-weave region does.
 
 **This is asyncio's shape as well, not a gap weave invented.** asyncio delivers a cancellation only
 where a coroutine suspends, so both cases exist there too: a coroutine blocked in synchronous code
 (`time.sleep`, a blocking socket read, a C extension) freezes the event loop, so `cancel()` cannot
 even be issued against it and its own timeouts never fire either; `run_in_executor` / `to_thread`
 is asyncio's own version of the proxy advice below — the awaiting task is released at once while the
-thread runs on, because asyncio has no legal way to stop it either. The blocking-body case is where
-weave does better: its deadline legs are driven by the simulation kernel, so `wait_for` still
-reaches `d` while the body sits in a foreign block, whereas a frozen loop never gets to run the
-timeout at all. What weave adds to both is that the state is *visible*: the body reads RUNNING with
-no wait node and an ownerless wait lands in its own list, instead of a loop that quietly stopped
+thread runs on, because asyncio has no legal way to stop it either. The genuine difference appears
+when out-of-weave blocking still lets the simulator run (an SV wait, a `#delay` inside an import):
+the kernel drives weave's deadline legs, so `wait_for` reaches `d`, issues the cancellation and then
+waits for landing while the body is away; a frozen asyncio loop never gets to run the timeout at
+all. What weave adds in both cases is that the state is *visible*: the body reads RUNNING with no
+wait node and an ownerless wait lands in its own list, instead of a loop that quietly stopped
 scheduling.
 
-**The shape that keeps the contract: wait on a proxy.** `shield` gives the foreign worker a
+**The shape that keeps the contract: wait on a proxy.** `shield` gives the out-of-weave worker a
 cancellable front — everyone, combinators included, waits on the proxy, whose body is only
 `inner.await()`, a real weave wait with every leg attached. `wait_for` then fires at `d`,
 `TaskGroup`/`gather` teardown lands immediately, and the worker keeps running underneath. What
@@ -254,10 +261,10 @@ boundary, return normally, and have the SV side return on its own (SV then sees 
 a status, not as an exception). Weave cannot convert the throw for the consumer: only a frame of
 the consumer's own can stop an unwind, and only SV code can return the SV frames above it.
 
-Honest diagnostics limitation: while a cancelled task is foreign-blocked it is indistinguishable
+Honest diagnostics limitation: while a cancelled task is blocked out of weave it is indistinguishable
 from a busy one — `RUNNING`, no wait node — so nothing in the public API tells the two apart;
 `cancelled()` has an answer only once the body ends, and then it is CANCELLED because the armed flag
-is honoured at completion (see "Suspension outside weave").
+is honoured at completion (see "Out-of-weave blocking").
 
 ### Deadlock diagnostics: only the edges the core can see
 

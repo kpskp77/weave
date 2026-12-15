@@ -308,4 +308,4 @@ SV 侧的等待都不抛异常：边界上没有异常机制，也没有可取�
   `weave_pulse` 镜像的就是它。
 - [Time](time.md)：两侧共用的飞秒时长。
 - [后端](../backends.md)：这些名字背后的 DPI 符号表与挂起模型。
-- [架构：weave 之外的挂起](../architecture.md#weave-管不到的挂起外部阻塞与无主等待)。
+- [架构：weave 外阻塞](../architecture.md#weave-外阻塞与无主等待)。

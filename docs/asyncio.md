@@ -65,13 +65,13 @@ Beyond the mapping table there are four structural differences; most misuse stem
   object to drive or call into. A task created by `create_task` starts running only **after the
   parent reaches its next real suspension point (or finishes)**, matching asyncio's `create_task`
   timing.
-- **Code that suspends outside weave is not cancellable there**: the premise is the same as
+- **Code blocked out of weave is not cancellable there**: the premise is the same as
   asyncio's — `cancel()` lands only at weave's own blocking points, so a body blocked in another DPI
   export, an SV wait or a third-party blocking call keeps running (state `RUNNING`, no wait-graph
   node), and `wait_for` / `TaskGroup` teardown can only return once it does. What weave adds is that
   the state is visible (the dump shows a `RUNNING` task with no wait node). The escape hatch is
   asyncio's as well: wait on a `shield` proxy (`asyncio.shield`), so cancellation lands on the proxy
-  at once while the proxied task keeps running. The deadline differs only when the foreign wait still lets
+  at once while the proxied task keeps running. The deadline differs only when the out-of-weave blocking still lets
   the simulator run (an SV wait, a `#delay` inside an import): the timeout legs are driven by the
   simulation kernel, so `wait_for` still fires at `d` and only its landing waits out the block. A
   blocking call that stalls the OS thread freezes the kernel just as it freezes asyncio's loop, so
@@ -79,7 +79,7 @@ Beyond the mapping table there are four structural differences; most misuse stem
   notification into an `Event` / `sv::Edge`); outside a task body event-based waits (including
   `Lock`, `Semaphore`, `Barrier`, `Queue` and `Condition`) may suspend, while task-lifecycle calls
   are fatal. See
-  [architecture](architecture.md#suspension-outside-weave-foreign-blocking-and-ownerless-waits).
+  [architecture](architecture.md#out-of-weave-blocking-and-ownerless-waits).
   The mirror image is worse: a weave blocking point reached **under** simulator frames (a C++ body
   calls an SV export, which imports back into C++) cannot deliver a cancellation at all, because
   the throw would have to cross the consumer's own `import "DPI-C"` — IEEE 1800 §35.9.2 forbids

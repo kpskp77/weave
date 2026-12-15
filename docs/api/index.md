@@ -52,10 +52,13 @@ of suspending calls exist:
 | Suspending calls | `sleep`, `wait_until`, `Event::wait`, `Pulse::wait`, `sv::Edge::wait`, `Lock::acquire`, `Condition::wait`, `Semaphore::acquire`, `Barrier::wait`, `Queue::put`/`get`/`join`, `gather` | Allowed, as an **ownerless wait**: with no `TaskRecord` the process suspends at the shared blocking point, the wait is listed by `debug::snapshot().ownerless_waiters`, no cancellation can be delivered (there is no task to cancel), and only the overloads that take a duration can bound it. Called from inside a task, every one of them owns the wait and *is* cancellable there. |
 | Task-lifecycle calls | `Task::await`, `wait_for`, `timeout`, `wait`, `as_completed::next`, `TaskGroup::wait` | **Fatal.** They need a task to own the wait; the core prints `weave: fatal: ...` and ends the run. |
 
-There is no separate "leaf wait" class: every suspension ends in the same `Event`-based blocking
-point, so `sleep` and `Lock::acquire` differ in what they publish before suspending, not in how they
-suspend. The split above is by what a call needs from the caller's identity — nothing, or a
-`TaskRecord`.
+Every weave suspension ends at the same `backend_wait` → `port::wait` blocking point. A **leaf wait**
+is the bottom layer of a suspension: a call whose suspension is one intrinsic wait using only the
+event, timeout and cancellation legs and which holds no task-lifecycle state — `sleep`, `wait_until`,
+`Event::wait`, `Pulse::wait`, `sv::Edge::wait`. Higher-level calls sit on top of a leaf wait (a queued `Lock::acquire` waits on
+an `Event`, `gather` waits on an `Event`). The table above splits by what a call needs from the
+caller's identity — nothing, or a `TaskRecord` — not by leaf versus composite. In-weave versus out-of-weave blocking is a separate axis, defined in
+[concepts](../concepts.md#leaf-waits-and-where-a-suspension-sits).
 
 A SystemVerilog-side wait (`weave_run`, `wait_edge`, `wait_edge_for`, `wait_pulse`, `wait_pulse_for`)
 belongs to none of the rows above: it suspends a testbench process, which never carries a task
