@@ -64,9 +64,7 @@ Six terms are used precisely:
   attaches the cancellation leg.
 - **Out-of-weave blocking**: the process suspends without reaching `backend_wait` — a consumer's
   SV wait, a `#delay` inside an import, a blocking third-party call. Weave sees no wait
-  (`state` stays `RUNNING`, no wait node) and cannot deliver a cancellation there. Whether other
-  simulation processes and the clock still advance depends on the mechanism: a simulator-level wait
-  lets the kernel run, blocking the OS thread freezes it.
+  (`state` stays `RUNNING`, no wait node) and cannot deliver a cancellation there.
 - **Ownerless wait**: an in-weave wait initiated by a process with no task context. With no
   `TaskRecord` and no cancellable `Task` handle, it borrows weave's blocking channel and its
   optional timeout capability: it has the event wake-up and timeout legs, no cancellation leg, and
@@ -138,23 +136,34 @@ are allowed there; task-lifecycle calls (`Task::await`, `wait_for`, `timeout`, `
 ## Cancellation is cooperative
 
 `task.cancel(msg)` is a **request**, not an execution. It arms a flag and wakes the task;
-`CancelledError` is actually thrown at the task's next blocking point. The task may catch it,
-clean up (RAII runs — the stack unwinds through ordinary exception propagation), and even refuse
-cancellation by returning normally. Nobody ever kills a simulation process.
+`CancelledError` is actually thrown at the task's next in-weave blocking point. The task may catch
+it, clean up (RAII runs — the stack unwinds through ordinary exception propagation), and even
+refuse cancellation by returning normally. Nobody ever kills a simulation process.
 
 - `msg` matches asyncio 3.9+ `Task.cancel(msg)`: whoever awaits the cancelled task sees the same
   message via `CancelledError::msg()`.
 - `CancelledError` deliberately does **not** derive from `std::exception`, so a
   `catch (const std::exception&)` backstop cannot swallow it. Catch it as
   `catch (const weave::CancelledError&)` or `catch (...)`.
-- A task blocked in a suspension weave cannot see (another DPI export, an SV wait, a third-party
-  blocking call) receives the cancellation only when it next reaches a weave blocking point, and a
-  combinator awaiting it stalls for the same stretch. Wrap such a region in `shield`: it returns a
-  **proxy task** mirroring the inner task's terminal state while absorbing the cancellation.
-  Cancellation lands on the proxy, the proxy lands in the same simulation instant, and the
-  combinator returns right there while the inner task keeps running. asyncio has the same shape: a
-  cancellation lands only where a coroutine suspends, so a task blocked in synchronous code or in
-  an executor thread keeps running too.
+- Cancellation lands at an in-weave blocking point (`backend_wait` → `port::wait`), where it is
+  delivered by throwing `CancelledError`. The blocking point can also sit under simulator frames:
+  a C++ task body calls an SV export, whose import re-enters C++ and blocks there. The exception
+  would then have to leave through the consumer's `import "DPI-C"`, which IEEE 1800 forbids. Such
+  a point is not a valid cancellation site: catch inside the import and return normally, or
+  replace the wait with an `Event` / `sv::Edge` notification.
+- Cancellation lands at an out-of-weave blocking point (another DPI export, an SV wait, a third-party
+  blocking call), which is invisible to weave: `cancel()` only arms the flag and the body keeps
+  running, so no exception is raised at that suspension and this cancellation cannot by itself cross
+  a DPI boundary. The cancellation lands when the task next reaches a weave blocking point, or when
+  the body ends normally with the flag still armed: the dispatch entry then records CANCELLED
+  instead of DONE (an exception from the body still wins and leaves it FAILED). On the
+  blocking-point path a combinator awaiting it stalls for the same stretch; if that point sits
+  under import frames, the rule above applies. Wrap such a region in `shield`: it returns a **proxy
+  task** mirroring the inner task's terminal state while absorbing the cancellation. Cancellation
+  lands on the proxy, the proxy lands in the same simulation instant, and the combinator returns
+  right there while the inner task keeps running. asyncio has the same shape: a cancellation lands
+  only where a coroutine suspends, so a task blocked in synchronous code or in an executor thread
+  keeps running too.
 - **Cascade cancellation**: when weave gives up on a group — a `TaskGroup` child failed, a
   `wait_for` timed out — it cancels the siblings together in one pass, usually with an empty
   message, so the original reason is the one that surfaces at the `await`.
