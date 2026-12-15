@@ -69,8 +69,8 @@ Six terms are used precisely:
   `TaskRecord` and no cancellable `Task` handle, it borrows weave's blocking channel and its
   optional timeout capability: it has the event wake-up and timeout legs, no cancellation leg, and
   is recorded in `ownerless_waiters` for diagnostics. It is an instance of a wait, not a class of
-  call: every leaf wait and every synchronization composite may run ownerless, while a
-  task-lifecycle composite is fatal there. If no timeout overload is used, only a trigger can wake
+  call: every leaf wait and every synchronization composite wait may run ownerless, while a
+  task-lifecycle composite wait is fatal there. If no timeout overload is used, only a trigger can wake
   it.
 
 Call families and their task-context requirement:
@@ -78,8 +78,8 @@ Call families and their task-context requirement:
 | Family | Structure | Without a task context |
 |---|---|---|
 | Leaf waits | one intrinsic wait, no protocol state | ownerless wait allowed |
-| Synchronization composites | protocol state, parks through a leaf wait | ownerless wait allowed |
-| Task-lifecycle composites | task-completion state, may cancel or land a task | **Fatal** |
+| Synchronization composite waits | protocol state, parks through a leaf wait | ownerless wait allowed |
+| Task-lifecycle composite waits | task-completion state, may cancel or land a task | **Fatal** |
 
 Leaf versus composite is a semantic layer, independent of task context and of in-weave versus
 out-of-weave blocking: both kinds suspend at the same blocking point when the wait stays inside
@@ -128,9 +128,9 @@ Reaching a terminal state is called **landing**; the combinators wait for landin
 `Task` is a **handle**: copying it copies the reference, not the task. `id()` is a stable identity
 (never recycled); `get_name()` is the diagnostic name you passed. `current_task()` returns the
 executing task, or `nullopt` outside a **task context** — the harness chain, done callbacks, and
-backend bootstrap code run without one. Event-based waits (`sleep`, `wait_until`, `Event`/`Pulse`/`sv::Edge`
+backend bootstrap code run without one. Leaf waits and synchronization composite waits (`sleep`, `wait_until`, `Event`/`Pulse`/`sv::Edge`
 waits, `gather`, and the `Event`-backed primitives `Lock`/`Semaphore`/`Barrier`/`Queue`/`Condition`)
-are allowed there; task-lifecycle calls (`Task::await`, `wait_for`, `timeout`, `wait`,
+are allowed there; task-lifecycle composite waits (`Task::await`, `wait_for`, `timeout`, `wait`,
 `as_completed::next`, `TaskGroup::wait`) end the run.
 
 ## Cancellation is cooperative
@@ -146,19 +146,19 @@ refuse cancellation by returning normally. Nobody ever kills a simulation proces
   `catch (const std::exception&)` backstop cannot swallow it. Catch it as
   `catch (const weave::CancelledError&)` or `catch (...)`.
 - Cancellation lands at an in-weave blocking point (`backend_wait` → `port::wait`), where it is
-  delivered by throwing `CancelledError`. The blocking point can also sit under simulator frames:
+  delivered by throwing `CancelledError`. An in-weave blocking point can also sit under simulator frames:
   a C++ task body calls an SV export, whose import re-enters C++ and blocks there. The exception
   would then have to leave through the consumer's `import "DPI-C"`, which IEEE 1800 forbids. Such
   a point is not a valid cancellation site: catch inside the import and return normally, or
   replace the wait with an `Event` / `sv::Edge` notification.
-- Cancellation lands at an out-of-weave blocking point (another DPI export, an SV wait, a third-party
-  blocking call), which is invisible to weave: `cancel()` only arms the flag and the body keeps
-  running, so no exception is raised at that suspension and this cancellation cannot by itself cross
-  a DPI boundary. The cancellation lands when the task next reaches a weave blocking point, or when
-  the body ends normally with the flag still armed: the dispatch entry then records CANCELLED
-  instead of DONE (an exception from the body still wins and leaves it FAILED). On the
-  blocking-point path a combinator awaiting it stalls for the same stretch; if that point sits
-  under import frames, the rule above applies. Wrap such a region in `shield`: it returns a **proxy
+- When a task is blocked out of weave (another DPI export, an SV wait, a third-party blocking call),
+  weave cannot see the wait: `cancel()` only arms the flag and the body keeps running, so no
+  exception is raised there and this cancellation cannot by itself cross a DPI boundary. The
+  cancellation lands when the task next reaches an in-weave blocking point, or when the body ends
+  normally with the flag still armed: the dispatch entry then records CANCELLED instead of DONE (an
+  exception from the body still wins and leaves it FAILED). On the in-weave blocking path a
+  combinator awaiting it stalls for the same stretch; if that point sits under import frames, the
+  rule above applies. Wrap such a region in `shield`: it returns a **proxy
   task** mirroring the inner task's terminal state while absorbing the cancellation. Cancellation
   lands on the proxy, the proxy lands in the same simulation instant, and the combinator returns
   right there while the inner task keeps running. asyncio has the same shape: a cancellation lands
@@ -204,7 +204,7 @@ generation.
 - **Recoverable misuse throws.** Protocol errors you can fix and retry — `Lock::release` while not
   held, `Semaphore` over-release, `as_completed::next` with nothing pending, an invalid handle —
   throw `std::logic_error` (or the `Queue*` / `BrokenBarrierError` types) before anything mutates.
-- **Proven contract violations end the run.** A task-lifecycle blocking call with no task context,
+- **Proven contract violations end the run.** A task-lifecycle composite wait with no task context,
   `Task::await()` on itself, `TaskGroup::wait()` from its own child, `shield()` on the running task:
   the core prints
   `weave: fatal: <what> (site <file:line>, task N '<name>')`, dumps the **wait graph** — which task

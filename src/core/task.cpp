@@ -112,11 +112,12 @@ int backend_wait(int ev_id, std::int64_t timeout_ticks, Ownerless ownerless,
       // No task to suspend: this can never become a legitimate wait, and the caller may be a
       // consumer's process reached through its own DPI export — an exception here would unwind
       // into the simulator (undefined behaviour) or be swallowed and leave the run hanging.
-      fatal_report(WEAVE_SITE,
-                   "blocking primitive outside task context: this process runs no weave task "
-                   "(non-task processes may only use event-based waits: sleep, Event/Pulse/"
-                   "sv::Edge, gather, Lock/Semaphore/Barrier/Queue/Condition)");
-    // Ownerless leaf wait: the process runs no task body (a testbench process, a backend bootstrap
+      fatal_report(
+          WEAVE_SITE,
+          "blocking primitive outside task context: this process runs no weave task "
+          "(non-task processes may only use leaf waits and synchronization composite "
+          "waits: sleep, Event/Pulse/sv::Edge, gather, Lock/Semaphore/Barrier/Queue/Condition)");
+    // Ownerless wait: the process runs no task body (a testbench process, a backend bootstrap
     // callback), so there is no TaskRecord to mark and nothing that could cancel the wait — the
     // abort leg is left out instead of attached to some task's event. It is still registered in the
     // ownerless list so debug::snapshot/dump can report it; the ticket (not an index) keeps the
@@ -142,7 +143,7 @@ int backend_wait(int ev_id, std::int64_t timeout_ticks, Ownerless ownerless,
                  "blocking primitive after the body returned (a done callback must not "
                  "suspend)");
   if (me.cancel_armed) {  // A cancellation issued while suspended is injected at the next
-                          // blocking point
+                          // in-weave blocking point
     me.cancel_armed = false;
     trace_task()->debug("task {} '{}': CancelledError injected at blocking point ({})", id, me.name,
                         me.cancel_msg.empty() ? "no reason" : me.cancel_msg);
@@ -163,7 +164,7 @@ int backend_wait(int ev_id, std::int64_t timeout_ticks, Ownerless ownerless,
   // guarantee is what makes the read at the top of this function and the wait below one consistent
   // observation.
   int status = 0;
-  port::wait(ev_id, timeout_ticks, me.abort_ev, &status);  // ← the only suspension point
+  port::wait(ev_id, timeout_ticks, me.abort_ev, &status);  // ← weave's single blocking point
   me.state = TaskState::RUNNING;
   if (status == WS_ABORTED) {
     me.cancel_armed = false;
@@ -350,9 +351,10 @@ extern "C" void weave_task_main_(int task_id) {
     try {
       r.body();
       if (r.cancel_armed) {
-        // The cancel arrived while the body was not at a blocking point — in practice a foreign
-        // suspension (state stays RUNNING, see "Suspension outside weave" in
-        // docs/architecture.md) or a self-cancel — so it was never injected and the body ends
+        // The cancel arrived while the body was not at an in-weave blocking point — in practice
+        // out-of-weave blocking (state stays RUNNING, see "Out-of-weave blocking and ownerless
+        // waits" in docs/architecture.md) or a self-cancel — so it was never injected and the body
+        // ends
         // first. The terminal state is still CANCELLED, exactly as asyncio's
         // Task.__step_run_and_handle_result does in its StopIteration branch ("Task is cancelled
         // right before coro stops"). cancel_msg is kept for the rethrow at await; a body that
@@ -362,8 +364,8 @@ extern "C" void weave_task_main_(int task_id) {
         r.cancel_armed = false;
         r.state = weave::detail::TaskState::CANCELLED;
         weave::detail::trace_task()->debug(
-            "task {} '{}': cancelled at body completion, before a blocking point ({})", task_id,
-            r.name, r.cancel_msg.empty() ? "no reason" : r.cancel_msg);
+            "task {} '{}': cancelled at body completion, before an in-weave blocking point ({})",
+            task_id, r.name, r.cancel_msg.empty() ? "no reason" : r.cancel_msg);
       } else {
         r.state = weave::detail::TaskState::DONE;  // Swallowing CancelledError and returning → DONE
         weave::detail::trace_task()->debug("task {} '{}': done", task_id, r.name);

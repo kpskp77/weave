@@ -123,8 +123,7 @@ void set_owner_task(int task_id) {
 
 void wait(int ev_id, std::int64_t timeout_ticks, int abort_id, int* status) {
   const bool has_to = timeout_ticks >= 0;
-  const bool has_ab =
-      abort_id >= 0;  // No cancel leg: an ownerless suspension has nothing to cancel
+  const bool has_ab = abort_id >= 0;  // No cancel leg: an ownerless wait has nothing to cancel
   // The identity is keyed by the asking process, so nothing here has to be saved and restored: a
   // parked task keeps its own entry while another process suspends (and possibly blocks with no
   // identity at all) on top of it.

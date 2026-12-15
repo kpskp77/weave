@@ -39,29 +39,10 @@ weave 的公开符号全部声明在 `include/weave/` 下，一个领域一个�
 头文件按 `time → task/event → sync → test` 分层，每个头文件只包含它下层的内容。
 包含 `<weave/weave.hpp>` 在任何位置都成立，这也是推荐的默认做法。
 
-## 挂起点与任务上下文
-
-**任务上下文**指正在执行 weave 任务体的进程。`current_task()` 能报告它；harness 链（完成回调、
-后端引导代码）和 testbench 进程都没有任务上下文。会挂起的调用因此分成两类：
-
-| 类别 | 成员 | 无任务上下文时 |
-|---|---|---|
-| 事件类挂起调用 | `sleep`、`wait_until`、`Event::wait`、`Pulse::wait`、`sv::Edge::wait`、`Lock::acquire`、`Condition::wait`、`Semaphore::acquire`、`Barrier::wait`、`Queue::put`/`get`/`join`、`gather` | 允许，作为**无主等待**：没有 `TaskRecord` 时进程停在同一个阻塞点，等待由 `debug::snapshot().ownerless_waiters` 列出；没有任务可取消，取消无法投递；只有带时长的重载能给它设界。在任务体内调用时，它们都拥有这次等待，取消从阻塞点注入。 |
-| 任务生命周期调用 | `Task::await`、`wait_for`、`timeout`、`wait`、`as_completed::next`、`TaskGroup::wait` | **致命**。它们需要一个任务来承担这次等待；核心打印 `weave: fatal: ...` 并结束本次运行。 |
-
-所有 weave 挂起都落在同一个阻塞点 `backend_wait` → `port::wait` 上。**叶子等待**只做一次内建等待，唤醒条件只有事件、可选的超时和取消，不带任务生命周期状态：成员有 `sleep`、`wait_until`、`Event::wait`、`Pulse::wait`、`sv::Edge::wait`。**组合等待**的唤醒条件由协议状态或别的任务生命周期构成：`Lock::acquire`、`gather` 这类同步类组合等待通过叶子等待停住，任务生命周期类组合等待等任务完成，可能取消任务或等它落地。两个定义都见[概念](../concepts.md#等待类型与挂起位置的界定)。上面那张表按“调用需要从身份里拿什么”来分——什么都不需要，或者需要一份 `TaskRecord`——不按叶子等待与组合等待来分。weave 内阻塞与 weave 外阻塞是另一条轴。
-
-SystemVerilog 侧的等待（`weave_run`、`wait_edge`、`wait_edge_for`、`wait_pulse`、
-`wait_pulse_for`）不属于上表任何一行。它挂起的是 testbench 进程，这种进程从不携带任务身份，
-因此永不可取消；它唯一的出路是消费者跑完，或者等到一个界限。详见 [SystemVerilog](sv.md) 页。
-
-`create_task`、`Task::cancel`、各种查询、`Event::set`/`clear`、`Pulse::fire`、
-`Lock::release`、`Semaphore::release`、`Barrier::abort`/`reset`、
-`Queue::shutdown`、`debug::snapshot` 和 `debug::dump` 都不挂起，任何执行仿真代码的进程都能调用。
-
-挂起点如果落在仿真器调用栈里面——比如 `import "DPI-C"` 里的 C++
-代码发起一次阻塞调用——它仍然归属于某个任务，仍然可取消；但 `CancelledError` 必须在 import
-返回之前接住，异常不允许穿过 import。后端为什么如此，见架构页。
+等待类型（叶子等待、同步类组合等待、任务生命周期类组合等待）、任务上下文、weave 唯一的阻塞点，
+以及 weave 内阻塞与 weave 外阻塞的区别，都在[概念：挂起只发生在阻塞点](../concepts.md#挂起只发生在阻塞点)
+里定义。本页索引的会挂起调用都遵循那套定义；SystemVerilog 侧的等待属于 weave 外阻塞，见
+[SystemVerilog](sv.md) 页。
 
 ## 失败分档
 
@@ -71,7 +52,7 @@ SystemVerilog 侧的等待（`weave_run`、`wait_edge`、`wait_edge_for`、`wait
 |---|---|---|
 | 可恢复的误用 | `std::logic_error` | 未持有时 `Lock::release`、`BoundedSemaphore` 过度释放、无效的 `Task` 句柄、组合器误用。抛出前不改动任何状态。 |
 | 运行期失败 | `CancelledError`、`TimeoutError`、`BrokenBarrierError`、`QueueEmpty`、`QueueFull`、`QueueShutDown`、`ExceptionGroup`、`std::overflow_error`、`std::domain_error` | 取消落地、截止时间到期、屏障被打破、队列无法完成调用，或算术超出可表示范围。除 `CancelledError` 外都派生自 `std::exception`。 |
-| 契约违例 | 无异常，运行结束 | 无任务上下文时调用任务生命周期接口、`Task::await()` 等待自己、`TaskGroup::wait()` 在自己的子任务里调用、对运行中的任务调用 `shield()`，或调用 `weave::fatal(why)`。核心打印诊断、转储等待图，再经后端的失败通道终止。 |
+| 契约违例 | 无异常，运行结束 | 无任务上下文时发起任务生命周期类组合等待、`Task::await()` 等待自己、`TaskGroup::wait()` 在自己的子任务里调用、对运行中的任务调用 `shield()`，或调用 `weave::fatal(why)`。核心打印诊断、转储等待图，再经后端的失败通道终止。 |
 
 `CancelledError` 刻意**不**派生自 `std::exception`；按类型捕获它，或者写
 `catch (...)`。`TimeoutError`、`BrokenBarrierError`、`QueueEmpty`、`QueueFull`、`QueueShutDown`

@@ -75,7 +75,7 @@ struct TaskRecord {
   // CANCELLED so that a rethrow at await yields the same msg.
   std::string cancel_msg;
   std::vector<std::function<void()>> done_callbacks;
-  // Current suspension point for the wait-graph diagnostics (include/weave/debug.hpp): the backend
+  // Current blocking point for the wait-graph diagnostics (include/weave/debug.hpp): the backend
   // event the task is held on and the simulation time at which it blocked. wait_ev stays -1 for a
   // PENDING/RUNNING task, so a snapshot can tell "blocked" from "not blocked" without a second
   // state field; the pair is cleared on every exit path from backend_wait, including the
@@ -86,7 +86,7 @@ struct TaskRecord {
 
 // Defined in task.cpp. Index = id - 1: ids increase from 1 and are never recycled, hence a
 // sequential container instead of a hash map; deque's push_back does not invalidate references to
-// existing elements, which satisfies "a TaskRecord& may be held across a suspension point"
+// existing elements, which satisfies "a TaskRecord& may be held across a blocking point"
 // (vector reallocation would move them, so it cannot be used).
 // Note: ids are derived from g_tasks.size() (see create_task) rather than kept in a separate
 // counter — otherwise, if create_event/push_back threw, the id would already be consumed while the
@@ -97,7 +97,7 @@ extern int g_root;
 TaskRecord& record(int id);
 TaskRecord& current();
 
-// A non-task process blocked in an ownerless leaf wait (see Ownerless below). Diagnostic only: it
+// A non-task process blocked in an ownerless wait (see Ownerless below). Diagnostic only: it
 // has no TaskRecord, no task id and nothing that could cancel it, so it is kept in a list of its
 // own instead of being given a fabricated task identity. `primitive` points at a string literal
 // (every caller passes one), so the entry neither owns nor allocates a name; `ticket` is what the
@@ -118,13 +118,13 @@ extern std::vector<OwnerlessWait> g_ownerless_waits;
 // can therefore never overwrite it. Non-suspending and non-throwing, unlike current().
 int current_id() noexcept;
 
-// Whether a suspension may happen outside a task context. Event-based waits (sleep, Event/Pulse/
-// sv::Edge waits, gather, and the Event-backed primitives Lock/Semaphore/Barrier/Queue/Condition)
-// allow it: they are a bare backend wait, so an ownerless caller loses nothing but cancellation —
-// it still appears in the diagnostics through g_ownerless_waits, and it may bound its wait with a
-// timeout leg. The task-lifecycle operations (Task::await, wait_for, timeout, wait,
-// as_completed::next, TaskGroup::wait) reject it: they need the caller's TaskRecord, so the
-// violation is reported through fatal_report.
+// Whether a wait may happen without a task context. Leaf waits and synchronization composite waits
+// (sleep, Event/Pulse/sv::Edge waits, gather, and the Event-backed primitives
+// Lock/Semaphore/Barrier/Queue/Condition) allow it: they park through leaf waits, so an ownerless
+// caller loses nothing but cancellation — it still appears in the diagnostics through
+// g_ownerless_waits, and it may bound its wait with a timeout leg. The task-lifecycle composite
+// waits (Task::await, wait_for, timeout, wait, as_completed::next, TaskGroup::wait) reject it:
+// they need the caller's TaskRecord, so the violation is reported through fatal_report.
 enum class Ownerless { Forbid, Allow };
 
 // "where the violation was detected" for fatal_report's site clause: file:line, plus the primitive

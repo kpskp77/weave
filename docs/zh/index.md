@@ -21,9 +21,9 @@ hero:
 
 features:
   - title: 一个任务就是一个仿真进程
-    details: 任一 CPU 瞬间只有一个任务在跑，而且只在 weave 的阻塞点挂起。两个阻塞点之间的代码对其他任务而言是原子的，不必加锁。
+    details: 任一 CPU 瞬间只有一个任务在跑，而且只在 weave 内阻塞点挂起。两个阻塞点之间的代码对其他任务而言是原子的，不必加锁。
   - title: 取消是协作式的
-    details: CancelledError 在下一个阻塞点注入。不抢占，也不会在调用半途杀掉任务。
+    details: CancelledError 在下一个 weave 内阻塞点注入。不抢占，也不会在调用半途杀掉任务。
   - title: 只计仿真时间，不看系统时间
     details: 时长是 int64 飞秒，时钟永不倒退。超时走内核自己的定时服务。
   - title: 两套后端，一套 API

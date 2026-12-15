@@ -6,11 +6,11 @@ A **behaviour orchestration layer** between C++ test logic and EDA simulation ke
 modelled after Python asyncio, but does not use C++20 coroutines — blocking semantics are carried
 entirely by the backend: every task runs in a simulation process context (an SV process or a
 SystemC SC_THREAD), and `sleep`/`wait` freeze the whole C++ call stack through a backend
-suspension point.
+blocking point.
 
 From that one premise: exactly one task runs at a CPU instant, code between two blocking points is
 atomic so it needs no lock, cancellation is cooperative and never kills a process, and time is
-simulation time. The asyncio correspondence, the five structural differences and the known
+simulation time. The asyncio correspondence, the four structural differences and the known
 deviations live on one page: [C++ ↔ asyncio](docs/asyncio.md).
 
 Weave orchestrates behaviour only. DUT signal access, bus drivers and monitors, UVM components,

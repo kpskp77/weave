@@ -41,14 +41,15 @@ the backend is the only layer that can tell the two parties apart.
   is parked, and it must see *no* identity instead of the parked task's. A scalar plus save/restore
   inside `port::wait` would only have isolated coroutines that suspend *through* the port, and would
   leave the parked task's value behind for anyone else.
-- Ownerless suspension: `port::wait` accepts `abort_id < 0` (no cancel leg) for exactly the
-  event-based waits that may run outside a task body (`sleep`, `Event`/`Pulse`/`sv::Edge` waits,
-  `gather`, and the `Event`-backed primitives `Lock`/`Semaphore`/`Barrier`/`Queue`/`Condition`).
-  SystemC builds the wait without the abort leg; SV's `weave_sv_wait_` already handled
-  `abort_id < 0` because the package's own `weave_edge::wait_edge` uses that form. The
-  task-lifecycle operations (`Task::await`, `wait_for`, `timeout`, `wait`, `as_completed::next`,
-  `TaskGroup::wait`) still reject an ownerless caller — but through `detail::fatal_report`, not an
-  exception: they need the caller's `TaskRecord`, and a throw would unwind through a DPI export.
+- Ownerless wait: `port::wait` accepts `abort_id < 0` (no cancel leg) for exactly the leaf waits
+  and synchronization composite waits that may run without a task context (`sleep`,
+  `Event`/`Pulse`/`sv::Edge` waits, `gather`, and the `Event`-backed primitives
+  `Lock`/`Semaphore`/`Barrier`/`Queue`/`Condition`). SystemC builds the wait without the abort leg;
+  SV's `weave_sv_wait_` already handled `abort_id < 0` because the package's own
+  `weave_edge::wait_edge` uses that form. The task-lifecycle composite waits (`Task::await`,
+  `wait_for`, `timeout`, `wait`, `as_completed::next`, `TaskGroup::wait`) still reject an ownerless
+  caller — but through `detail::fatal_report`, not an exception: they need the caller's
+  `TaskRecord`, and a throw would unwind through a DPI export.
 - Consumption side (SVDPI) — the backend owns the DPI scope: every suspension, and
   `current_task()`, calls back into the package, and the engine resolves such a call through the DPI
   scope of the *calling process*. A consumer's testbench process imports its own package, usually not

@@ -32,13 +32,13 @@ core 不动：一个后端就是一个宏保护的文件，加一个引导入口
   这种线程完全可能在某个任务体冻结时调进 weave，它必须读到**没有**身份，而不是那个任务的身份。
   换成标量加 `port::wait` 内的保存/恢复，只能隔离“通过端口挂起”的协程，冻结任务的旧值照样留给
   后来者。
-- 无主挂起：`port::wait` 接受 `abort_id < 0`（没有取消一路），只留给可能跑在任务体之外的事件类
-  等待：`sleep`、`Event`/`Pulse`/`sv::Edge` 等待、`gather`，以及建在 `Event` 之上的
-  `Lock`/`Semaphore`/`Barrier`/`Queue`/`Condition`。SystemC 构造等待时不带 abort 一路；SV 的
-  `weave_sv_wait_` 本来就认 `abort_id < 0`，包自己的 `weave_edge::wait_edge` 用的就是这种形式。
-  任务生命周期操作（`Task::await`、`wait_for`、`timeout`、`wait`、`as_completed::next`、
-  `TaskGroup::wait`）仍然拒绝无主调用方，但走 `detail::fatal_report`，不走异常：它们要调用方的
-  `TaskRecord`，而抛异常会穿过 DPI export 退栈。
+- 无主等待：`port::wait` 接受 `abort_id < 0`（没有取消一路），只留给可能在没有任务上下文时
+  运行的叶子等待和同步类组合等待：`sleep`、`Event`/`Pulse`/`sv::Edge` 等待、`gather`，以及建在
+  `Event` 之上的 `Lock`/`Semaphore`/`Barrier`/`Queue`/`Condition`。SystemC 构造等待时不带 abort
+  一路；SV 的 `weave_sv_wait_` 本来就认 `abort_id < 0`，包自己的 `weave_edge::wait_edge` 用的
+  就是这种形式。任务生命周期类组合等待（`Task::await`、`wait_for`、`timeout`、`wait`、
+  `as_completed::next`、`TaskGroup::wait`）仍然拒绝无主调用方，但走 `detail::fatal_report`，不走
+  异常：它们要调用方的 `TaskRecord`，而抛异常会穿过 DPI export 退栈。
 - 消费侧（SVDPI）：DPI 作用域由后端负责。每次挂起、以及每次向后端查询 `current_task()`，
   都会回调进包；引擎解析这次回调，看的是**调用进程**的 DPI 作用域。消费者的 testbench 进程
   只 import 自己的 package，通常不是 `weave_pkg`。没有这层处理时，第一次这样的回调就让

@@ -212,7 +212,7 @@ WEAVE_TEST(semaphore_semantics) {
     });
     r1.wait();
     r2.wait();
-    // There is no suspension point between release() and cancel(), so victim cannot be scheduled
+    // There is no blocking point between release() and cancel(), so victim cannot be scheduled
     // between them: it is necessarily in the "already released but receiving a cancellation" race
     // shape (both backends give the cancel leg precedence).
     s.release();
@@ -362,7 +362,7 @@ WEAVE_TEST(semaphore_semantics) {
     });
     r1.wait();
     r2.wait();
-    // There is no suspension point between release() and cancel(): victim is necessarily in the
+    // There is no blocking point between release() and cancel(): victim is necessarily in the
     // same-slot race shape of "already released but receiving a cancellation", and its permit is
     // transferred to peer by the handoff.
     b.release();

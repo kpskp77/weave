@@ -32,8 +32,8 @@ struct TaskRecord;  // core bookkeeping (defined in src/core/core_internal.hpp)
 CancelledError cancelled_with_msg(std::string_view msg) noexcept;
 }  // namespace detail
 
-// Cancellation signal. Corresponds to asyncio.CancelledError, injected at a task's blocking
-// point. Deliberately does not derive from std::exception: matching the hierarchy where
+// Cancellation signal. Corresponds to asyncio.CancelledError, injected at a task's in-weave
+// blocking point. Deliberately does not derive from std::exception: matching the hierarchy where
 // CancelledError belongs to BaseException since asyncio 3.8 — the idiomatic
 // catch (const std::exception&) backstop must not silently swallow cancellation (swallowing it
 // would make the task wrongly finish as DONE and break gather / TaskGroup / wait_for's judgement
@@ -115,7 +115,7 @@ public:
   [[nodiscard]] int id() const noexcept { return id_; }
 
   // Waits for the task to finish. A FAILED task rethrows its exception; a CANCELLED task throws
-  // CancelledError. Must be called inside a task context (it is a blocking primitive).
+  // CancelledError. Must be called inside a task context (it is a task-lifecycle composite wait).
   void await();
 
   // Reached any terminal state (DONE / FAILED / CANCELLED), matching asyncio.Task.done()
@@ -125,10 +125,11 @@ public:
   const std::string& get_name() const;  // Matches asyncio.Task.get_name()
 
   // Cooperative cancellation (matching asyncio Task.cancel(msg), Python 3.9+):
-  // PENDING → the body does not run; RUNNING → CancelledError(msg) is thrown at the next blocking
-  // point; WAITING → woken immediately and CancelledError(msg) thrown at the blocking point. A task
-  // may catch CancelledError to refuse cancellation. A RUNNING body that reaches no further
-  // blocking point (a suspension weave cannot see) still ends CANCELLED once it returns normally,
+  // PENDING → the body does not run; RUNNING → CancelledError(msg) is thrown at the next in-weave
+  // blocking point; WAITING → woken immediately and CancelledError(msg) thrown at the in-weave
+  // blocking point. A task may catch CancelledError to refuse cancellation. A RUNNING body that
+  // reaches no further in-weave blocking point (out-of-weave blocking) still ends CANCELLED once it
+  // returns normally,
   // as asyncio's Task does when the coroutine stops before its next await; an exception it raises
   // still wins (the task ends FAILED).
   // msg is an optional cancellation reason; an empty string means a plain cancellation; whoever
@@ -181,7 +182,7 @@ void sleep(duration t);
 // form is `sleep(max(0, deadline - now()))`). A deadline at or before now() returns **without
 // suspending** — not even a 0-tick yield: there is nothing to wait for, and a caller that wants to
 // yield must say `sleep(0_fs)`. It is the deadline form of `sleep`, so it shares sleep's context
-// rules: an event-based wait, usable outside a task body, where the deadline is the only way to
+// rules: a leaf wait, usable outside a task body, where the deadline is the only way to
 // leave it. `now()` is callable from anywhere.
 void wait_until(time_point deadline);
 

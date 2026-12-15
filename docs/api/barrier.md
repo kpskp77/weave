@@ -59,7 +59,7 @@ The barrier is reusable. Once the last party of a generation has left, the barri
 An arrival in that drain window waits first and then joins the **next** generation, so two
 generations never overlap.
 
-`wait()` is the only suspension point. `abort()`, `reset()` and the state queries never suspend.
+`wait()` is the only call here that reaches an in-weave blocking point. `abort()`, `reset()` and the state queries never suspend.
 
 ### Cancellation
 
@@ -85,7 +85,7 @@ cancelled party has no index; it never returns from `wait()`.
 - on an idle or broken barrier it is a no-op that clears the broken state.
 
 Both are plain non-suspending functions, even though asyncio spells them `async def`: the internal
-critical sections never suspend (the only suspension point is the release wait, and the condition
+critical sections never suspend (only the release wait reaches an in-weave blocking point, and the condition
 variable drops the lock across it), and with one active process per instant the internal lock is
 never contended.
 

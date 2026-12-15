@@ -119,7 +119,7 @@ stops at the proxy layer, and `inner` keeps running. `Task::await` never propaga
 the awaited task anyway (as in asyncio); `shield` exists for the combinators that do cancel child
 tasks.
 
-Shield is also how a body whose suspension weave cannot see — another DPI export, an SV wait, a
+Shield is also how a body in out-of-weave blocking — another DPI export, an SV wait, a
 third-party blocking call — is kept composable: everyone waits on the proxy, so `wait_for` and
 `TaskGroup` teardown keep their landing guarantees while the worker runs on. Shielding the
 **calling** task is a diagnosed wait cycle (the proxy would wait for the caller, which waits for the

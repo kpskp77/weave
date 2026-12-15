@@ -53,7 +53,8 @@ public:
 
   // Acquires the lock; if already held, suspends until it is handed over. CancelledError while
   // queued → throws CancelledError, and in that case the lock is not held (the cancellation is
-  // injected at the blocking point, which is the normal shape of cooperative cancellation).
+  // injected at the in-weave blocking point, which is the normal shape of cooperative
+  // cancellation).
   void acquire();
 
   // Releases and hands off: wakes the queue head, or actually unlocks when the queue is empty.

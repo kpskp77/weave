@@ -1,6 +1,6 @@
 // SystemC-only self-check (src/backend/systemc.cpp): task identity is per *process*, so a plain
 // SC_THREAD that suspends while a task body is parked must see no identity at all — and an
-// ownerless leaf wait must still reach the diagnostics and the timeout leg.
+// ownerless wait must still reach the diagnostics and the timeout leg.
 //
 // This is the one assertion body without an SVDPI twin: the foreign process here is a raw
 // sc_spawn thread, created by the test itself, while on the SVDPI side the equivalent actor is an
@@ -9,12 +9,12 @@
 //
 // The ownerless cases (2, 3) live here for the same reason plus one more: a DPI import that blocks
 // would suspend the simulator under the consumer's own frames, which AGENTS.md forbids in tests, so
-// an SVDPI payload must never exercise an ownerless *suspension*. The bookkeeping under test is
+// an SVDPI payload must never exercise an *ownerless wait*. The bookkeeping under test is
 // backend-agnostic (src/core/task.cpp, src/core/event.cpp), so covering it on SystemC is enough.
 //
-// What goes wrong without the per-process key: the parked task's identity leaks to the foreign
-// suspension, which then writes its wait into that task's record (state / wait_ev / cancel leg) —
-// the silent mis-attribution described in bugs.md.
+// What goes wrong without the per-process key: the parked task's identity leaks to the
+// out-of-weave blocking process, which then writes its wait into that task's record (state /
+// wait_ev / cancel leg) — the silent mis-attribution described in bugs.md.
 
 #include <optional>
 #include <stdexcept>
@@ -67,14 +67,14 @@ WEAVE_TEST(scope_sc_thread_semantics) {
     if (before != -1 || after != -1)
       throw std::logic_error("case1: a non-task process inherited a parked task's identity");
 
-    // The foreign suspension must also leave the parked task's own entry alone.
+    // Out-of-weave blocking must also leave the parked task's own entry alone.
     release.set();
     t.await();
     if (task_after != t.id())
-      throw std::logic_error("case1: the parked task lost its identity to the foreign suspension");
+      throw std::logic_error("case1: the parked task lost its identity to out-of-weave blocking");
   });
 
-  // case 2: an ownerless leaf wait is reported, and only while it is parked. A process that runs no
+  // case 2: an ownerless wait is reported, and only while it is parked. A process that runs no
   // task body must not be given a fabricated task id: it appears in the snapshot's own ownerless
   // list, with the primitive that blocked it, and the entry is retracted when the wait returns.
   run_case(__func__, "case2", [&] {
@@ -93,7 +93,7 @@ WEAVE_TEST(scope_sc_thread_semantics) {
       throw std::logic_error("case2: the ownerless wait must be reported exactly once");
     const debug::OwnerlessWaiter& w = snap.ownerless_waiters.front();
     if (w.primitive != "Event::wait")
-      throw std::logic_error("case2: the snapshot must name the blocking primitive");
+      throw std::logic_error("case2: the snapshot must name the waiting primitive");
     if (w.ev_id < 0) throw std::logic_error("case2: an event wait must carry its event id");
     // No identity was fabricated: no task is attached to that event (the test task itself is
     // running, and the only blocked task is the root awaiting this test)

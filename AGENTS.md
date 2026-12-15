@@ -85,7 +85,7 @@ just example-all  # example regression, both backends
 ### Failures that end the run
 
 - Route them through `detail::fatal_report(WEAVE_SITE, what)` → `port::fatal`. Never `throw`, never
-  a bare `stderr` write. That covers: a task-lifecycle blocking call with no task context (or,
+  a bare `stderr` write. That covers: a task-lifecycle composite wait with no task context (or,
   defensively, after the body returned), `Task::await()` on itself, `TaskGroup::wait()` from its own
   child, `shield()` on the running task.
 - `fatal_report(nullptr, …)` is reserved for the public `weave::fatal`: a consumer's own
@@ -227,8 +227,8 @@ stylua <changed .xmake>                                                    # .st
   names and error text verbatim; translate only the prose around them.
 - Bad: `批量等待取快照，且永不排除调用者；这是完成屏障，不是 result_all()。`
   Good: `批量等待只等调用时的那份快照，调用者自己也在其中。它只负责等完成，不汇总失败；要读失败，仍从发布句柄上取。`
-- Bad: `挂起点落在仿真器栈帧里时（例如在 import 中发起阻塞调用），这次等待仍有归属……`
-  Good: `在 import 中发起阻塞调用时，挂起点落在仿真器栈帧里。这次等待仍有归属……`
+- Bad: `阻塞点落在仿真器栈帧里时（例如在 import 中发起阻塞调用），这次等待仍有归属……`
+  Good: `在 import 中发起 weave 等待时，weave 内阻塞点落在仿真器栈帧里。这次等待仍有归属……`
 - Bad: `在拥有它的任务里，等待期间置位的取消会在这次调用处抛 CancelledError。`
   Good: `任务有主时，等待期间置位的取消就在这里以 CancelledError 抛出。`
 - Reread each changed Chinese paragraph alone, with the English page closed, and rewrite every
@@ -262,7 +262,7 @@ stylua <changed .xmake>                                                    # .st
   `BrokenBarrierError`); a payload's own thrown-and-caught `Queue*` may be `V`.
 - Every DPI import in `src/backend/svdpi.cpp` goes through the scope guard (cached
   `svGetScopeFromName(WEAVE_SV_PACKAGE)`, caller's scope restored). Same for new imports.
-- Never let an exception leave an `import "DPI-C"`. A weave blocking point reachable under simulator
+- Never let an exception leave an `import "DPI-C"`. An in-weave blocking point reachable under simulator
   frames is not cancellable: catch inside that import and return normally, or replace the wait with
   an `Event` / `sv::Edge` notification. Tests and examples never suspend at a blocking point in an
   import.

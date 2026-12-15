@@ -179,7 +179,7 @@ struct HeapStore {
 //     subsequent put()/put_nowait() raises QueueShutDown (whether or not there is room), and
 //     every getter raises it once the queue is empty. get()/get_nowait() keep draining the items
 //     that are already in the queue (a shut-down queue is wound down, not discarded). All blocked
-//     getters and putters are woken and raise QueueShutDown at their blocking call; with
+//     getters and putters are woken and raise QueueShutDown at their in-weave blocking point; with
 //     immediate=true the queue is drained right away and the join accounting is settled (each
 //     drained item cancels one unfinished task; reaching zero releases join()). shutdown() is
 //     idempotent and never suspends. task_done() remains valid after shutdown (to settle the
@@ -195,9 +195,9 @@ struct HeapStore {
 //
 // Two structural notes versus CPython:
 //   · there is no internal lock: the port contract's single-active-process guarantee makes every
-//     check-then-act between suspension points atomic, so the store cannot be raced (same design
+//     check-then-act between blocking points atomic, so the store cannot be raced (same design
 //     basis as Semaphore);
-//   · each blocking call creates a fresh one-shot Event per queueing round and re-checks the
+//   · each wait creates a fresh one-shot Event per queueing round and re-checks the
 //     store after waking (the while loop), so barging — a woken waiter finding the queue
 //     full/empty again because another task moved first — simply queues another round, exactly as
 //     in asyncio.
@@ -210,7 +210,8 @@ public:
 
   // Appends item; suspends in FIFO order while the queue is full. CancelledError while queued →
   // throws CancelledError, and in that case the item was not appended (the cancellation is
-  // injected at the blocking point, which is the normal shape of cooperative cancellation).
+  // injected at the in-weave blocking point, which is the normal shape of cooperative
+  // cancellation).
   // Throws QueueShutDown if the queue has been shut down.
   void put(T item);
 
@@ -451,7 +452,8 @@ void QueueBase<T, Store>::shutdown(bool immediate) {
   // Wake every blocked getter and putter, exactly like CPython's set_result(None) loop: the
   // woken waiters raise QueueShutDown themselves by re-checking the loop conditions (get: empty +
   // shut down; put: the loop-top guard / put_nowait's first check) — the exception is never
-  // injected at the blocking point. Waiters already granted earlier were popped by wake_next and
+  // injected at an in-weave blocking point. Waiters already granted earlier were popped by
+  // wake_next and
   // are not found here; a never-resumed cancelled waiter is popped like everyone else and its
   // already-consumed Event is harmlessly set.
   while (!imp.getters.empty()) {

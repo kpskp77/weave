@@ -31,16 +31,16 @@ C++ 测试逻辑 (WEAVE_TEST)
 `src/core/port.hpp` 的文件头注释把契约写全了。下面概括成五条保证：
 
 1. **进程模型**：`spawn(id)` 创建一个仿真进程，执行 `weave_task_main_(id)`；子进程要等父进程走到
-   下一个挂起点（或结束）才开始跑——等同于 asyncio `create_task` 的“已调度，但不立即执行”。
+   下一个阻塞点（或结束）才开始跑——等同于 asyncio `create_task` 的“已调度，但不立即执行”。
 2. **同一时刻只有一个活跃进程**：任意时刻至多一个进程执行 C++ 状态维护代码，而且它不会被打断——
    任务体一路跑到下一个阻塞点，中途没有别人插进来。因此任务体在两个阻塞点之间做的事，对其他任务
    都是原子的：改注册表、把等待者从队列里摘掉、把锁交给队首、清一个标志，都不需要
    `std::mutex` / `std::atomic` / 自旋锁 / `std::thread`——这些东西在仿真器内部、跨 DPI 时本来
-   也没有意义。由此还得出一条发布规则：**状态要活过挂起点，就必须在进入 `port::wait` 之前写成
+   也没有意义。由此还得出一条发布规则：**状态要活过阻塞点，就必须在进入 `port::wait` 之前写成
    一致，并对其他进程可见**，因为从那一刻起别的进程就可能读它、改它。（执行中任务的身份由后端按
    进程保存，见[新增后端](contributing/backends.md)。）
 3. **一次性事件**：`create/trigger/destroy`；`trigger` 绝不能指向一个已销毁的 id。
-4. **唯一的挂起点** `wait(ev, timeout, abort, status)`：事件、超时、取消三路竞争，同一时间片撞车
+4. **唯一的阻塞点** `wait(ev, timeout, abort, status)`：事件、超时、取消三路竞争，同一时间片撞车
    时**取消胜出**。`ev_id < 0` 去掉事件通道，`timeout_ticks < 0` 去掉超时通道，`abort_id < 0`
    去掉取消通道（此时 status 绝不报 2）——无主等待用的就是这个形式。三条通道全关的等待会被拒绝。
 5. **致命终止**：`fatal(msg)` 经后端自己的失败通道报告不可恢复的违例，且永不返回；它是一次运行里
@@ -64,11 +64,11 @@ C++ 测试逻辑 (WEAVE_TEST)
 
 这和 asyncio 的协作式取消是一回事：在 await 点抛 `CancelledError`，可以捕获，也可以不理。任务体
 捕获之后清理干净、正常返回，终态就是 DONE——取消是请求，不是处决。请求没送到任务体，也照样算数：
-任务体正常结束而取消标志还置着（取消之后它再没碰到阻塞点，即下文的“weave 外阻塞”），派发入口就把终态
+任务体正常结束而取消标志还置着（取消之后它再没碰到 weave 内阻塞点，即下文的“weave 外阻塞”），派发入口就把终态
 记成 CANCELLED，而不是 DONE。这对应 asyncio 的 `StopIteration` 分支：“Task is cancelled right
 before coro stops”，协程的返回值直接丢掉。任务体自己抛了异常，异常优先，终态记 FAILED。
 
-`cancel(msg)` 与 asyncio 3.9+ 的 `Task.cancel(msg)` 对齐：msg 记在任务的状态里，阻塞点注入的
+`cancel(msg)` 与 asyncio 3.9+ 的 `Task.cancel(msg)` 对齐：msg 记在任务的状态里，weave 内阻塞点注入的
 `CancelledError`、之后 `await` / `gather` 重抛的地方，带的都是同一个 msg。组合子级联取消兄弟任务
 时传空 msg——msg 属于发起取消的那一方。
 
@@ -114,18 +114,18 @@ weave 有意不提供“原子区段”，不让取消在段内延迟。asyncio 
 
 ### weave 外阻塞与无主等待
 
-weave 只认一个挂起点 `backend_wait` → `port::wait`；下面几个词按[概念](concepts.md#等待类型与挂起位置的界定)里的定义使用。任务等待图之外有两种情形，但只有一种对 weave 不可见：
+weave 只认一个阻塞点 `backend_wait` → `port::wait`；下面几个词按[概念](concepts.md#等待类型与挂起位置的界定)里的定义使用。任务等待图之外有两种情形，但只有一种对 weave 不可见：
 
 - **weave 外阻塞**：任务体卡在 weave 不负责的东西上——经另一个 `export "DPI-C"` 进 SV 里等，在使用方
   的 import 里写一个 `#delay`，调用阻塞的第三方库或 HLS。任务体确实没在跑，但 `TaskRecord::state`
   还是 `RUNNING`，`wait_ev` 还是 -1，`debug::snapshot()` 里也没有等待节点。它不说谎，只是看不见
   这次等待。
-- **无主等待**：调用进程根本没在跑任务体——直接调用库导出函数的 testbench 进程、`sc_main`、
+- **无主等待**：调用进程根本没在跑任务体——经库导出函数发起 weave 等待的 testbench 进程、`sc_main`、
   不是任务的 `SC_THREAD`、done 回调。它仍属于 weave 内阻塞：走到了 `backend_wait`，记在
   `ownerless_waiters` 里；只是没有 `TaskRecord`，没有取消通道，也没有取消对象。
 
-**weave 外阻塞的代价。** 取消只在阻塞点送达。对一个正阻塞在 weave 外的任务调用 `cancel()`，只能把标志置上；
-要等任务体返回、走到下一个 weave 阻塞点，它才生效。任务体返回后再没碰到阻塞点，取消就一次都没送到，
+**weave 外阻塞的代价。** 取消只在 weave 内阻塞点送达。对一个正阻塞在 weave 外的任务调用 `cancel()`，只能把标志置上；
+要等任务体返回、走到下一个 weave 内阻塞点，它才生效。任务体返回后再没碰到 weave 内阻塞点，取消就一次都没送到，
 终态依然是 CANCELLED：任务体正常结束而标志还置着，派发入口就把它兑现（对应 asyncio 的
 `StopIteration` 分支，协程的返回值直接丢掉）。任务体自己抛了异常，异常优先，终态记 FAILED。这样
 账本至少不会把一次已经请求过的取消记成干净收场。
@@ -175,15 +175,15 @@ asyncio 自己给出的代理写法，也正是下面要推荐的那一套：等
 本来就谈不上——手上根本没有 `Task` 句柄，取消无从发起。原语的超时形式（`Event::wait(duration)`、
 `Pulse::wait(duration)`、`sv::Edge::wait(duration)`）不要身份也能给等待设上限。
 
-任务生命周期操作——`Task::await`、`wait_for`、`timeout`、`wait`、`as_completed::next`、
+任务生命周期类组合等待——`Task::await`、`wait_for`、`timeout`、`wait`、`as_completed::next`、
 `TaskGroup::wait`——需要调用方的 `TaskRecord` 来登记、观察任务或等它落地，对无主调用方一律
 **直接终止运行**：在这种站点上抛异常，要么经使用方自己的 DPI export 退栈（未定义行为），要么
 被人接住，最后照样打印通过标记。done 回调运行时没有任务上下文（`weave_task_main_` 调用它们之前
-先把身份写成 0），同一条界线在这里也适用：基于事件的等待允许，生命周期调用终止运行。身份本身由
+先把身份写成 0），同一条界线在这里也适用：叶子等待和同步类组合等待允许，任务生命周期类组合等待终止运行。身份本身由
 后端按仿真进程保存（见下文“死锁诊断”的“相关的一致性规则”），正因如此，非任务的 `SC_THREAD` 才能
 在一个任务挂起期间回调进 weave，看到的是 `current_task() == nullopt`，而不是那个挂起任务的名字。
 
-**仿真器栈帧之下的阻塞点**是第三种情况，和前两种不同：它不是迟到，而是直接毁掉整次运行。任务体
+**仿真器栈帧之下的 weave 内阻塞点**是第三种情况，和前两种不同：它不是迟到，而是直接毁掉整次运行。任务体
 调用一个 `export "DPI-C"`，在里面又经 `import "DPI-C"` 回到 C++，就可能带着使用方的 SV 栈帧停在
 一个真正的 weave 等待上。这个等待是“有主”的——`WAITING`、`wait_ev` 已发布、取消通道已挂上——所以
 `cancel()` 会触发 abort 事件，SV 进程在同一个时间片被唤醒（`weave_sv_wait_` 算出 `status = 2`
@@ -201,7 +201,7 @@ C++ exceptions shall not propagate out of any imported subroutine.
 永远不返回，import 之后的 SV 代码一行也不会执行。`wait_for` / `timeout` 抛出的 `TimeoutError` 撞
 的是同一堵墙，使用方自己在 import 里抛的任何异常也一样。
 
-所以约束落在使用方身上：**异常绝不能离开 import。** 满足它的写法有两种：干脆不让 weave 阻塞点出现
+所以约束落在使用方身上：**异常绝不能离开 import。** 满足它的写法有两种：干脆不让 weave 内阻塞点出现
 在 import 里（即上面那两条建议：fire 一个 edge / `Event`，或只在纯 C++ 栈帧之间用 `sleep(0_fs)`
 分块）；或者在 import 自己的边界上接住、正常返回，再让 SV 侧自己退出——这样 SV 看到的是一次取消
 状态，而不是异常。这个异常 weave 替使用方接不住：要拦住退栈，只能靠使用方自己的栈帧；要回到 SV
@@ -234,10 +234,10 @@ C++ exceptions shall not propagate out of any imported subroutine.
 testbench 调用库的导出函数、同时另一个任务正处于冻结状态时，它看到的是最后挂起的那个任务。派发
 入口在任务体前后写入身份（`port::set_owner_task`，并保存旧值，好让同一栈上嵌套的任务体结束后原样
 归还），并在 done 回调运行前清空，因此 `current_task()` 的含义就是此刻正在执行的任务，任务上下文
-之外返回 `nullopt`。事件类等待（`sleep`、`wait_until`、`Event`/`Pulse`/`sv::Edge` 等待、
+之外返回 `nullopt`。叶子等待和同步类组合等待（`sleep`、`wait_until`、`Event`/`Pulse`/`sv::Edge` 等待、
 `gather`、`Lock`、`Semaphore`、`Barrier`、`Queue`、`Condition`）允许完全没有身份地运行：它退化成
-一次普通后端等待，没有取消通道，在快照里记入无主列表，而不是任务等待图。上文的生命周期操作在这里
-终止运行。
+一次普通后端等待，没有取消通道，在快照里记入无主列表，而不是任务等待图。上文的
+任务生命周期类组合等待在这里终止运行。
 
 ### 契约违例为何直接终止运行
 
@@ -265,9 +265,9 @@ weave sink 都静音，诊断依然在。两条路都不会让一次运行被误
 **反向**预期判定——诊断行必须出现，通过标记必须不出现。
 
 致命站点：三个可诊断的等待环（`Task::await()` 自己、组内子任务里的 `TaskGroup::wait()`、任务体里
-`shield()` 自己）、在没有 weave 任务的进程里调用需要 `TaskRecord` 的生命周期操作，以及防御性
-检查——仍带着终态身份的阻塞点。派发入口在 done 回调之前清空身份，所以回调里的事件类等待就是普通
-的无主等待；在那里调生命周期操作则终止运行。其余调用方能恢复的误用——`Lock`/`Semaphore` 协议
+`shield()` 自己）、没有任务上下文时发起任务生命周期类组合等待，以及防御性
+检查——仍带着终态身份的阻塞点。派发入口在 done 回调之前清空身份，所以回调里的叶子等待和同步类组合等待就是普通
+的无主等待；在那里发起任务生命周期类组合等待则终止运行。其余调用方能恢复的误用——`Lock`/`Semaphore` 协议
 错误、`as_completed`/`TaskGroup` 误用、无效任务句柄——都在改动任何状态之前抛出，仍然是普通的
 `std::logic_error`。
 
@@ -335,7 +335,7 @@ pulse 之后才开始等的等待者，会消费掉一个本不属于它的边�
 内部用 int64 飞秒（10⁻¹⁵ s，与 SV 的最高精度一致）表示时间。交给后端时按 `ticks_per_sec()` 向上
 取整，保证“至少睡够这么久”，而不是可能偏短。`now()` 走反方向：向后端要当前 tick 数
 （`port::now_ticks`，端口契约两个不挂起查询之一），用同一个 tick 率换算，因此
-`wait_until(now() + d)` 与 `sleep(d)` 落在同一个 tick 上。读时钟不会推进时钟（仿真器在两个挂起点
+`wait_until(now() + d)` 与 `sleep(d)` 落在同一个 tick 上。读时钟不会推进时钟（仿真器在两个阻塞点
 之间本来就不走时间），core 还会把返回值按单调不减钳制：统计空闲区间的调用方不会看到时间倒退。
 `sleep(0_fs)` 按 0 tick 算，但照样经过唯一的阻塞点：调用方真的挂起、让出一个调度步，而仿真时钟不动
 （≡ `asyncio.sleep(0)`）。零 tick 等待不是绕过端口的空操作——如果 sleep 不挂起就返回，所有只为了

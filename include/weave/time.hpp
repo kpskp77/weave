@@ -191,7 +191,7 @@ duration operator/(duration, T) = delete;
 // backend is asked for its current time in ticks and converted at the same tick rate as the
 // fs→tick conversion, so `wait_until(now() + d)` and `sleep(d)` land on the same tick. The
 // resolution is the backend tick (1 ps for both shipped backends), i.e. sub-tick time does not
-// exist: consecutive statements between two suspension points observe the same `now()` (the
+// exist: consecutive statements between two blocking points observe the same `now()` (the
 // simulators' own time does not advance either until someone suspends).
 //
 // Reading the clock is one of the port's two non-suspending queries (port::now_ticks, alongside

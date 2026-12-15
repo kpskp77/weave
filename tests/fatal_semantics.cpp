@@ -12,7 +12,8 @@
 //   · the process must not exit 0.
 //
 // Only one violation can be exercised per process, and this is the one a test is most likely to
-// hit: a task awaiting itself. The other four sites (an ownerless suspension, a suspension after
+// hit: a task awaiting itself. The other four sites (a task-lifecycle composite wait with no task
+// context, a wait after
 // the body returned, a TaskGroup child waiting on its own group, shield() on the running task) go
 // through the very same detail::fatal_report path, so they are not repeated here.
 //

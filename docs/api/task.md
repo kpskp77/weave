@@ -82,19 +82,19 @@ Blocks until the referenced task lands, then mirrors its outcome:
 `await()` aborts the wait, but the awaited task keeps running; use `wait_for` when the awaited task
 must be taken down with the waiter.
 
-`await()` on a task from outside a task context is a task-lifecycle call without an owner: the core
-ends the run through the fatal path rather than throwing. Awaiting **the current task** is likewise
+`await()` on a task from outside a task context is a task-lifecycle composite wait without a task
+context: the core ends the run through the fatal path rather than throwing. Awaiting **the current task** is likewise
 fatal: the task would wait for its own landing, an eternal block no timer can break. Neither is an
 exception, because a `catch (...)` must not be able to turn a guaranteed hang into a green run.
 
 ### `cancel(msg)`
 
 Requests cooperative cancellation. The call arms a flag, records `msg`, and wakes the task; the
-`CancelledError` is injected at the task's **next weave blocking point**. The details:
+`CancelledError` is injected at the task's **next in-weave blocking point**. The details:
 
 - PENDING — the body never runs; the task lands CANCELLED.
-- RUNNING — the flag is armed; `CancelledError(msg)` is thrown at the next blocking point.
-- WAITING — the task is woken immediately and the error is thrown at the blocking point.
+- RUNNING — the flag is armed; `CancelledError(msg)` is thrown at the next in-weave blocking point.
+- WAITING — the task is woken immediately and the error is thrown at the in-weave blocking point.
 - Terminal — `cancel()` is a no-op.
 - The **first** canceller's message wins; later calls do not replace it. An empty string means plain
   cancellation (`CancelledError::msg() == std::nullopt`).
@@ -103,10 +103,10 @@ Requests cooperative cancellation. The call arms a flag, records `msg`, and wake
   what the combinators' cascade does.
 - A task may catch `CancelledError` and refuse it. If it then returns normally the task lands
   **DONE** — the flag was cleared when the error was injected; if it throws, the throw wins and the
-  task lands **FAILED**. The opposite case is a cancellation that arrives while the body is at a
-  suspension weave cannot see: it is never injected, so a normal return lands **CANCELLED**.
-- Nothing kills the simulation process: cancellation lands only at a blocking point, and RAII runs
-  during the ordinary stack unwind.
+  task lands **FAILED**. The opposite case is a cancellation that arrives while the body is in
+  out-of-weave blocking: it is never injected, so a normal return lands **CANCELLED**.
+- Nothing kills the simulation process: cancellation lands only at an in-weave blocking point, and
+  RAII runs during the ordinary stack unwind.
 
 ## `create_task()`
 
@@ -268,9 +268,9 @@ slow.await();             // throws CancelledError("shutdown")
 | `wait_until()` | task cancelled while waiting | `CancelledError` (owning task only) |
 | `cancel()` | called on an already-terminal task | no effect |
 
-Under simulator frames — a blocking call made from inside an `import "DPI-C"` — the wait is still
-owned and cancellable, but the `CancelledError` must be caught before the import returns: no
-exception may leave an import. See [architecture](../architecture.md#out-of-weave-blocking-and-ownerless-waits).
+At an in-weave blocking point under simulator frames — a weave wait entered from inside an
+`import "DPI-C"` — the wait is still owned and cancellable, but the `CancelledError` must be caught
+before the import returns: no exception may leave an import. See [architecture](../architecture.md#out-of-weave-blocking-and-ownerless-waits).
 
 ## Related
 

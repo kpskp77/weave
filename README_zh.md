@@ -4,10 +4,10 @@
 
 weave 是 C++ 测试逻辑与 EDA 仿真内核之间的**行为编排层**。API 借自 Python asyncio，但不用 C++20
 协程：阻塞语义全部由后端承担，所以每个任务都跑在仿真进程上下文里（SV process，或者 SystemC 的
-SC_THREAD）；`sleep`/`wait` 经后端的挂起点冻结整个 C++ 调用栈。
+SC_THREAD）；`sleep`/`wait` 经后端的阻塞点冻结整个 C++ 调用栈。
 
 其余结论都从这一条前提推出来。任一 CPU 瞬间只有一个任务在跑，两个阻塞点之间的代码天然原子，不必
-加锁。取消是协作式的，从不杀进程。时间一律是仿真时间。asyncio 对照表、五处结构性差异和已知偏差
+加锁。取消是协作式的，从不杀进程。时间一律是仿真时间。asyncio 对照表、四处结构性差异和已知偏差
 都写在同一页：[C++ ↔ asyncio](docs/zh/asyncio.md)。
 
 weave 只编排行为。这些都由 SystemVerilog/UVM/SystemC 负责：DUT 信号访问、总线 driver 和
@@ -60,7 +60,7 @@ target("my_test")
 | 页面 | 回答什么 |
 |---|---|
 | [开始使用](docs/zh/getting-started.md) | 安装、构建、运行、切换后端、C++17 |
-| [概念](docs/zh/concepts.md) | 模型：任务、挂起点、时间、取消、失败 |
+| [概念](docs/zh/concepts.md) | 模型：任务、阻塞点、时间、取消、失败 |
 | [C++ ↔ asyncio](docs/zh/asyncio.md) | 完整映射表、模型差异、已知偏差 |
 | [常见任务](docs/zh/recipes.md) | 第一个测试、并发、超时、数据传递、排查挂死 |
 | [API 参考](docs/zh/api/index.md) | 每个公开头一页，按 include 顺序 |

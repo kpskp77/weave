@@ -7,12 +7,12 @@
 // the caller's own verdict, and it terminates through the backend's failure channel.
 //
 // What it can and cannot tell you: the core knows which event each task is blocked on and for how
-// long (simulation time), because every suspension passes through the single blocking point. It
-// also knows the leaf waits of processes that run no task body (no identity, but the suspension is
+// long (simulation time), because every in-weave wait passes through the single blocking point. It
+// also knows the ownerless waits of processes that run no task body (no identity, but the wait is
 // recorded all the same). It does NOT know who is supposed to wake that event — Event/Pulse are
 // value objects and any party may set()/fire() — so a snapshot describes a hang, it does not prove
-// a cycle (see the deadlock section of docs/architecture.md). A foreign suspension (a blocking call
-// the core does not drive) is invisible to both lists by construction.
+// a cycle (see the deadlock section of docs/architecture.md). Out-of-weave blocking (a call the
+// core does not drive) is invisible to both lists by construction.
 
 #include <cstdint>
 #include <string>
@@ -23,17 +23,18 @@
 namespace weave {
 namespace debug {
 
-// One task blocked at a suspension point at the moment of the snapshot.
+// One task blocked at an in-weave blocking point at the moment of the snapshot.
 struct Waiter {
   int task_id = -1;
   std::string task_name;
-  // Backend wait-event id it is suspended on; -1 when the suspension has only a timer leg (sleep,
+  // Backend wait-event id it is blocked on; -1 when the wait has only a timer leg (sleep,
   // wait_for's deadline) and therefore no event to be woken by.
   int ev_id = -1;
   duration blocked_for;  // How long it has been blocked, in simulation time
 };
 
-// One non-task process blocked at a leaf wait. `primitive` names the call ("Event::wait", "sleep",
+// One non-task process blocked in an ownerless wait. `primitive` names the call ("Event::wait",
+// "sleep",
 // ...), which is all the core can say about it: it has no identity to report.
 struct OwnerlessWaiter {
   std::string primitive;
@@ -46,10 +47,11 @@ struct Snapshot {
   // Every task created but not yet terminal, blocked or not (a PENDING task has been scheduled and
   // has not run yet). Names, not handles: a hang report is read, not driven.
   std::vector<std::string> pending_tasks;
-  // Non-task processes blocked in an ownerless leaf wait (sleep / Event::wait / Pulse::wait /
-  // sv::Edge::wait), in registration order. They have no task id and nothing can cancel them, so
-  // they stay out of `waiters` and `pending_tasks`; a foreign suspension (a blocking call weave
-  // does not drive) is invisible here as well, because it never reached the blocking point.
+  // Non-task processes blocked in an ownerless wait — a leaf wait or a synchronization composite
+  // wait, for example sleep / Event::wait / Pulse::wait / sv::Edge::wait / Lock::acquire / gather —
+  // in registration order. They have no task id and nothing can cancel them, so they stay out of
+  // `waiters` and `pending_tasks`; out-of-weave blocking is invisible here as well, because it
+  // never reached an in-weave blocking point.
   std::vector<OwnerlessWaiter> ownerless_waiters;
 };
 

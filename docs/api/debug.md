@@ -49,21 +49,22 @@ Snapshot snapshot();
 `snapshot()` is a pure export: no suspension, no state change. Only allocation may fail.
 
 - `waiters` lists every task blocked right now, in task-id order, with the backend event id it is
-  suspended on and how long it has been blocked in simulation time. `ev_id == -1` means the
-  suspension has only a timer leg (a `sleep`, a `wait_for` deadline), so there is no event that
-  could wake it early.
+  blocked on and how long it has been blocked in simulation time. `ev_id == -1` means the wait has
+  only a timer leg (a `sleep`, a `wait_for` deadline), so there is no event that could wake it
+  early.
 - `pending_tasks` lists every task that was created but has not reached a terminal state, blocked
   or not. A task that has been scheduled but has not run yet appears here too. Names, not handles: a
   hang report is read, not driven.
-- `ownerless_waiters` lists non-task processes blocked in an ownerless leaf wait — `sleep`,
-  `Event::wait`, `Pulse::wait`, `sv::Edge::wait` — in registration order. They have no task id and
-  nothing can cancel them, so they stay out of the other two lists.
+- `ownerless_waiters` lists non-task processes blocked in an ownerless wait — a leaf wait or a
+  synchronization composite wait, for example `sleep`, `Event::wait`, `Pulse::wait`, `sv::Edge::wait`,
+  `Lock::acquire`, `gather` — in registration order. They have no task id and nothing can cancel
+  them, so they stay out of the other two lists.
 
 What a snapshot can and cannot tell you: the core knows which event each task is blocked on and for
-how long, because every suspension passes through the single blocking point. It does **not** know
+how long, because every in-weave wait passes through the single blocking point. It does **not** know
 who is supposed to wake that event — `Event` and `Pulse` are value objects and any party may
 `set()`/`fire()` — so a snapshot describes a hang, it does not prove a cycle. Out-of-weave blocking
-(a blocking call the core does not drive) is invisible to both lists by construction.
+(a call the core does not drive) is invisible to both lists by construction.
 
 ## `take_unretrieved_failures()`
 

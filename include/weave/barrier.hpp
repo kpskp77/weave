@@ -41,9 +41,9 @@ public:
 //   · Barrier(parties) requires parties >= 1, otherwise throws std::invalid_argument
 //     (≡ asyncio's ValueError("parties must be >= 1"));
 //   · wait(): increments the number of parties inside the barrier; the parties-1 first arrivals
-//     block (the only suspension point), the parties-th arrival releases the whole generation at
-//     once (≡ asyncio's notify_all). Every party gets back a unique index in [0, parties) equal to
-//     its arrival order within the generation — matching asyncio.wait()'s return value, which a
+//     block (weave's single blocking point), the parties-th arrival releases the whole generation
+//     at once (≡ asyncio's notify_all). Every party gets back a unique index in [0, parties) equal
+//     to its arrival order within the generation — matching asyncio.wait()'s return value, which a
 //     party can e.g. use to pick a leader;
 //   · the barrier is reusable: the generation that just tripped returns to "filling" as soon as its
 //     last party has left the barrier. An arrival during that drain window waits first and then
@@ -62,12 +62,13 @@ public:
 //   · broken(): whether the barrier is in the broken state.
 //
 // Cancellation follows asyncio rather than threading.Barrier: a cancelled party leaves the barrier
-// (CancelledError is injected at the blocking point; the generation bookkeeping and the drain gate
+// (CancelledError is injected at the in-weave blocking point; the generation bookkeeping and the
+// drain gate
 // stay consistent, so the barrier is neither broken nor corrupted), and the remaining parties keep
 // waiting. Releasing them is the caller's job — abort() or reset() — exactly as in asyncio.
 //
 // abort()/reset() are plain non-suspending member functions even though asyncio spells them
-// `async def`: the internal critical sections of a barrier never suspend (the only suspension point
+// `async def`: the internal critical sections of a barrier never suspend (the only blocking point
 // is the wait for the release, and Condition::wait drops the lock across it), and with a single
 // active process per instant the barrier's internal lock is never contended, so acquiring it cannot
 // block. asyncio's `async with barrier:` has no C++ counterpart: a guard cannot hand back wait()'s

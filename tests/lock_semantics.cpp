@@ -35,8 +35,9 @@ WEAVE_TEST(lock_semantics) {
     if (!started.is_set()) throw std::logic_error("case1: probe must run after yield");
   });
 
-  // case 2: mutual exclusion — the holder stays in the critical section across a suspension point
-  // (sleep(0) yields once), and a competitor must wait for release, so the entry depth stays 1
+  // case 2: mutual exclusion — the holder stays in the critical section across an in-weave blocking
+  // point (sleep(0) yields once), and a competitor must wait for release, so the entry depth stays
+  // 1
   run_case(__func__, "case2", [&] {
     Lock l;
     int depth = 0;
@@ -184,7 +185,7 @@ WEAVE_TEST(lock_semantics) {
     });
     r1.wait();
     r2.wait();
-    // There is no suspension point between release() and cancel(), so victim cannot be scheduled
+    // There is no blocking point between release() and cancel(), so victim cannot be scheduled
     // between them: it is necessarily in the "already handed over but receiving a cancellation"
     // race shape (both backends give the cancel leg precedence).
     l.release();

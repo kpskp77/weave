@@ -189,7 +189,7 @@ WEAVE_TEST(condition_semantics) {
     c.release();
   });
 
-  // case 6: cancellation and notify in the same slot — there is no suspension point between
+  // case 6: cancellation and notify in the same slot — there is no blocking point between
   // notify_all() and cancel(), so victim is in the "already dequeued but receiving CancelledError"
   // race shape (the backend cancel leg wins): the release was already consumed, the lock is
   // re-acquired and then the cancellation propagates, without affecting the remaining waiters

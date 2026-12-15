@@ -24,7 +24,7 @@ weave 的 API 语义**跟随 asyncio**。
 | `Semaphore` | `asyncio.Semaphore` | 计数信号量；`SemaphoreGuard` ≡ `async with semaphore` |
 | `BoundedSemaphore` | `asyncio.BoundedSemaphore` | 与 Semaphore 相同；释放超过上界会抛 `std::logic_error`（≡ `ValueError`）；`BoundedSemaphoreGuard` ≡ `async with bounded_semaphore` |
 | `Barrier` | `asyncio.Barrier` | 固定参与方数量的会合点 |
-| `Queue<T>` | `asyncio.Queue` | FIFO 队列；有界（`maxsize`）或无界；阻塞调用按 FIFO 排队 |
+| `Queue<T>` | `asyncio.Queue` | FIFO 队列；有界（`maxsize`）或无界；等待的调用按 FIFO 排队 |
 | `PriorityQueue<T>` / `LifoQueue<T>` | `asyncio.PriorityQueue` / `asyncio.LifoQueue` | API 与 `Queue` 相同；最小优先（小顶堆 ≡ heapq）/ 后进先出 |
 | `gather(t1, t2, ...)` | `await asyncio.gather(*aws)` | 默认形式（首个失败即抛出） |
 | `gather({t1, ...}, return_exceptions)` | `await asyncio.gather(*aws, return_exceptions=True)` | 返回 `vector<exception_ptr>`，不会提前抛出 |
@@ -47,22 +47,22 @@ weave 的 API 语义**跟随 asyncio**。
 映射表之外还有四处结构性差异。绝大多数误用都出在这四处：
 
 - **契约违例直接终止运行**：core 能证明的违例不可恢复，包括可诊断的等待环（对自己
-  `Task::await()`、在组内子任务里调 `TaskGroup::wait()`、对自己调 `shield()`），以及在没有 weave
-  任务的进程里调用任务生命周期原语。这类调用一律先打印
+  `Task::await()`、在组内子任务里调 `TaskGroup::wait()`、对自己调 `shield()`），以及在没有任务
+  上下文时发起任务生命周期类组合等待。这类调用一律先打印
   `weave: fatal: <what> (site <file:line>, task N '<name>')`、dump 等待图，再终止仿真（`$fatal` /
   `SC_REPORT_FATAL`）。它们刻意不走异常：随便一个 `catch (...)`
   都会把必然的挂死变成一次“只是有点慢”的运行；而在无主调用点上退栈，异常会直接穿过使用方自己的 DPI
   export。调用方自己能恢复的误用（`Lock`/`Semaphore` 协议错误、组合子误用）仍然抛
   `std::logic_error`。
-- **没有协程，也没有 await**：组合子是普通的阻塞调用，不是 awaitable。事件类操作（`sleep`、`Event`/
-  `Pulse`/`sv::Edge` 等待、`gather`，以及 `Lock`/`Semaphore`/`Barrier`/`Queue`/`Condition`）
-  没有任务上下文也能用；任务生命周期操作（`Task::await`、`wait_for`、`timeout`、`wait`、
-  `as_completed::next`、`TaskGroup::wait`）则需要任务上下文，否则走致命路径。所有组合子都不返回
+- **没有协程，也没有 await**：组合子是普通的阻塞调用，不是 awaitable。叶子等待和同步类组合等待
+  （`sleep`、`Event`/`Pulse`/`sv::Edge` 等待、`gather`，以及 `Lock`/`Semaphore`/`Barrier`/`Queue`/
+  `Condition`）没有任务上下文也能用；任务生命周期类组合等待（`Task::await`、`wait_for`、`timeout`、
+  `wait`、`as_completed::next`、`TaskGroup::wait`）则需要任务上下文，否则走致命路径。所有组合子都不返回
   future：默认的 `gather(...)` 阻塞到任务落地，或到出现首个失败/取消，本身没有返回值。
 - **没有事件循环对象**：调度由仿真内核承担，也没有可供调用或驱动的 loop 对象。`create_task`
-  创建的任务不会立刻运行：**父任务到达下一个真正的挂起点（或者结束）之后**，它才开始跑。这时序与
+  创建的任务不会立刻运行：**父任务到达下一个阻塞点（或者结束）之后**，它才开始跑。这时序与
   asyncio 的 `create_task` 一致。
-- **代码阻塞在 weave 外时取消不了**：这一点和 asyncio 相同。`cancel()` 只在 weave 自己的阻塞点落地。
+- **代码阻塞在 weave 外时取消不了**：这一点和 asyncio 相同。`cancel()` 只在 weave 内阻塞点落地。
   任务体阻塞在另一个 DPI export、SV 等待或第三方阻塞调用期间会继续跑，`state` 仍是 `RUNNING`，
   等待图里没有它的节点；`wait_for` / `TaskGroup` 的收尾也只能等它返回。weave 另外把这种状态暴露
   了出来：dump 里能直接看到这个没有等待节点的 `RUNNING` 任务。逃生办法也和 asyncio 一样，都是等
@@ -70,16 +70,16 @@ weave 的 API 语义**跟随 asyncio**。
   会让出仿真器进程（SV wait、import 里的 `#delay`），仿真时间继续推进，`wait_for` 照样在 `d` 到点，
   只有最后等它落地这一步要等 weave 外阻塞结束；阻塞 OS 线程的调用会把仿真内核一起冻住，和 asyncio
   卡死事件循环一样，期限同样到不了点。这类区域该交给 `shield`，或者把通知改成等 `Event` /
-  `sv::Edge`。在任务体之外，事件类等待（包括 `Lock`、`Semaphore`、`Barrier`、`Queue`、`Condition`）
-  可以挂起，任务生命周期调用则直接终止运行。见
+  `sv::Edge`。没有任务上下文时，叶子等待和同步类组合等待（包括 `Lock`、`Semaphore`、`Barrier`、
+  `Queue`、`Condition`）可以挂起，任务生命周期类组合等待则直接终止运行。见
   [架构](architecture.md#weave-外阻塞与无主等待)。反过来的情形更糟：
-  阻塞点位于**仿真器栈帧之下**（C++ 任务体调 SV export，export 又 import 回 C++）时，
+  weave 内阻塞点位于**仿真器栈帧之下**（C++ 任务体调 SV export，export 又 import 回 C++）时，
   取消根本递不进去。异常要穿过使用方自己的 `import "DPI-C"`，IEEE 1800 §35.9.2 禁止这样做，VCS 会以
-  `DPI-UED` 结束运行。异常绝不能离开 import：要么别让阻塞点出现在 import 里，
+  `DPI-UED` 结束运行。异常绝不能离开 import：要么别让 weave 内阻塞点出现在 import 里，
   要么在那里接住并正常返回。
 
 取消本身不是差异，两边都是同一套协作式模型：`cancel()` 只置标志、唤醒任务，`CancelledError`
-在阻塞点注入，调用栈按普通异常传播展开，RAII 一定执行。weave 禁掉的是硬杀（`process::kill()`、SV
+在 weave 内阻塞点注入，调用栈按普通异常传播展开，RAII 一定执行。weave 禁掉的是硬杀（`process::kill()`、SV
 `disable`）：仿真环境提供了这条路，这套设计明确不走。
 
 ## 已知偏差

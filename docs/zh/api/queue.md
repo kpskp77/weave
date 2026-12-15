@@ -98,7 +98,7 @@ class QueueBase {
 - 之后每个 `put` / `put_nowait` 都抛 `QueueShutDown`，无论还有没有空间；
 - `get` / `get_nowait` **继续排空**已排队的元素：关闭只是收尾，不是丢弃。排空之后才抛
   `QueueShutDown`；
-- 所有阻塞的取者和放者都被唤醒，在各自的阻塞调用处抛 `QueueShutDown`；
+- 所有阻塞的取者和放者都被唤醒，在各自的 weave 内阻塞点抛 `QueueShutDown`；
 - `immediate=true` 立刻按**取出顺序**排空元素并结清 join 记账（每个被排空的元素抵掉一个未结
   单位），所以即使没人消费，`join()` 也不会挂死；
 - 关闭之后 `task_done()` 仍然有效，用来结清已经投递的元素；

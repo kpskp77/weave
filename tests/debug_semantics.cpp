@@ -1,10 +1,10 @@
-// Wait-graph diagnostics self-check: a blocked task reports its suspension point and how long it
-// has been held there (in simulation time), a PENDING task is live but not a waiter, a landed task
-// leaves the graph, and dump() is callable from a task and from outside any task without throwing
-// (it reports through simlog, "weave.debug", so a run shows the graph in the same stream as the
-// core trace). Each case prints [PASS]/[FAIL] through run_case, and report summarises at the end
-// (see case_runner.hpp). It shares the assertion-body style with task_semantics.cpp and is
-// regressed by both the weave_smoke_sc and weave_smoke_svdpi backends.
+// Wait-graph diagnostics self-check: a blocked task reports its in-weave blocking point and how
+// long it has been held there (in simulation time), a PENDING task is live but not a waiter, a
+// landed task leaves the graph, and dump() is callable from a task and from outside any task
+// without throwing (it reports through simlog, "weave.debug", so a run shows the graph in the same
+// stream as the core trace). Each case prints [PASS]/[FAIL] through run_case, and report summarises
+// at the end (see case_runner.hpp). It shares the assertion-body style with task_semantics.cpp and
+// is regressed by both the weave_smoke_sc and weave_smoke_svdpi backends.
 
 #include <exception>
 #include <stdexcept>
@@ -93,7 +93,7 @@ WEAVE_TEST(debug_semantics) {
       started.set();
       gate.wait();
     });
-    const debug::Snapshot snap = debug::snapshot();  // No suspension point crossed yet
+    const debug::Snapshot snap = debug::snapshot();  // No blocking point crossed yet
     if (!has_live(snap, "never_started"))
       throw std::logic_error("case3: a PENDING task must be listed as live");
     if (find_waiter(snap, t.id()) != nullptr)
@@ -139,7 +139,7 @@ WEAVE_TEST(debug_semantics) {
     } catch (const std::runtime_error&) {
       // Expected path: await retrieves the failure
     }
-    // dbg5_orphan was created first and its body has no suspension point, so it has already
+    // dbg5_orphan was created first and its body never crosses a blocking point, so it has already
     // landed by the time the await above returns
     const auto unretrieved = debug::take_unretrieved_failures();
     if (unretrieved.size() != 1)

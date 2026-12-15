@@ -7,7 +7,7 @@
 // Semantics every backend must guarantee:
 //   1. Process model: spawn(id) creates an independent simulation process that executes
 //      weave_task_main_(id) (SVDPI: a fork...join_none process; SystemC: an sc_spawn dynamic
-//      process). The child is scheduled only after the parent hits its next suspension point
+//      process). The child is scheduled only after the parent hits its next blocking point
 //      (or finishes) — consistent with asyncio create_task's "scheduled, not run
 //      immediately".
 //   2. Single active process: at any instant at most one process executes C++ bookkeeping
@@ -15,12 +15,12 @@
 //      this to maintain global state).
 //   3. Events: create/trigger/destroy form a one-shot wakeup mechanism; trigger must never be
 //      used on an already destroyed id (the core unlinks it on every wait path).
-//   4. wait is the only suspension point: a three-legged race (event / timeout / cancel), with
+//   4. wait is weave's single blocking point: a three-legged race (event / timeout / cancel), with
 //      the cancel leg winning same-slot conflicts; status 0=event hit 1=timeout 2=cancelled.
 //      ev_id < 0 means no event leg; timeout_ticks < 0 means no timeout leg; abort_id < 0 means no
 //      cancel leg (status then never reports 2) — the shape an ownerless wait uses.
 //   5. fatal is the last port call of a run: the core has detected an unrecoverable contract
-//      violation (a diagnosed wait cycle, a task-lifecycle call with no task to suspend). It
+//      violation (a diagnosed wait cycle, a task-lifecycle composite wait with no task context). It
 //      reports the message through the backend's own failure channel and terminates the simulation
 //      on the spot — it must never return and never unwind into the caller, so the run cannot
 //      continue past the violation and cannot be mistaken for a pass.
@@ -78,7 +78,7 @@ int owner_task();
 // around every task body, and by nothing else.
 void set_owner_task(int task_id);
 
-// The only suspension point (see semantics 4 above).
+// Weave's single blocking point (see semantics 4 above).
 void wait(int ev_id, std::int64_t timeout_ticks, int abort_id, int* status);
 
 // Ends the run (see semantics 5 above). msg is NUL-terminated and outlives the call because it is

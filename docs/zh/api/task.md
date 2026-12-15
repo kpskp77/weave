@@ -78,18 +78,18 @@ trace、`debug::snapshot()` 打印的 id 相同。`-1` 表示“没有任务”�
 `await()` **从不把取消传播给被等待的任务**。等待者在 `await()` 中途被取消，只中断这次等待，
 被等待的任务照旧运行；要让被等待的任务随等待者一起停下，用 `wait_for`。
 
-在任务上下文之外调用 `await()`，等于发起一次没有归属的任务生命周期调用：核心走致命路径结束
+在任务上下文之外调用 `await()`，等于发起一次任务生命周期类组合等待：核心走致命路径结束
 运行，不抛异常。等待**当前任务自己**同样致命：那是在等自己落地，任何定时器都打不破。这两种
 情形都不抛异常，因为 `catch (...)` 不该有机会把一次必然的挂起变成一次跑通的运行。
 
 ### `cancel(msg)`
 
 发起协作式取消。调用置位一个标志、记下 `msg`、唤醒任务；`CancelledError` 在该任务的**下一个
-weave 阻塞点**注入。具体规则：
+weave 内阻塞点**注入。具体规则：
 
 - PENDING：任务体从不运行，任务落到 CANCELLED。
-- RUNNING：标志置位；下一个阻塞点抛 `CancelledError(msg)`。
-- WAITING：任务立刻被唤醒，错误在阻塞点抛出。
+- RUNNING：标志置位；下一个 weave 内阻塞点抛 `CancelledError(msg)`。
+- WAITING：任务立刻被唤醒，错误在 weave 内阻塞点抛出。
 - 终态：`cancel()` 不做事。
 - **第一个**取消者的消息胜出，后续调用不覆盖。空字符串表示普通取消
   （`CancelledError::msg() == std::nullopt`）。
@@ -98,7 +98,7 @@ weave 阻塞点**注入。具体规则：
 - 任务可以捕获 `CancelledError` 拒不接受。此后若正常返回，任务落到 **DONE**——注入时标志已经
   清除；若抛出异常，则以异常为准，任务落到 **FAILED**。反过来，如果取消到达时任务体正停在
   weave 外阻塞里，取消就永远不会注入，任务即使正常返回也照样落到 **CANCELLED**。
-- 没有任何东西会杀死仿真进程：取消只在阻塞点落地，RAII 随普通的栈展开照常执行。
+- 没有任何东西会杀死仿真进程：取消只在 weave 内阻塞点落地，RAII 随普通的栈展开照常执行。
 
 ## `create_task()`
 
@@ -209,7 +209,7 @@ WEAVE_TEST(task_demo) {
     ready.set();
   });
 
-  // 等待返回，就证明 worker 走过了挂起点，且 `result` 已发布。
+  // 等待返回，就证明 worker 走过了 weave 内阻塞点，且 `result` 已发布。
   ready.wait();
 
   // 置位事件与落地是两件事：await 等的是终态。
@@ -255,7 +255,7 @@ try {
 | `wait_until()` | 等待期间任务被取消 | `CancelledError`（仅限有主任务） |
 | `cancel()` | 任务已到终态 | 无效果 |
 
-在 `import "DPI-C"` 里发起阻塞调用时，挂起点落在仿真器栈帧里。这次等待仍有归属，也仍可
+在 `import "DPI-C"` 里发起 weave 等待时，weave 内阻塞点落在仿真器栈帧里。这次等待仍有归属，也仍可
 取消，但必须在 import 返回前接住 `CancelledError`：异常不许穿过 import。参见
 [架构](../architecture.md#weave-外阻塞与无主等待)。
 

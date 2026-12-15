@@ -38,7 +38,7 @@ public:
 
   // Acquires one permit; suspends until released if the count is 0. CancelledError while queued →
   // throws CancelledError, and in that case no permit is held (the cancellation is injected at the
-  // blocking point, which is the normal shape of cooperative cancellation).
+  // in-weave blocking point, which is the normal shape of cooperative cancellation).
   void acquire();
 
   // Releases one permit: handed straight to the queue head if a waiter exists, otherwise the count

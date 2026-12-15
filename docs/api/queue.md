@@ -104,7 +104,7 @@ scope guard if the producer is waiting on `join()`.
 - every later `put` / `put_nowait` raises `QueueShutDown`, whether or not there is room;
 - `get` / `get_nowait` **keep draining** the items already queued; a shut-down queue is wound down,
   not discarded. Once it is empty, they raise `QueueShutDown`;
-- all blocked getters and putters are woken and raise `QueueShutDown` at their blocking call;
+- all blocked getters and putters are woken and raise `QueueShutDown` at their in-weave blocking point;
 - `immediate=true` drains the queued items at once **in retrieval order** and settles the join
   accounting (each drained item cancels one outstanding unit), so `join()` cannot hang on items
   nobody will consume;

@@ -202,7 +202,7 @@ WEAVE_TEST(queue_semantics) {
     });
     r1.wait();
     r2.wait();  // The getter queue is victim,peer
-    // There is no suspension point between put_nowait() and cancel(), so victim cannot be
+    // There is no blocking point between put_nowait() and cancel(), so victim cannot be
     // scheduled between them: it is necessarily in the "already woken but receiving a
     // cancellation" race shape (both backends give the cancel leg precedence).
     q.put_nowait(5);
@@ -276,7 +276,7 @@ WEAVE_TEST(queue_semantics) {
     });
     r1.wait();
     r2.wait();  // The putter queue is victim,peer
-    // No suspension point between get_nowait() and cancel(): victim is necessarily in the
+    // No blocking point between get_nowait() and cancel(): victim is necessarily in the
     // same-slot race shape, and its freed slot is re-woken to peer.
     if (q.get_nowait() != 1) throw std::logic_error("case8: the first item must be taken");
     victim.cancel();

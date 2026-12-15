@@ -196,7 +196,7 @@ WEAVE_TEST(task_semantics) {
 
   // case 9: cancel leg and event leg in the same slot → cancellation wins (port contract
   // guarantee 4).
-  // There is no suspension point between set() and cancel(), so victim cannot be scheduled and
+  // There is no blocking point between set() and cancel(), so victim cannot be scheduled and
   // both legs necessarily land in the same time slot; the backend must let the cancel leg win,
   // otherwise combinators would mistake "already cancelled" for a normal release.
   run_case(__func__, "case9", [&] {
@@ -286,7 +286,7 @@ WEAVE_TEST(task_semantics) {
   // injected — the body ends first. asyncio still makes the task CANCELLED there (its
   // __step_run_and_handle_result StopIteration branch, "Task is cancelled right before coro
   // stops"), discarding the result, so `cancelled()` must not lie with DONE and await must rethrow
-  // the armed msg. A self-cancel stands in for a foreign suspension: it is the same bookkeeping
+  // the armed msg. A self-cancel stands in for out-of-weave blocking: it is the same bookkeeping
   // state (RUNNING with cancel_armed set), reached without a second process.
   run_case(__func__, "case13", [&] {
     auto victim = create_task("armed_at_return", [&] {
