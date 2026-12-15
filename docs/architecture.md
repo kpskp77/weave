@@ -141,7 +141,7 @@ section for why that is the accepted price.
 ### Out-of-weave blocking and ownerless waits
 
 Weave owns one suspension point, `backend_wait` → `port::wait`; the terms below are fixed in
-[concepts](concepts.md#leaf-waits-and-where-a-suspension-sits). Two shapes sit outside the task wait
+[concepts](concepts.md#wait-kinds-and-where-a-suspension-sits). Two shapes sit outside the task wait
 graph, but only one is invisible to weave:
 
 - **Out-of-weave blocking**: a task body blocked in something weave does not drive — an SV wait

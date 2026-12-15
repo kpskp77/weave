@@ -114,7 +114,7 @@ weave 有意不提供“原子区段”，不让取消在段内延迟。asyncio 
 
 ### weave 外阻塞与无主等待
 
-weave 只认一个挂起点 `backend_wait` → `port::wait`；下面几个词按[概念](concepts.md#叶子等待与挂起位置的界定)里的定义使用。任务等待图之外有两种情形，但只有一种对 weave 不可见：
+weave 只认一个挂起点 `backend_wait` → `port::wait`；下面几个词按[概念](concepts.md#等待类型与挂起位置的界定)里的定义使用。任务等待图之外有两种情形，但只有一种对 weave 不可见：
 
 - **weave 外阻塞**：任务体卡在 weave 不负责的东西上——经另一个 `export "DPI-C"` 进 SV 里等，在使用方
   的 import 里写一个 `#delay`，调用阻塞的第三方库或 HLS。任务体确实没在跑，但 `TaskRecord::state`

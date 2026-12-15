@@ -34,28 +34,59 @@ Two rules follow:
 `sleep(0_fs)` — `sleep` with a zero duration — is the explicit yield: it suspends for zero simulation
 time, letting other ready tasks run, and is the fair way to write a polling loop.
 
-### Leaf waits and where a suspension sits
+### Wait kinds and where a suspension sits
 
-Four terms are used precisely:
+Six terms are used precisely:
 
-- **Leaf wait**: a suspending call whose suspension is one intrinsic wait using only the event,
-  timeout and cancellation legs, and which holds no task-lifecycle state: `sleep`, `wait_until`,
-  `Event::wait`, `Pulse::wait`, `sv::Edge::wait`. Higher-level calls are built on leaf waits (a
-  queued `Lock::acquire` waits on an `Event`, `gather` waits on an `Event`).
+- **Leaf wait**: a suspending call whose suspension is one intrinsic wait, with a wake-up condition
+  limited to that event, its optional timeout and cancellation. It owns no task lifecycle: it has
+  no target `Task`, does not wait for another task to finish or land, does not read or change a
+  task's terminal state, result or exception, registers no done callback, and cancels no task. A
+  leaf wait called inside a task still has the caller's own `WAITING` state and wait node recorded
+  by the shared blocking primitive; that bookkeeping belongs to the suspension, not to the leaf
+  call. Members: `sleep`, `wait_until`, `Event::wait`, `Pulse::wait`, `sv::Edge::wait`.
+- **Composite wait**: a suspending call whose wake-up condition is built from protocol state or
+  another task's lifecycle rather than one intrinsic wait. It holds that higher-level state and
+  may perform transitions, cancellation or completion dispatch after waking. It has two subclasses:
+  - **Synchronization composite wait**: holds primitive-protocol state and parks through a leaf
+    wait such as `Event::wait`: `Lock::acquire`, `Condition::wait`, `Semaphore::acquire`,
+    `Barrier::wait`, `Queue::put`/`get`/`join`, `gather`.
+  - **Task-lifecycle composite wait**: holds task-completion state and may cancel a task or wait
+    for it to land: `Task::await`, `wait_for`, `timeout`, `wait`, `as_completed::next`,
+    `TaskGroup::wait`.
 - **Task context**: the calling simulation process is executing a task body, so `current_task()` has
   a value. The identity belongs to the simulation process and stays set across a nested
   export/import call made by that body; testbench processes, `sc_main`, non-task `SC_THREAD`s, done
   callbacks and the harness have no task context.
 - **In-weave blocking**: the process suspends at weave's single blocking point (`backend_wait` →
   `port::wait`). Weave owns the wake-up legs and records the suspension: as a task wait node when
-  there is a task context, or in `ownerless_waiters` when there is none. Only a task context attaches the cancellation leg, so an **ownerless wait** can never be
-  cancelled (there is no `Task` handle to cancel) and only a timeout overload bounds it. Calls that
-  need a task (the task-lifecycle calls) are fatal in an ownerless wait.
+  there is a task context, or in `ownerless_waiters` when there is none. Only a task context
+  attaches the cancellation leg.
 - **Out-of-weave blocking**: the process suspends without reaching `backend_wait` — a consumer's
   SV wait, a `#delay` inside an import, a blocking third-party call. Weave sees no wait
   (`state` stays `RUNNING`, no wait node) and cannot deliver a cancellation there. Whether other
   simulation processes and the clock still advance depends on the mechanism: a simulator-level wait
   lets the kernel run, blocking the OS thread freezes it.
+- **Ownerless wait**: an in-weave wait initiated by a process with no task context. With no
+  `TaskRecord` and no cancellable `Task` handle, it borrows weave's blocking channel and its
+  optional timeout capability: it has the event wake-up and timeout legs, no cancellation leg, and
+  is recorded in `ownerless_waiters` for diagnostics. It is an instance of a wait, not a class of
+  call: every leaf wait and every synchronization composite may run ownerless, while a
+  task-lifecycle composite is fatal there. If no timeout overload is used, only a trigger can wake
+  it.
+
+Call families and their task-context requirement:
+
+| Family | Structure | Without a task context |
+|---|---|---|
+| Leaf waits | one intrinsic wait, no protocol state | ownerless wait allowed |
+| Synchronization composites | protocol state, parks through a leaf wait | ownerless wait allowed |
+| Task-lifecycle composites | task-completion state, may cancel or land a task | **Fatal** |
+
+Leaf versus composite is a semantic layer, independent of task context and of in-weave versus
+out-of-weave blocking: both kinds suspend at the same blocking point when the wait stays inside
+weave. Ownerless eligibility is not the same axis: it depends on whether the wait needs a task (see
+the table above), and a composite wait can fall on either side.
 
 Task context and in-weave versus out-of-weave blocking are independent axes:
 
