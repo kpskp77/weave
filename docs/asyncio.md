@@ -44,7 +44,7 @@ Weave's API semantics **follow asyncio**.
 
 ## Model differences
 
-Beyond the mapping table there are four structural differences; most misuse stems from these:
+Beyond the mapping table there are three structural differences; most misuse stems from these:
 
 - **Contract violations end the run**: the violations the core can prove are unrecoverable — a
   diagnosed wait cycle (`Task::await()` on itself, `TaskGroup::wait()` from its own child,
@@ -66,27 +66,6 @@ Beyond the mapping table there are four structural differences; most misuse stem
   object to drive or call into. A task created by `create_task` starts running only **after the
   parent reaches its next blocking point (or finishes)**, matching asyncio's `create_task`
   timing.
-- **Code blocked out of weave is not cancellable there**: the premise is the same as
-  asyncio's — `cancel()` lands only at in-weave blocking points, so a body blocked in another DPI
-  export, an SV wait or a third-party blocking call keeps running (state `RUNNING`, no wait-graph
-  node), and `wait_for` / `TaskGroup` teardown can only return once it does. What weave adds is that
-  the state is visible (the dump shows a `RUNNING` task with no wait node). The escape hatch is
-  asyncio's as well: wait on a `shield` proxy (`asyncio.shield`), so cancellation lands on the proxy
-  at once while the proxied task keeps running. The deadline differs only when the out-of-weave
-  blocking still lets
-  the simulator run (an SV wait, a `#delay` inside an import): the timeout legs are driven by the
-  simulation kernel, so `wait_for` still fires at `d` and only its landing waits out the block. A
-  blocking call that stalls the OS thread freezes the kernel just as it freezes asyncio's loop, so
-  neither timeout fires until it returns. Route such a region through `shield` (or convert the
-  notification into an `Event` / `sv::Edge`); without a task context, leaf waits and synchronization
-  composite waits (including `Lock`, `Semaphore`, `Barrier`, `Queue` and `Condition`) may suspend,
-  while task-lifecycle composite waits are fatal. See
-  [architecture](architecture.md#out-of-weave-blocking-and-ownerless-waits).
-  The mirror image is worse: an in-weave blocking point reached **under** simulator frames (a C++ body
-  calls an SV export, which imports back into C++) cannot deliver a cancellation at all, because
-  the throw would have to cross the consumer's own `import "DPI-C"` — IEEE 1800 §35.9.2 forbids
-  that, and VCS ends the run with `DPI-UED`. An exception must never leave an import: keep
-  in-weave blocking points out of imports, or catch there and return normally.
 
 Cancellation itself is shared, not a difference: on both sides `cancel()` only arms a flag and wakes
 the task, `CancelledError` is injected at the in-weave blocking point, and the stack unwinds through
