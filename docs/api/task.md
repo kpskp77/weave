@@ -86,6 +86,20 @@ while parked in `await()`, then `await()` is the waiter's own in-weave blocking 
 the awaited task keeps running. `await()` **never propagates cancellation to the awaited task**;
 use `wait_for` when the awaited task must be taken down with the waiter.
 
+Both directions throw the same `CancelledError` type, and the exception carries no source tag;
+`msg()` is optional metadata, not a discriminator. The usual pattern is not to branch on provenance:
+perform cleanup and rethrow, letting the cancellation propagate. When code genuinely needs
+different behavior, express it by design — keep a task alive past its waiter with `shield()`, or
+record the state you want to inspect yourself — rather than inferring the source from the caught
+exception. `awaited.cancelled()` tells whether the awaited task has landed CANCELLED in a
+single-cause case, but when both tasks are cancelled it no longer identifies the exception's
+origin.
+
+References: [asyncio task cancellation](https://docs.python.org/3/library/asyncio-task.html#task-cancellation),
+[shielding from cancellation](https://docs.python.org/3/library/asyncio-task.html#shielding-from-cancellation),
+[Guido van Rossum on asyncio.Semaphore and cancellation](https://gvanrossum.github.io/neopythonic/reasoning-about-asynciosemaphore.html),
+[Trio cancellation and timeouts](https://trio.readthedocs.io/en/stable/reference-core.html#cancellation-and-timeouts).
+
 `await()` on a task from outside a task context is a task-lifecycle composite wait without a task
 context: the core ends the run through the fatal path rather than throwing. Awaiting **the current task** is likewise
 fatal: the task would wait for its own landing, an eternal block no timer can break. Neither is an

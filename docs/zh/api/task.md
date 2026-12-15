@@ -81,6 +81,17 @@ trace、`debug::snapshot()` 打印的 id 相同。`-1` 表示“没有任务”�
 `CancelledError`，这次等待随之中断，被等待的任务照旧运行。`await()` **从不把取消传播给被等待的
 任务**；要让被等待的任务随等待者一起停下，用 `wait_for`。
 
+两个方向抛出的都是同一个 `CancelledError` 类型，异常本身不标来源；`msg()` 只是可选消息，
+不能用来判断来源。常规做法不在 `except` 里分辨来源：清理现场后重新抛出，让取消继续传播。
+确实需要不同处理时，用主动设计表达语义，例如用 `shield()` 让任务不随等待者取消而停下，
+或由调用方自己记录状态；不要从捕获到的异常反推来源。单边取消时，`awaited.cancelled()`
+能说明被等待任务已经落到 CANCELLED；两边同时被取消时，它无法说明这次异常来自哪一边。
+
+参考来源：[asyncio 任务取消](https://docs.python.org/3/library/asyncio-task.html#task-cancellation)、
+[屏蔽取消](https://docs.python.org/3/library/asyncio-task.html#shielding-from-cancellation)、
+[Guido van Rossum 谈 asyncio.Semaphore 与取消](https://gvanrossum.github.io/neopythonic/reasoning-about-asynciosemaphore.html)、
+[Trio 取消与超时](https://trio.readthedocs.io/en/stable/reference-core.html#cancellation-and-timeouts)。
+
 在任务上下文之外调用 `await()`，等于发起一次任务生命周期类组合等待：核心走致命路径结束
 运行，不抛异常。等待**当前任务自己**同样致命：那是在等自己落地，任何定时器都打不破。这两种
 情形都不抛异常，因为 `catch (...)` 不该有机会把一次必然的挂起变成一次跑通的运行。
@@ -94,7 +105,7 @@ weave 内阻塞点**注入。具体规则：
 - RUNNING：标志置位；下一个 weave 内阻塞点抛 `CancelledError(msg)`。
 - WAITING：任务立刻被唤醒，错误在 weave 内阻塞点抛出。阻塞点若是 `await()`，抛出的是等待者
   自己的取消，被等待的任务照旧运行。
-- 终态：`cancel()` 不做事。
+- 任务已到终态时，`cancel()` 是空操作。
 - **第一个**取消者的消息胜出，后续调用不覆盖。空字符串表示普通取消
   （`CancelledError::msg() == std::nullopt`）。
 - `cancel()` 是 `const`：`Task` 句柄的副本并不拥有任务，而取消改变的是被引用任务的簿记。所以
