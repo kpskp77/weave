@@ -14,7 +14,7 @@ hero:
       link: /zh/concepts
     - theme: alt
       text: API 参考
-      link: /zh/api/time
+      link: /zh/api/index
     - theme: alt
       text: GitHub
       link: https://github.com/kpskp77/weave
