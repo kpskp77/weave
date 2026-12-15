@@ -107,9 +107,10 @@ WaitResult wait(std::initializer_list<Task> tasks,
 的任务（与 asyncio 一样）；`shield` 是给那些确实会取消子任务的组合子准备的。
 
 weave 外阻塞也靠 shield 保持可组合：另一个 DPI 导出、SV 等待、第三方阻塞调用都算。所有人都在
-等代理，于是 `wait_for` 与 `TaskGroup` 收尾时仍拿得到落地保证，而工作者继续跑。对**调用者自身**
-加 shield 是一个被诊断出来的等待环（代理等调用者，调用者又在等代理），会结束运行，与对自身调
-用 `Task::await()` 一样。
+等代理，于是 `wait_for` 与 `TaskGroup` 收尾时仍拿得到落地保证，而工作者继续跑。反过来也成立：
+发给代理的取消不会到达停在 weave 内阻塞点的内部任务；直接发给 `inner` 的取消仍会落在那个阻塞点。
+对**调用者自身**加 shield 是一个被诊断出来的等待环（代理等调用者，调用者又在等代理），会结束运行，
+与对自身调用 `Task::await()` 一样。
 
 ## `as_completed`
 

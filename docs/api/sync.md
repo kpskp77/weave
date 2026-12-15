@@ -121,9 +121,11 @@ tasks.
 
 Shield is also how a body in out-of-weave blocking — another DPI export, an SV wait, a
 third-party blocking call — is kept composable: everyone waits on the proxy, so `wait_for` and
-`TaskGroup` teardown keep their landing guarantees while the worker runs on. Shielding the
-**calling** task is a diagnosed wait cycle (the proxy would wait for the caller, which waits for the
-proxy) and ends the run, like `Task::await()` on itself.
+`TaskGroup` teardown keep their landing guarantees while the worker runs on. This is not limited to
+out-of-weave blocking: cancellation aimed at the proxy does not reach an inner task parked at an
+in-weave blocking point either; a cancellation issued directly on `inner` still lands there.
+Shielding the **calling** task is a diagnosed wait cycle (the proxy would wait for the caller, which
+waits for the proxy) and ends the run, like `Task::await()` on itself.
 
 ## `as_completed`
 

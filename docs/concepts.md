@@ -156,14 +156,10 @@ refuse cancellation by returning normally. Nobody ever kills a simulation proces
   exception is raised there and this cancellation cannot by itself cross a DPI boundary. The
   cancellation lands when the task next reaches an in-weave blocking point, or when the body ends
   normally with the flag still armed: the dispatch entry then records CANCELLED instead of DONE (an
-  exception from the body still wins and leaves it FAILED). On the in-weave blocking path a
-  combinator awaiting it stalls for the same stretch; if that point sits under import frames, the
-  rule above applies. Wrap such a region in `shield`: it returns a **proxy
-  task** mirroring the inner task's terminal state while absorbing the cancellation. Cancellation
-  lands on the proxy, the proxy lands in the same simulation instant, and the combinator returns
-  right there while the inner task keeps running. asyncio has the same shape: a cancellation lands
-  only where a coroutine suspends, so a task blocked in synchronous code or in an executor thread
-  keeps running too.
+  exception from the body still wins and leaves it FAILED). A combinator awaiting the task cannot
+  finish before that landing; if the blocking point sits under import frames, the rule above
+  applies. To keep the cancellation away from the task, interpose a `shield` proxy between it and the
+  combinator; the proxy contract is on the [combinators](api/sync.md#shield) page.
 - **Cascade cancellation**: when weave gives up on a group — a `TaskGroup` child failed, a
   `wait_for` timed out — it cancels the siblings together in one pass, usually with an empty
   message, so the original reason is the one that surfaces at the `await`.
