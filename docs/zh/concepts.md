@@ -62,7 +62,7 @@ SC_THREAD。任务是协作式的：任一 CPU 时刻只有一个任务在跑，
 
 `Task` 是**句柄**：拷贝句柄拷的是引用，不是任务。`id()` 是稳定身份，从不复用；`get_name()`
 是你传入的诊断名。`current_task()` 返回正在执行的任务；在**任务上下文**之外（harness 链、done 回调、
-后端的引导代码），它返回 `nullopt`。这类地方能用的只有事件类等待：`sleep`、`Event`/`Pulse`/
+后端的引导代码），它返回 `nullopt`。这类地方能用的只有事件类等待：`sleep`、`wait_until`、`Event`/`Pulse`/
 `sv::Edge` 等待、`gather`，以及构建在 `Event` 之上的 `Lock`/`Semaphore`/`Barrier`/`Queue`/
 `Condition`。任务生命周期调用（`Task::await`、`wait_for`、`timeout`、`wait`、`as_completed::next`、
 `TaskGroup::wait`）一旦出现在那里，运行就结束。
@@ -78,9 +78,9 @@ SC_THREAD。任务是协作式的：任一 CPU 时刻只有一个任务在跑，
 - `CancelledError` **刻意不继承 `std::exception`**，所以惯用的 `catch (const std::exception&)`
   兜底吞不掉它。要捕获就写 `catch (const weave::CancelledError&)` 或 `catch (...)`。
 - 任务卡在 weave 管不到的挂起里时（另一个 DPI export、SV 等待、第三方阻塞调用），取消要等它下次回到
-  weave 阻塞点才送达。若组合子必须兑现“等它落地”这个承诺，就把这段区域包进 `shield`：
-  它返回一个**代理任务**，镜像内部任务的终态，同时替它吸收取消。asyncio 同理，
-  取消只落在协程的挂起点上，卡在同步代码或执行器线程里的任务照样跑。
+  weave 阻塞点才送达，等它的组合子也跟着卡住。把这段区域包进 `shield`：它返回一个**代理任务**，
+  镜像内部任务的终态，同时替它吸收取消。取消落在代理上，代理在同一仿真时刻落地，组合子随即返回，
+  内部任务继续跑。asyncio 同理，取消只落在协程的挂起点上，卡在同步代码或执行器线程里的任务照样跑。
 - **级联取消**：weave 放弃一组任务时（`TaskGroup` 的子任务失败、`wait_for` 超时），
   会一次取消所有兄弟任务，通常不带 msg。于是 `await` 处浮上来的是最初那个理由。
 
@@ -107,8 +107,8 @@ SystemVerilog `weave_edge` 绑定，谁先创建都行；`bound()` 报告 testbe
 
 `Lock` 与 `Semaphore` 采用交接：`release()` 在同一次不挂起的调用里把资源交给队首，
 那一刻新来的调用者插不到等待者前面；所谓**插队**，正是这里不允许的事。`Queue` 是故意的例外：`put()`
-只叫醒一个等待者，不替它预留位置；被唤醒的一方要重新检查存储，新来的调用者可能先把元素取走。CPython
-的 queue 有同样的竞争，公平性落在唤醒顺序上，不在投递上。`Condition` 经 `Lock` 的 FIFO
+只叫醒一个等待者，不替它预留位置；被唤醒的一方要重新检查存储，新来的调用者可能先把元素取走。
+asyncio 的 queue 有同样的竞争，公平性落在唤醒顺序上，不在投递上。`Condition` 经 `Lock` 的 FIFO
 队列重新取锁；`Barrier` 把每一方在这代里的到达序号发给它。
 
 ## 失败分两档

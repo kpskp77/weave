@@ -72,7 +72,7 @@ Reaching a terminal state is called **landing**; the combinators wait for landin
 `Task` is a **handle**: copying it copies the reference, not the task. `id()` is a stable identity
 (never recycled); `get_name()` is the diagnostic name you passed. `current_task()` returns the
 executing task, or `nullopt` outside a **task context** — the harness chain, done callbacks, and
-backend bootstrap code run without one. Event-based waits (`sleep`, `Event`/`Pulse`/`sv::Edge`
+backend bootstrap code run without one. Event-based waits (`sleep`, `wait_until`, `Event`/`Pulse`/`sv::Edge`
 waits, `gather`, and the `Event`-backed primitives `Lock`/`Semaphore`/`Barrier`/`Queue`/`Condition`)
 are allowed there; task-lifecycle calls (`Task::await`, `wait_for`, `timeout`, `wait`,
 `as_completed::next`, `TaskGroup::wait`) end the run.
@@ -90,11 +90,13 @@ cancellation by returning normally. Nobody ever kills a simulation process.
   `catch (const std::exception&)` backstop cannot swallow it. Catch it as
   `catch (const weave::CancelledError&)` or `catch (...)`.
 - A task blocked in a suspension weave cannot see (another DPI export, an SV wait, a third-party
-  blocking call) receives the cancellation only when it next reaches a weave blocking point; route
-  such a region through `shield` — which returns a **proxy task** mirroring the inner task's
-  terminal state while absorbing the cancellation — if combinators must keep their landing
-  guarantees. asyncio has the same shape: a cancellation lands only where a coroutine suspends, so
-  a task blocked in synchronous code or in an executor thread keeps running too.
+  blocking call) receives the cancellation only when it next reaches a weave blocking point, and a
+  combinator awaiting it stalls for the same stretch. Wrap such a region in `shield`: it returns a
+  **proxy task** mirroring the inner task's terminal state while absorbing the cancellation.
+  Cancellation lands on the proxy, the proxy lands in the same simulation instant, and the
+  combinator returns right there while the inner task keeps running. asyncio has the same shape: a
+  cancellation lands only where a coroutine suspends, so a task blocked in synchronous code or in
+  an executor thread keeps running too.
 - **Cascade cancellation**: when weave gives up on a group — a `TaskGroup` child failed, a
   `wait_for` timed out — it cancels the siblings together in one pass, usually with an empty
   message, so the original reason is the one that surfaces at the `await`.
@@ -125,8 +127,8 @@ they do not depend on the caller's handle outliving the scope.
 `Lock` and `Semaphore` hand off: `release()` transfers the resource to the queue head inside the
 same non-suspending call, so a newcomer arriving in that instant cannot jump ahead of the waiters
 (**barging**). `Queue` is deliberately different: `put()` wakes a waiter but does not reserve the
-item for it, so the woken waiter re-checks the store and a newcomer may take the item first — CPython's
-queue has the same race, and fairness is in wake order, not in delivery. `Condition` re-acquires
+item for it, so the woken waiter re-checks the store and a newcomer may take the item first —
+asyncio's queue has the same race, and fairness is in wake order, not in delivery. `Condition` re-acquires
 through the `Lock`'s FIFO queue, and `Barrier` hands each party its arrival index within the
 generation.
 
