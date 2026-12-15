@@ -19,6 +19,8 @@
 | `Condition()` / `Condition(Lock)` | 否 | — | — |
 | `Condition::acquire()` | 同 `Lock::acquire` | 是 | `CancelledError` |
 | `Condition::release()` | 否 | — | 未持有时 `std::logic_error` |
+| `Condition::locked()` | 否 | — | 不抛异常 |
+| `Condition::mutex()` | 否 | — | 不抛异常 |
 | `Condition::wait()` | 是 | 是 | 未持锁时 `std::logic_error`；`CancelledError` |
 | `Condition::wait_for(pred)` | 是，直到 `pred()` | 是 | 同 `wait()` |
 | `Condition::notify(n)` / `notify_all()` | 否 | — | 未持锁时 `std::logic_error` |
@@ -102,7 +104,22 @@ class Condition {
 
 条件变量绑定到一把锁。`acquire()`、`release()`、`locked()` 都转给底层锁，所以
 `LockGuard guard(cond.mutex())` 就是进入临界区的作用域写法。`Condition()` 新建一把锁；
-`Condition(Lock)` 复用已有的锁，对应 `asyncio.Condition(lock)`。
+`Condition(Lock)` 复用已有的锁，对应 `asyncio.Condition(lock)`。和 `Lock` 一样，“已持有”只是
+一个标志，不检查所有者：`wait()` 与 `notify*()` 只判断 `locked()`。
+
+### 谓词协议
+
+`Condition` 自己不保存谓词。谓词是调用方写在受底层锁保护的状态上的表达式，而 `wait()` 的职责
+是让等待者睡着时别的任务还能改动这份状态：
+
+- 必须放开锁，否则把谓词变成真的任务进不了临界区，改不了状态，也发不出通知。
+- 放开锁之前先入队，中间不挂起，这堵住了通知落空的窗口：谓词刚检查为假、等待者还没入队时，
+  `notify()` 若在此刻发出，这次通知就丢了。
+- 返回前重新取得锁，这样“谓词始终在持锁状态下求值”的不变量得以恢复。
+- `notify*()` 要求持锁，于是“改谓词”和“发通知”落在同一个临界区里，通知方无法从自己这侧打开
+  上一条的丢失唤醒窗口。
+- 通知只是“谓词可能已经成立”的提示。别的等待者可能抢先消费了状态，所以 `wait()` 返回时谓词
+  未必为真；直接调用 `wait()` 的人必须自己循环复查，`wait_for(pred)` 就是这层循环。
 
 ### `wait()`
 
@@ -110,14 +127,16 @@ class Condition {
 
 1. 在条件变量上排队；
 2. **放开底层锁**；
-3. 阻塞到被通知。
+3. 阻塞到被通知；
+4. 返回**之前重新取得锁**。
 
-被通知之后，它在返回**之前重新取得锁**。所以“`wait()` 返回时临界区重新成立”这条不变量始终
-有效，谓词可以安全复查。
+所以“`wait()` 返回时临界区重新成立”这条不变量始终有效，谓词可以安全复查。被唤醒并不保证谓词
+为真。
 
 等待期间发生取消，锁也不能丢：核心先把等待者从条件队列摘下，让它重新取得锁，然后才抛
-`CancelledError`。
-捕获时锁在手里，这正是 asyncio 3.13+ 的要求。
+`CancelledError`。捕获时锁在手里，这正是 asyncio 3.13+ 的要求。若取消送达时 `notify()` 已经
+把等待者移出队列，这次放行就被被取消的等待者消耗掉（不会转给其他等待者），锁仍然会重新取得，
+然后才继续传播 `CancelledError`。
 
 ### `wait_for(pred)`
 
@@ -136,7 +155,9 @@ void wait_for(Pred pred);
 
 两者都要求已持有锁（否则 `std::logic_error`）。`notify(n)` 按 FIFO 顺序最多唤醒前 `n` 个
 等待者，`notify_all()` 唤醒全部。唤醒只是**放行**：被唤醒者仍要经过锁自己的 FIFO 队列重新
-取得锁，`notify` 并不交接锁。`notify(0)` 一个也不唤醒，合法。
+取得锁，`notify` 并不交接锁。`notify(0)` 一个也不唤醒，合法；没有等待者时通知是空操作。
+`notify*()` 不检查谓词：调用方在同一次持锁期间修改受保护状态并发通知，被唤醒者在离开 `wait()`
+的途中自己复查。
 
 ## 示例
 
@@ -191,6 +212,9 @@ Task consumer = create_task("consumer", [&] {
 consumer.await();
 producer.await();
 ```
+
+只有持锁观察到 `done` 为真，`wait_for` 才会返回；若别的任务先一步消费了状态，消费者被唤醒后
+会重新进入 `wait()`，不会越过这次调用。
 
 ## 失败
 

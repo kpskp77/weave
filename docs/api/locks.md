@@ -19,6 +19,8 @@ is a condition variable built on top. They correspond to `asyncio.Lock`, `async 
 | `Condition()` / `Condition(Lock)` | no | — | — |
 | `Condition::acquire()` | same as `Lock::acquire` | yes | `CancelledError` |
 | `Condition::release()` | no | — | `std::logic_error` when not held |
+| `Condition::locked()` | no | — | never throws |
+| `Condition::mutex()` | no | — | never throws |
 | `Condition::wait()` | yes | yes | `std::logic_error` when unlocked; `CancelledError` |
 | `Condition::wait_for(pred)` | yes, until `pred()` | yes | same as `wait()` |
 | `Condition::notify(n)` / `notify_all()` | no | — | `std::logic_error` when unlocked |
@@ -110,7 +112,26 @@ class Condition {
 A condition variable bound to a lock. `acquire()`, `release()` and `locked()` delegate to the
 underlying lock, so `LockGuard guard(cond.mutex())` is the scoped way to enter the critical section.
 `Condition()` creates a fresh lock; `Condition(Lock)` reuses an existing one, matching
-`asyncio.Condition(lock)`.
+`asyncio.Condition(lock)`. As with `Lock`, "held" is a single flag, not an owner check: `wait()` and
+`notify*()` test `locked()` only.
+
+### The predicate protocol
+
+`Condition` stores no predicate. The predicate is the caller's expression over state the bound lock
+protects, and `wait()` is what lets another task change that state while the waiter sleeps:
+
+- Dropping the lock is required, or the task that sets the predicate true could never enter the
+  critical section to change it and notify.
+- Enqueuing **before** dropping it, with no suspension in between, closes the window in which a
+  `notify()` could fire after the predicate was checked false but before the waiter was queued; a
+  notification in that window would be lost.
+- Re-acquiring the lock before returning restores the invariant that the predicate is evaluated with
+  the lock held.
+- The lock-held requirement on `notify*()` makes "change the predicate and notify" one critical
+  section, so the lost-wakeup window in the previous point cannot open from the notifier's side.
+- A notification is only a hint that the predicate may now be true. `wait()` can return after
+  another waiter already consumed the state, so bare `wait()` callers must re-check in a loop;
+  `wait_for(pred)` is that loop.
 
 ### `wait()`
 
@@ -119,13 +140,16 @@ Requires the lock to be held; otherwise `std::logic_error`. The call is one atom
 1. enqueue on the condition,
 2. **drop the underlying lock**,
 3. block until notified,
+4. **re-acquire the lock before returning**.
 
-and when notified it **re-acquires the lock before returning**. So the invariant "the critical
-section is held again when `wait()` returns" holds, and the predicate can be re-checked safely.
+So the invariant "the critical section is held again when `wait()` returns" holds, and the
+predicate can be re-checked safely. The wake-up does not guarantee the predicate is true.
 
 Cancellation while waiting is not allowed to leak the lock: the waiter is unlinked from the
 condition queue, the lock is re-acquired, and only then is `CancelledError` thrown. Catch it with
-the lock held, as asyncio 3.13+ requires.
+the lock held, as asyncio 3.13+ requires. If `notify()` has already dequeued the waiter when the
+cancellation is delivered, that release is consumed by the cancelled waiter (no other waiter
+receives it), and the lock is still re-acquired before `CancelledError` propagates.
 
 ### `wait_for(pred)`
 
@@ -147,7 +171,9 @@ evaluation, never a false return.
 Both require the lock to be held (`std::logic_error` otherwise). `notify(n)` wakes at most the first
 `n` waiters in FIFO order; `notify_all()` wakes every waiter. Waking is only a **release**: the woken
 waiters still re-acquire the lock through the lock's own FIFO queue, and `notify` does not transfer
-the lock. `notify(0)` wakes nobody and is legal.
+the lock. `notify(0)` wakes nobody and is legal; notifying with no waiters is a no-op. `notify*()`
+does not check the predicate — the caller changes the protected state and notifies under the same
+lock hold, and the woken waiter re-checks on its way out of `wait()`.
 
 ## Example
 
@@ -202,6 +228,9 @@ Task consumer = create_task("consumer", [&] {
 consumer.await();
 producer.await();
 ```
+
+`wait_for` returns only after `done` is observed true with the lock held; a wake-up that reaches the
+consumer while another task consumed the state first sends it back to `wait()`, not past the call.
 
 ## Failures
 
