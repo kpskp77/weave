@@ -53,7 +53,7 @@ class Task {
 monotonically increasing from `1`, never recycled, and equal to the id printed by the backend trace
 and by `debug::snapshot()`. `-1` means "no task" (a default-constructed handle or
 `current_task()`'s `nullopt` case). `id()` is a diagnostic identity, not a scheduling priority, and
-carries no behavioural meaning. `valid()` is exactly `id() > 0` (equivalently `id() >= 1`).
+carries no behavioural meaning. `valid()` is exactly `id() > 0`.
 
 ### `done()`, `cancelled()`
 
@@ -78,9 +78,13 @@ Blocks until the referenced task lands, then mirrors its outcome:
 | FAILED | rethrows the task's exception |
 | CANCELLED | throws `CancelledError` carrying the task's cancellation message |
 
-`await()` **never propagates cancellation to the awaited task**. Cancelling the waiter while it is in
-`await()` aborts the wait, but the awaited task keeps running; use `wait_for` when the awaited task
-must be taken down with the waiter.
+`await()` sits on two cancellation directions, and both surface as `CancelledError` at that call
+with different origins. If the awaited task is cancelled, it lands CANCELLED and `await()` throws
+that task's `CancelledError`, carrying its cancellation message. If the waiting task is cancelled
+while parked in `await()`, then `await()` is the waiter's own in-weave blocking point:
+`CancelledError` carrying the waiter's message is injected there and the wait is abandoned, while
+the awaited task keeps running. `await()` **never propagates cancellation to the awaited task**;
+use `wait_for` when the awaited task must be taken down with the waiter.
 
 `await()` on a task from outside a task context is a task-lifecycle composite wait without a task
 context: the core ends the run through the fatal path rather than throwing. Awaiting **the current task** is likewise
@@ -95,6 +99,8 @@ Requests cooperative cancellation. The call arms a flag, records `msg`, and wake
 - PENDING — the body never runs; the task lands CANCELLED.
 - RUNNING — the flag is armed; `CancelledError(msg)` is thrown at the next in-weave blocking point.
 - WAITING — the task is woken immediately and the error is thrown at the in-weave blocking point.
+  If that blocking point is `await()`, this is the waiter's own cancellation: the `await()` call
+  throws it and the awaited task keeps running.
 - Terminal — `cancel()` is a no-op.
 - The **first** canceller's message wins; later calls do not replace it. An empty string means plain
   cancellation (`CancelledError::msg() == std::nullopt`).
@@ -258,7 +264,7 @@ slow.await();             // throws CancelledError("shutdown")
 
 | Operation | Condition | Result |
 |---|---|---|
-| any member except `id()`/`valid()` | invalid handle (`id() < 1`) | `std::logic_error` |
+| any member except `id()`/`valid()` | invalid handle (`id() <= 0`) | `std::logic_error` |
 | `await()` | called outside a task context | run ends via the fatal path |
 | `await()` | called on the current task | run ends via the fatal path |
 | `await()` | task FAILED | rethrows the task's exception |
