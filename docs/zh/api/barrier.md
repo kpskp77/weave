@@ -174,7 +174,7 @@ WEAVE_TEST(barrier_abort_demo) {
 
 ## 相关
 
-- [Lock](locks.md)：屏障建立在条件变量之上。
-- [Event](event.md)：放行一代所用的信号。
+- [Condition](locks.md#condition)：保护屏障状态，并负责放行时的唤醒。
+- [Event](event.md)：`Condition` 用来放行等待方的唤醒原语。
 - [Combinators](sync.md)：常见的“等待全部参与方”形状用 `TaskGroup`。
 - [概念：事件投递有三种形状](../concepts.md#事件有三种)。

@@ -182,7 +182,7 @@ WEAVE_TEST(barrier_abort_demo) {
 
 ## Related
 
-- [Lock](locks.md) — the condition variable the barrier is built on.
-- [Event](event.md) — the generation release signal.
+- [Condition](locks.md#condition) — guards the barrier state and carries the release wakeups.
+- [Event](event.md) — the wakeup primitive `Condition` uses to release waiting parties.
 - [Combinators](sync.md) — `TaskGroup` for the common "wait for all parties" shape.
 - [Concepts: event delivery has three shapes](../concepts.md#events-come-in-three-flavours).
