@@ -2,12 +2,15 @@
 
 **Header:** `<weave/barrier.hpp>`
 
-`Barrier` is a fixed-party rendezvous point: each party calls `wait()`, the first `parties - 1`
-arrivals block, and the `parties`-th arrival releases the whole generation at once. Every party
-receives a distinct arrival index in `[0, parties)` — index 0 is the first to arrive, the last
-arrival gets `parties - 1`. A coordinator can therefore be chosen by index (commonly 0, or the
-tripping party `parties - 1`) instead of by a shared flag. The semantics match
-`asyncio.Barrier`, including the four states (filling, draining, resetting, broken).
+`Barrier` is a rendezvous point for a fixed number of parties, set by the constructor argument
+`parties`. Each party calls `wait()`; the first `parties - 1` arrivals block, and the
+`parties`-th arrival lets the whole batch return at once. Every party receives a distinct arrival
+index in `[0, parties)` — index 0 is the first to arrive, the last arrival gets `parties - 1`. A
+coordinator can therefore be chosen by index (commonly 0, or the `parties - 1` arrival that trips
+the barrier) instead of by a shared flag.
+
+The barrier is reusable: each batch that meets and is released is one generation. The semantics
+match `asyncio.Barrier`, including the four states (filling, draining, resetting, broken).
 
 ## At a glance
 
@@ -55,7 +58,7 @@ The call registers the arrival, increments `n_waiting()`, and suspends unless it
 returns `parties - 1`. All parties return in the same simulation instant; there is no ordering
 between their continuations beyond the index they received.
 
-The barrier is reusable. Once the last party of a generation has left, the barrier is filling again.
+Once the last party of a generation has left, the barrier is filling again.
 An arrival in that drain window waits first and then joins the **next** generation, so two
 generations never overlap.
 

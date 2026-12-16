@@ -2,18 +2,20 @@
 
 **头文件：** `<weave/barrier.hpp>`
 
-`Barrier` 是一个会合点，参与方数量在构造时固定。每个参与方调用 `wait()`，前 `parties - 1`
-个到达者挂起，第 `parties` 个到达者一次性放开整代。每个参与方拿回 `[0, parties)` 内互不相同
-的到达序号：第一个到达的是 0，最后到达的是 `parties - 1`。因此按序号就能指定协调者（常用 0，
-或用触发这一代的 `parties - 1`），不必引入共享标志。语义与 `asyncio.Barrier` 一致，四种状态（填充、排空、重置、
-断开）也一样。
+`Barrier` 是一个会合点，参与方数量在构造时由 `parties` 指定。每个参与方调用 `wait()`：前
+`parties - 1` 个到达者挂起，等到第 `parties` 个到达者出现，这一批等待者一起返回。每个参与方
+拿回 `[0, parties)` 内互不相同的到达序号：第一个到达的是 0，最后到达的是 `parties - 1`。
+因此按序号就能指定协调者（常用 0，或用触发这次放行的 `parties - 1`），不必引入共享标志。
+
+屏障可以复用：凑齐并放行的一批等待者称为一代（generation）。语义与 `asyncio.Barrier`
+一致，四种状态（填充、排空、重置、断开）也一样。
 
 ## 概览
 
 | 符号 | 挂起 | 可取消 | 失败 |
 |---|---|---|---|
 | `Barrier(parties)` | 否 | — | `parties == 0` 时 `std::invalid_argument` |
-| `wait()` | 直到整代触发 | 是 | `BrokenBarrierError`、`CancelledError` |
+| `wait()` | 直到这一代放行 | 是 | `BrokenBarrierError`、`CancelledError` |
 | `abort()` | 否 | — | 不抛异常 |
 | `reset()` | 否 | — | 不抛异常 |
 | `parties()` | 否 | — | 不抛异常 |
@@ -60,8 +62,8 @@ class Barrier {
 
 ### 取消
 
-等待期间被取消的参与方离开屏障。代数记账和排空闸门保持自洽：屏障既不会进入 broken，也不会
-损坏内部状态，其余参与方继续等待。这一点跟 asyncio 走，不跟 `threading.Barrier`：后者一旦有
+等待期间被取消的参与方离开屏障。屏障对当前这一代的记录与排空阶段的放行判断仍然自洽：屏障
+既不会进入 broken，也不会损坏内部状态，其余参与方继续等待。这一点跟 asyncio 走，不跟 `threading.Barrier`：后者一旦有
 参与方被取消，就把屏障置为 broken。释放其余参与方是调用方的事，用 `abort()` 或 `reset()`。
 被取消的参与方没有序号，也不会从 `wait()` 返回。
 
@@ -173,6 +175,6 @@ WEAVE_TEST(barrier_abort_demo) {
 ## 相关
 
 - [Lock](locks.md)：屏障建立在条件变量之上。
-- [Event](event.md)：整代释放所用的信号。
+- [Event](event.md)：放行一代所用的信号。
 - [Combinators](sync.md)：常见的“等待全部参与方”形状用 `TaskGroup`。
 - [概念：事件投递有三种形状](../concepts.md#事件有三种)。
