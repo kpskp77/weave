@@ -55,8 +55,7 @@ bool register_test(std::string name, test_fn fn);
 这合法；它的失败由那条“异常从未被取走”的告警报告（见下），不由创建它的测试报告。写测试时，
 让每个子任务都被 await，或者全部收干净。
 
-每个测试结束后，根任务调用 `debug::take_unretrieved_failures()`，为每个 FAILED 且异常无人取走的任务
-写一行 `[WARN]`：
+每个测试结束后，根任务扫描未取走的异常，为每个 FAILED 且异常无人取走的任务写一行 `[WARN]`：
 
 ```text
 [           0 ps][weave.registry][warning] [WARN] task 7 'worker': exception was never retrieved: boom
@@ -158,5 +157,5 @@ xmake run weave_smoke_svdpi_vcs
 ## 相关
 
 - [Task](task.md)：测试体所在的生命周期。
-- [Debug](debug.md)：`[WARN]` 背后的 `take_unretrieved_failures`。
+- [Debug](debug.md)：`[WARN]` 背后的[未取走异常告警](debug.md#未取走异常的告警)。
 - [SystemVerilog API](./sv.md)：SVDPI 侧的 `weave_run` 引导。

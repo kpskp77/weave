@@ -61,7 +61,7 @@ WEAVE_TEST(wait_semantics) {
       throw std::logic_error("case3: done/pending must partition all tasks");
     // wait() never retrieves child failures (matching asyncio.wait); consume this one explicitly
     // so the unretrieved-failure sweep stays silent — left alone, it would be reported once as
-    // "exception was never retrieved" (debug::take_unretrieved_failures)
+    // "exception was never retrieved" (the internal unretrieved-failure sweep)
     try {
       failer.await();
       throw std::logic_error("case3: unreachable");

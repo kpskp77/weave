@@ -50,15 +50,19 @@ Snapshot snapshot() {
   return snap;
 }
 
+}  // namespace debug
+
+namespace detail {
+
 std::vector<UnretrievedFailure> take_unretrieved_failures() {
   std::vector<UnretrievedFailure> out;
-  for (std::size_t i = 0; i < detail::g_tasks.size(); ++i) {
-    detail::TaskRecord& r = detail::g_tasks[i];
-    if (r.state != detail::TaskState::FAILED || r.eptr_retrieved) continue;
+  for (std::size_t i = 0; i < g_tasks.size(); ++i) {
+    TaskRecord& r = g_tasks[i];
+    if (r.state != TaskState::FAILED || r.eptr_retrieved) continue;
     const int id = static_cast<int>(i) + 1;  // Index = id - 1 (see core_internal.hpp)
     // The root task's failure is the run's own result, already surfaced by the runner ([FAIL] /
     // root_status): it is never an "unretrieved" failure.
-    if (id == detail::g_root) continue;
+    if (id == g_root) continue;
     UnretrievedFailure f;
     f.task_id = id;
     f.task_name = r.name;
@@ -76,6 +80,10 @@ std::vector<UnretrievedFailure> take_unretrieved_failures() {
   }
   return out;
 }
+
+}  // namespace detail
+
+namespace debug {
 
 void dump(const char* tag) noexcept {
   const char* prefix = (tag != nullptr && tag[0] != '\0') ? tag : "weave";

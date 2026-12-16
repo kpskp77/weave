@@ -3,7 +3,7 @@
 **头文件：** `<weave/debug.hpp>`
 
 本页涵盖三项内容：任务等待图的只读视图、“异常从未被取走”的告警，以及整轮运行的最后手段。
-这里没有同步原语：所有调用都不挂起，`weave::debug` 也改动不了库的状态。失败的测试里、done
+这里没有同步原语：公开调用都不挂起，`weave::debug` 也改动不了库的状态。失败的测试里、done
 回调里、harness 链上（这些地方都没有任务上下文）都能安全调用。
 会结束运行的入口只有一个：`weave::fatal`。
 
@@ -12,7 +12,6 @@
 | 符号 | 挂起 | 抛异常 | 结束运行 |
 |---|---|---|---|
 | `debug::snapshot()` | 否 | 仅 `std::bad_alloc` | 否 |
-| `debug::take_unretrieved_failures()` | 否 | 仅 `std::bad_alloc` | 否 |
 | `debug::dump(tag)` | 否 | 从不（`noexcept`） | 否 |
 | `weave::fatal(why)` | 否 | 从不（`noexcept`、`[[noreturn]]`） | 是 |
 
@@ -65,27 +64,17 @@ Snapshot snapshot();
 `set()`/`fire()`——因此快照描述的是挂死，证明不了成环。核心不驱动的那种调用属于 weave 外阻塞，
 两张表都看不见它，这是构造使然。
 
-## `take_unretrieved_failures()`
+## 未取走异常的告警
 
-```cpp
-struct UnretrievedFailure {
-  int task_id = -1;
-  std::string task_name;
-  std::string what;  // 异常的 what()；外来 throw 为 "non-std exception"
-};
+每个测试结束后，注册测试驱动会扫描这样的任务：状态为 FAILED，异常从未被 await、gather 或组合子取走，也从未报告过。驱动把它们标记为已报告，因此每个任务最多告警一次；随后经 `simlog`（`"weave.registry"`，warning）写出，位置在所属测试的 `[PASS]`/`[FAIL]` 行之后、下一个测试之前：
 
-std::vector<UnretrievedFailure> take_unretrieved_failures();
+```text
+[           0 ps][weave.registry][warning] [WARN] task 7 'worker': exception was never retrieved: boom
 ```
 
-有些任务处于 FAILED，异常一直没人取走，也从未报告过——没被 await、没被 gather，也没被任何
-组合子收走。它返回这些任务，同时把每个任务标记为已报告，所以同一个任务最多报告一次。这就是
-asyncio 那句
-"Task exception was never retrieved" 告警的对应物。
-注册测试的驱动在每个测试结束后调用它，并经 `simlog`（`"weave.registry"`，warning）写出结果。
-一个失败又无人 await 的任务因此只出现一次，位置在它所属测试的 `[PASS]`/`[FAIL]` 行与下一个测试之间。
-**报告只是告警**：整轮不会因此失败。
+这条告警对应 asyncio 的 "Task exception was never retrieved"。它只是告警，不会让整轮失败；它也不消耗异常，之后 `await()` 仍然重抛原异常。
 
-这次遍历只做任务簿记：不挂起，不需要任务上下文，也不碰仿真状态。
+扫描只做任务簿记：不挂起，不需要任务上下文，也不碰仿真状态。它没有公开入口，注册测试驱动自动完成。
 
 ## `dump()`
 
@@ -147,24 +136,19 @@ WEAVE_TEST(debug_demo) {
 }
 ```
 
-## 示例：从未取走的告警
+## 示例：异常从未被取走的告警
 
 ```cpp
 WEAVE_TEST(debug_unretrieved_demo) {
   Task failing = create_task("failing", [] { throw std::runtime_error("boom"); });
 
   (void)wait({failing});  // 观察它落地，但不取走异常
-
-  const auto failures = debug::take_unretrieved_failures();
-  if (failures.size() != 1) throw std::logic_error("debug_unretrieved_demo: wrong count");
-  if (failures[0].task_name != "failing" || failures[0].what != "boom") {
-    throw std::logic_error("debug_unretrieved_demo: wrong report");
-  }
-  if (!debug::take_unretrieved_failures().empty()) {
-    throw std::logic_error("debug_unretrieved_demo: report fired twice");
-  }
+  // 测试返回后，驱动写出：
+  // [WARN] task N 'failing': exception was never retrieved: boom
 }
 ```
+
+`failing` 保持 FAILED；这条告警不算错误，整轮仍然通过。
 
 ## 示例：必须停止的运行
 
@@ -181,5 +165,6 @@ if (!retry_converged) {
 - [概念：仿真进程是协程](../concepts.md#任务就是仿真进程)。
 - [架构：死锁](../architecture.md#死锁诊断只诊断-core-看得见的边)。
 - [Task](task.md)：快照报告的就是它的生命周期。
+- [Tests](test.md)：执行未取走异常扫描的测试驱动。
 - [架构：契约违例为何直接终止运行](../architecture.md#契约违例为何直接终止运行)：`weave::fatal`
   的契约。

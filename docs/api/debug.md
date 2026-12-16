@@ -2,8 +2,8 @@
 
 **Header:** `<weave/debug.hpp>`
 
-This page provides a read-only view of the task wait graph, the warning feed for exceptions that
-were never retrieved, and the run's last resort. Nothing in this page is a synchronisation primitive: no call suspends, and nothing in
+This page provides a read-only view of the task wait graph, the warning for exceptions that were
+never retrieved, and the run's last resort. Nothing in this page is a synchronisation primitive: no call suspends, and nothing in
 `weave::debug` changes library state, so it is safe to call from a failing test, a done callback, or
 the harness chain (where no task context exists). The one entry that ends the run is
 `weave::fatal`.
@@ -13,7 +13,6 @@ the harness chain (where no task context exists). The one entry that ends the ru
 | Symbol | Suspends | Throws | Ends the run |
 |---|---|---|---|
 | `debug::snapshot()` | no | `std::bad_alloc` only | no |
-| `debug::take_unretrieved_failures()` | no | `std::bad_alloc` only | no |
 | `debug::dump(tag)` | no | never (`noexcept`) | no |
 | `weave::fatal(why)` | no | never (`noexcept`, `[[noreturn]]`) | yes |
 
@@ -70,27 +69,25 @@ who is supposed to wake that event — `Event` and `Pulse` are value objects and
 `set()`/`fire()` — so a snapshot describes a hang, it does not prove a cycle. Out-of-weave blocking
 (a call the core does not drive) is invisible to both lists by construction.
 
-## `take_unretrieved_failures()`
+## Unretrieved failure warnings
 
-```cpp
-struct UnretrievedFailure {
-  int task_id = -1;
-  std::string task_name;
-  std::string what;  // the failure's what(); "non-std exception" for a foreign throw
-};
+After every test, the registered-test driver sweeps FAILED tasks whose exception has never been
+retrieved — not awaited, not gathered, not collected by a combinator — and that have not been
+reported before. It marks each as reported, so the warning fires at most once per task, and logs
+it through `simlog` (`"weave.registry"`, warning), between that test's `[PASS]`/`[FAIL]` line and
+the next test's:
 
-std::vector<UnretrievedFailure> take_unretrieved_failures();
+```text
+[           0 ps][weave.registry][warning] [WARN] task 7 'worker': exception was never retrieved: boom
 ```
 
-Returns every FAILED task whose exception has never been retrieved — awaited, gathered, or collected
-by a combinator — nor reported before, and marks each as reported, so the report fires at most once
-per task. This is the analogue of asyncio's "Task exception was never retrieved" warning. The
-registered-test driver calls it after every test and logs the entries through `simlog`
-(`"weave.registry"`, warning), so a failing task that nobody awaits shows up exactly once, between
-that test's `[PASS]`/`[FAIL]` line and the next test's.
-Reporting is **warning-only**: it does not fail the run.
+This is the analogue of asyncio's "Task exception was never retrieved". Reporting is
+**warning-only**: it does not fail the run, and it does not consume the exception — a later
+`await()` still rethrows it.
 
-The walk is pure bookkeeping: no suspension, no task context needed, no simulation state touched.
+The sweep is pure bookkeeping: it does not suspend, needs no task context, and touches no
+simulation state. It has no public entry point; the registered-test driver performs it
+automatically.
 
 ## `dump()`
 
@@ -157,24 +154,19 @@ WEAVE_TEST(debug_demo) {
 }
 ```
 
-## Example: the never-retrieved warning
+## Example: an unretrieved failure warning
 
 ```cpp
 WEAVE_TEST(debug_unretrieved_demo) {
   Task failing = create_task("failing", [] { throw std::runtime_error("boom"); });
 
   (void)wait({failing});  // landing is observed, the exception is not retrieved
-
-  const auto failures = debug::take_unretrieved_failures();
-  if (failures.size() != 1) throw std::logic_error("debug_unretrieved_demo: wrong count");
-  if (failures[0].task_name != "failing" || failures[0].what != "boom") {
-    throw std::logic_error("debug_unretrieved_demo: wrong report");
-  }
-  if (!debug::take_unretrieved_failures().empty()) {
-    throw std::logic_error("debug_unretrieved_demo: report fired twice");
-  }
+  // After this test returns, the driver logs:
+  // [WARN] task N 'failing': exception was never retrieved: boom
 }
 ```
+
+`failing` stays FAILED; the warning is not an error and the run still passes.
 
 ## Example: a run that must stop
 
@@ -191,4 +183,5 @@ if (!retry_converged) {
 - [Concepts: a simulation process is a coroutine](../concepts.md#a-task-is-a-simulation-process).
 - [Architecture: deadlocks](../architecture.md#deadlock-diagnostics-only-the-edges-the-core-can-see).
 - [Task](task.md) — the lifecycle the snapshot reports.
+- [Tests](test.md) — the driver that performs the unretrieved-failure sweep.
 - [Architecture: why contract violations are fatal](../architecture.md#why-contract-violations-are-fatal) — the contract of `weave::fatal`.

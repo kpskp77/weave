@@ -2,7 +2,6 @@
 
 #include <map>
 #include <utility>
-#include <weave/debug.hpp>
 #include <weave/test.hpp>
 
 #include "core_internal.hpp"
@@ -22,7 +21,7 @@ std::map<std::string, test_fn>& registry() {
 // run's headline go through simlog ("weave.registry"), the same stream as the core trace and the
 // test suite's own lines, so SIMLOG_LEVEL controls every diagnostic uniformly.
 void report_unretrieved_failures() {
-  for (const debug::UnretrievedFailure& f : debug::take_unretrieved_failures()) {
+  for (const detail::UnretrievedFailure& f : detail::take_unretrieved_failures()) {
     detail::trace_registry()->warn("[WARN] task {} '{}': exception was never retrieved: {}",
                                    f.task_id, f.task_name, f.what);
   }

@@ -85,8 +85,8 @@ record of what went wrong. Most waiters do not catch it at all — the exception
 the waiter body, makes that task `FAILED` too, and reaches the test runner. Catch a specific
 exception around `await()` only when the waiter has a recovery policy; RAII handles cleanup. If no
 waiter, `gather` or other combinator retrieves a `FAILED` task's exception, the test driver reports
-it through [`debug::take_unretrieved_failures()`](debug.md#take_unretrieved_failures) after the test
-as a warning, not as a run failure.
+it after the test as a `[WARN]` line (see [unretrieved failure
+warnings](debug.md#unretrieved-failure-warnings)); this is a warning, not a run failure.
 
 `await()` sits on two cancellation directions, and both surface as `CancelledError` at that call
 with different origins. If the awaited task is cancelled, it lands CANCELLED and `await()` throws

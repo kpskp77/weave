@@ -11,6 +11,7 @@
 #include <string>
 #include <weave/weave.hpp>
 
+#include "../src/core/core_internal.hpp"
 #include "case_runner.hpp"
 
 using namespace weave;
@@ -126,8 +127,8 @@ WEAVE_TEST(debug_semantics) {
       throw std::logic_error("case4: the woken task must have left the graph");
   });
 
-  // case 5: a FAILED task nobody retrieved is reported exactly once by
-  // take_unretrieved_failures (asyncio's "Task exception was never retrieved"), while an awaited
+  // case 5: a FAILED task nobody retrieved is reported exactly once by the internal
+  // unretrieved-failure sweep (asyncio's "Task exception was never retrieved"), while an awaited
   // failure is never listed; reporting does not consume the exception itself — a later await
   // still rethrows it
   run_case(__func__, "case5", [&] {
@@ -141,7 +142,7 @@ WEAVE_TEST(debug_semantics) {
     }
     // dbg5_orphan was created first and its body never crosses a blocking point, so it has already
     // landed by the time the await above returns
-    const auto unretrieved = debug::take_unretrieved_failures();
+    const auto unretrieved = detail::take_unretrieved_failures();
     if (unretrieved.size() != 1)
       throw std::logic_error("case5: exactly the unawaited failure must be reported");
     if (unretrieved[0].task_id != orphan.id())
@@ -150,7 +151,7 @@ WEAVE_TEST(debug_semantics) {
       throw std::logic_error("case5: the report must carry the task name");
     if (unretrieved[0].what != "dbg5_boom")
       throw std::logic_error("case5: the report must carry the failure's what()");
-    const auto again = debug::take_unretrieved_failures();
+    const auto again = detail::take_unretrieved_failures();
     if (!again.empty()) throw std::logic_error("case5: each failure must be reported at most once");
     try {
       orphan.await();
@@ -186,7 +187,7 @@ WEAVE_TEST(debug_semantics) {
       // Expected path: cancellation is not a failure
     }
     killer.await();
-    const auto left = debug::take_unretrieved_failures();
+    const auto left = detail::take_unretrieved_failures();
     if (!left.empty())
       throw std::logic_error("case6: combinator-consumed and cancelled tasks must not be listed");
   });

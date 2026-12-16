@@ -58,8 +58,8 @@ land during the next one. That is legal; its failure will be reported by the unr
 warning (see below), not by the test that created it. Design tests so every child is awaited or
 drained.
 
-After every test the root calls `debug::take_unretrieved_failures()` and logs a `[WARN]` line for
-each FAILED task whose exception nobody retrieved:
+After every test the root sweeps unretrieved failures and logs a `[WARN]` line for each FAILED
+task whose exception nobody retrieved:
 
 ```text
 [           0 ps][weave.registry][warning] [WARN] task 7 'worker': exception was never retrieved: boom
@@ -165,5 +165,5 @@ when the root task lands, identically on both backends.
 ## Related
 
 - [Task](task.md) — the lifecycle a test body runs in.
-- [Debug](debug.md) — `take_unretrieved_failures`, the warning behind `[WARN]`.
+- [Debug](debug.md) — the [unretrieved-failure warning](debug.md#unretrieved-failure-warnings) behind `[WARN]`.
 - [SystemVerilog API](./sv.md) — the `weave_run` bootstrap on the SVDPI side.

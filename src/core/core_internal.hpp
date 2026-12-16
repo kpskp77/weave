@@ -113,6 +113,24 @@ struct OwnerlessWait {
 // only by backend_wait's ownerless branch and its retraction guard — both non-suspending.
 extern std::vector<OwnerlessWait> g_ownerless_waits;
 
+// One FAILED task whose exception nobody ever retrieved — the entries consumed by
+// take_unretrieved_failures().
+struct UnretrievedFailure {
+  int task_id = -1;
+  std::string task_name;
+  std::string what;  // The failure's what() text ("non-std exception" for a foreign throw)
+};
+
+// Every FAILED task whose exception has never been retrieved (awaited, gathered, collected by a
+// combinator) nor reported before — and marks each as reported, so the report fires at most once
+// per task. This is the analogue of asyncio's "Task exception was never retrieved" warning: the
+// registered-test driver (src/core/registry.cpp) calls it after every test and prints the entries;
+// a task that fails and is never awaited shows up exactly once, between that test's [PASS]/[FAIL]
+// line and the next test's. Like asyncio, reporting is warning-only: it does not fail the run.
+// Pure bookkeeping walk: no suspension, no task context needed, never touches the simulation
+// state (allocation failures propagate, as in snapshot()).
+std::vector<UnretrievedFailure> take_unretrieved_failures();
+
 // The task whose body the executing process is running, or -1 when there is none: the identity is
 // the backend's (port::owner_task), which keeps it per simulation process — a slice of another task
 // can therefore never overwrite it. Non-suspending and non-throwing, unlike current().
