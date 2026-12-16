@@ -129,6 +129,8 @@ class AsCompleted {
 AsCompleted as_completed(std::initializer_list<Task> tasks);
 ```
 
+`pending()` 报告 `next()` 是否还有任务可返回；它既不阻塞，也不取走任务。任务完成不算产出，已进入队列但尚未由 `next()` 返回的任务仍计入。直到最后一个任务被返回之后，它才变为 `false`；此时再调用 `next()` 会抛 `std::logic_error`。
+
 `next()` 阻塞到下一个任务完成，按完成顺序返回它。返回的任务已经在终态，所以 `.await()` 立即给出结
 果或重抛异常——调用者必须这么做，否则失败就丢了。被取消的任务也会产出，对它 `await()`
 抛 `CancelledError`。全部产出之后再调用 `next()` 抛 `std::logic_error`。取消只打断 `next()` 本身：

@@ -145,6 +145,8 @@ class AsCompleted {
 AsCompleted as_completed(std::initializer_list<Task> tasks);
 ```
 
+`pending()` reports whether `next()` still has a task to return. It neither blocks nor consumes a task. A task counts until `next()` returns it, so completed tasks still in the queue keep it true; it turns false only after the last task has been produced, when another `next()` throws `std::logic_error`.
+
 `next()` blocks until the next task completes and returns it in completion order. The returned task
 is already terminal, so `.await()` immediately yields its result or rethrows its exception — and the
 caller must do so, or the failure is dropped. Cancelled tasks are produced too; `await()` on one
