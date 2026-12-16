@@ -45,7 +45,7 @@ struct predicate_ok<F, std::void_t<decltype(!std::declval<F&>()())>> : std::true
 // "released but not yet taken over" idle window (in asyncio locked() briefly returns False in
 // that window, and newcomers do not jump the queue either). The lock is not lost when a waiter is
 // cancelled: if cancellation and hand-off land in the same slot (the lock was already handed to
-// it but what it receives is CancelledError), ownership is transferred to the next waiter — see
+// it but what it receives is CancelledError), the lock is transferred to the next waiter — see
 // src/core/locks.cpp.
 class Lock {
 public:

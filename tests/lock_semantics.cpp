@@ -1,5 +1,5 @@
 // Communication-primitive self-check: Lock's asyncio.Lock semantics — mutual exclusion, FIFO
-// hand-off, release while not held raising, waiter cancellation (including not losing ownership
+// hand-off, release while not held raising, waiter cancellation (including not losing the lock
 // when cancellation and hand-off share a slot), handle copies sharing the same lock, and
 // LockGuard releasing on scope exit and on cancellation unwinding.
 // Synchronisation is fully event-driven (pure delta cycles) and does not depend on a real clock.
@@ -119,7 +119,7 @@ WEAVE_TEST(lock_semantics) {
   });
 
   // case 5: a queued waiter is cancelled → it throws CancelledError and holds nothing; the lock
-  // stays with its owner and goes to the remaining waiters
+  // stays held and goes to the remaining waiters
   run_case(__func__, "case5", [&] {
     Lock l;
     l.acquire();  // Held by the main task
@@ -150,7 +150,7 @@ WEAVE_TEST(lock_semantics) {
     } catch (const CancelledError&) {
       // Expected path
     }
-    if (!l.locked()) throw std::logic_error("case5: lock must stay with its owner");
+    if (!l.locked()) throw std::logic_error("case5: lock must stay held");
     if (got.is_set()) throw std::logic_error("case5: cancel must not hand off the lock");
     l.release();  // With victim unlinked, peer is at the head of the queue
     got.wait();
@@ -158,9 +158,9 @@ WEAVE_TEST(lock_semantics) {
     if (l.locked()) throw std::logic_error("case5: peer must have released the lock");
   });
 
-  // case 6: cancellation and hand-off in the same slot — release() has already handed ownership to
+  // case 6: cancellation and hand-off in the same slot — release() has already handed the lock to
   // victim, and the immediately following cancel() makes it receive CancelledError at the blocking
-  // point (the backend cancel leg wins). Ownership must not be lost: it has to be handed to the
+  // point (the backend cancel leg wins). The lock must not be lost: it has to be handed to the
   // next waiter.
   run_case(__func__, "case6", [&] {
     Lock l;
@@ -196,7 +196,7 @@ WEAVE_TEST(lock_semantics) {
     } catch (const CancelledError&) {
       // Expected path
     }
-    got.wait();  // The point: ownership was transferred to peer instead of vanishing with the
+    got.wait();  // The point: the lock was transferred to peer instead of vanishing with the
                  // cancellation
     peer.await();
     if (l.locked()) throw std::logic_error("case6: peer must have released after handoff");

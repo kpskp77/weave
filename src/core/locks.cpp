@@ -22,7 +22,7 @@ namespace weave {
 //   1. held only turns false when "the queue is empty" — it stays true throughout a hand-off, so
 //      there is no "released but nobody took over" window, and a newcomer (acquire) cannot jump
 //      the queue.
-//   2. Ownership is not lost on the cancellation path: when cancellation and hand-off land in the
+//   2. The lock is not lost on the cancellation path: when cancellation and hand-off land in the
 //      same delta (the backend cancel leg wins, so the waiter receives CancelledError while already
 //      granted), it is handed over to the next waiter.
 
@@ -36,7 +36,7 @@ struct Lock::Impl {
   bool held = false;
   std::deque<std::shared_ptr<Waiter>> waiters;
 
-  // Hands ownership to the queue head; actually unlocks when the queue is empty.
+  // Hands the lock to the queue head; actually unlocks when the queue is empty.
   void handoff() {
     if (waiters.empty()) {
       held = false;
@@ -46,7 +46,7 @@ struct Lock::Impl {
     const std::shared_ptr<Waiter> next = std::move(waiters.front());
     waiters.pop_front();
     next->granted = true;
-    next->ev.set();  // held stays true: ownership transfers directly, never passing through idle
+    next->ev.set();  // held stays true: the lock transfers directly, never passing through idle
     weave::detail::trace_locks()->trace("lock: handed to next waiter ({} still queued)",
                                         waiters.size());
   }
@@ -69,10 +69,9 @@ void Lock::acquire() {
     me->ev.wait();
   } catch (...) {
     // CancelledError while queued (Event::wait only throws CancelledError; catch (...) is still
-    // used to protect the "ownership is never lost" invariant). The two branches are mutually
+    // used to protect the "lock is never lost" invariant). The two branches are mutually
     // exclusive — granted is only set after dequeueing:
-    //   · not handed over yet → remove ourselves from the queue, the lock still belongs to the
-    //     current holder
+    //   · not handed over yet → remove ourselves from the queue, the lock is still held
     //   · already handed over → hand it on to the queue head, the lock must not vanish with the
     //     cancellation
     if (me->granted) {

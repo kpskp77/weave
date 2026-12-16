@@ -48,16 +48,16 @@ the caller does **not** own the lock.
 
 ### Fairness and hand-off
 
-Waiters are served in arrival order. `release()` does not merely unlock: it hands ownership to the
+Waiters are served in arrival order. `release()` does not merely unlock: it hands the lock to the
 queue head **inside the same non-suspending call**, with `locked()` staying true across the hand-off.
 There is no "released but not yet taken" window, and a newly arriving `acquire()` cannot barge ahead
 of an already-queued waiter.
 
-If the head waiter is cancelled after the lock was handed to it, the core transfers ownership to the
+If the head waiter is cancelled after the lock was handed to it, the core transfers the lock to the
 next waiter; the lock is never lost to a cancellation. `release()` called while the lock is not held
 throws `std::logic_error` before mutating anything.
 
-### Ownership
+### No owner
 
 As in asyncio, the lock has **no owner**: it does not record which task holds it, does not check
 that the releaser is the holder, and is not reentrant. Acquiring it twice from the same task makes

@@ -76,8 +76,8 @@ WEAVE_TEST(locks_demo) {
     } catch (const CancelledError&) {
       // Expected path
     }
-    if (!l.locked()) throw std::logic_error("locks_demo: lock must stay with its owner");
+    if (!l.locked()) throw std::logic_error("locks_demo: lock must stay held");
     l.release();
-    weave_demo::log()->info("[locks_demo] cancel while queued keeps the lock with its owner");
+    weave_demo::log()->info("[locks_demo] cancel while queued keeps the lock held");
   }
 }

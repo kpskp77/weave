@@ -4,8 +4,9 @@
 
 `Semaphore` is a counting permit. `acquire()` takes one and suspends while none is available;
 `release()` returns one. `BoundedSemaphore` additionally refuses a release that would push the count
-above its construction value, which catches one class of bug that a plain semaphore silently
-accepts. Both are one-to-one with `asyncio.Semaphore` and `asyncio.BoundedSemaphore`.
+above its construction value. This catches an **over-release** — a `release()` with no matching
+`acquire()` — that a plain semaphore silently accepts by letting the count grow. Both are one-to-one
+with `asyncio.Semaphore` and `asyncio.BoundedSemaphore`.
 
 ## At a glance
 
@@ -44,14 +45,16 @@ on the plain semaphore.
 `locked()` answers "would `acquire()` suspend right now?", i.e. it is `true` exactly when no permit
 is free.
 
-The semaphore has **no owner**: any task may release a permit it did not acquire. That is what makes
-it a signal (one task releases, another acquires) rather than a lock. Use `Lock` when ownership
-matters.
+The semaphore has **no owner**: any task may acquire or release a permit, just as `Lock` does not
+record which task holds it. That is what lets a semaphore act as a signal (one task releases, another
+acquires). Use `Lock` for a binary critical section (at most one task at a time) and `Semaphore` for
+a permit count. Neither checks that the releaser acquired the permit; pairing is the caller's
+responsibility, and a scoped guard binds release to a scope, not to a task.
 
 ### Cancellation
 
 A waiter cancelled while queued is unlinked and throws `CancelledError`; it never receives a permit.
-A waiter cancelled **after** it was granted ownership re-wakes the next waiter of the semaphore
+A waiter cancelled **after** it was granted the permit re-wakes the next waiter of the semaphore
 before propagating, so the permit is not stranded. Cancellation never changes the permit count.
 
 ## `SemaphoreGuard`
@@ -201,6 +204,6 @@ WEAVE_TEST(bounded_guard_demo) {
 
 ## Related
 
-- [Lock](locks.md) — ownership plus mutual exclusion, same FIFO hand-off.
+- [Lock](locks.md) — binary mutual exclusion, no owner either, same FIFO hand-off.
 - [Queue](queue.md) — bounded capacity with the same queueing engine.
 - [Concepts: there are no locks](../concepts.md#handles-share-they-do-not-copy).

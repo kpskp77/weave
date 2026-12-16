@@ -392,15 +392,15 @@ know whether an edge went by while it was not waiting; the primitive cannot tell
 edge for it would be a different primitive. Both share the unlink-before-destroy invariant above —
 `src/core/event.cpp` states it once and `Pulse::wait()` repeats it in the same shape.
 
-### Why Lock hands ownership off inside release()
+### Why Lock hands the lock off inside release()
 
-`release()` hands ownership to the head waiter (FIFO) **within the same non-suspending call**, with
+`release()` hands the lock to the head waiter (FIFO) **within the same non-suspending call**, with
 `held` staying true throughout: there is no "released but not yet taken over" window and `locked()`
 never briefly turns false in the hand-off gap. asyncio goes the other way, because its hand-off only
 completes once the woken waiter is re-scheduled: `release()` clears `_locked` and wakes the head
 (the order of those two statements differs across CPython versions — 3.6 lowers the flag first,
 3.12+ wakes first — so neither order should be relied on), and the waiter raises the flag again
-only after it resumes — so `locked()` reports `false` for a while although ownership is already in
+only after it resumes — so `locked()` reports `false` for a while although the lock is already in
 flight (a newcomer still cannot jump the queue, because the not-yet-removed future keeps its fast
 path closed). Handing over synchronously closes that window instead of documenting it, and because
 each queued waiter holds a one-shot `Event` as the hand-off signal, the lock stays composed of
@@ -409,7 +409,7 @@ each queued waiter holds a one-shot `Event` as the hand-off signal, the lock sta
 Cancellation must not make the lock vanish, and here the shape does coincide with asyncio: if
 cancellation and hand-off land in the same delta (`release()` has just handed the lock to a waiter
 that is immediately `cancel()`ed; the backend cancel leg wins), that waiter receives
-`CancelledError` rather than the lock inside `acquire()`, and ownership must be handed on to the
+`CancelledError` rather than the lock inside `acquire()`, and the lock must be handed on to the
 next waiter (see `handoff()` in `src/core/locks.cpp`). The cause differs, though: asyncio re-wakes
 the queue head in `acquire()`'s `except CancelledError` branch because the future it was waiting on
 can already be resolved, whereas here the shape is produced by port contract guarantee 4 (the cancel
