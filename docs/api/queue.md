@@ -83,7 +83,7 @@ order, not delivery, and the re-check loop makes the outcome correct either way.
 A cancellation is never allowed to lose an item or a slot:
 
 - cancelled while still queued — the waiter is unlinked and nothing was ever assigned to it;
-- cancellation and a wakeup in the same instant (the cancel leg wins) — the store is untouched, so
+- cancellation and a wakeup in the same instant (cancellation wins) — the store is untouched, so
   no item or slot is lost; the cancelled waiter re-wakes the next waiter of its own side, so a
   stranded item or freed slot always finds a taker;
 - a cancelled delivery never counts toward `task_done`.

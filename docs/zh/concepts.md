@@ -38,9 +38,9 @@ SC_THREAD。任务是协作式的：任一 CPU 时刻只有一个任务在跑，
   - **同步类组合等待**：持有原语协议状态，通过 `Event::wait` 这类叶子等待停住。成员有 `Lock::acquire`、`Condition::wait`、`Semaphore::acquire`、`Barrier::wait`、`Queue::put`/`get`/`join`、`gather`。
   - **任务生命周期类组合等待**：持有任务完成状态，可能取消任务或等它落地。成员有 `Task::await`、`wait_for`、`timeout`、`wait`、`as_completed::next`、`TaskGroup::wait`。
 - **任务上下文**：调用所在的仿真进程正在执行任务体，`current_task()` 有值。身份记在仿真进程上；任务体经 DPI export/import 嵌套出去再回来，身份仍然在。testbench 进程、`sc_main`、非任务 `SC_THREAD`、done 回调和 harness 都没有任务上下文。
-- **weave 内阻塞**：进程停在 weave 唯一的阻塞点 `backend_wait` → `port::wait` 上。唤醒通道由 weave 掌握，挂起也会记账：有任务上下文时记成任务等待节点，没有任务上下文时记进 `ownerless_waiters`。只有任务上下文会挂上取消通道。
+- **weave 内阻塞**：进程停在 weave 唯一的阻塞点 `backend_wait` → `port::wait` 上。挂起由 weave 管理，也会记账：有任务上下文时记成任务等待节点，没有任务上下文时记进 `ownerless_waiters`。一次挂起最多有三种结束方式：事件唤醒、可选的超时，以及取消；只有任务上下文才有取消。
 - **weave 外阻塞**：进程没走到 `backend_wait` 就停住了，例如使用方代码里的 SV 等待、import 里的 `#delay`、阻塞的第三方调用。weave 看不见这次等待（任务 `state` 仍是 `RUNNING`，等待图里没有节点），取消也递不进去。
-- **无主等待**：在没有任务上下文的进程里发起的一次 weave 内等待。它没有 `TaskRecord`，也没有可取消的 `Task` 句柄，所以借的是 weave 的阻塞通道和它的可选超时能力：有事件唤醒和超时两条通道，没有取消通道，等待记进 `ownerless_waiters` 供诊断查看。无主等待说的是某次等待的实例，不是一类调用：所有叶子等待和同步类组合等待都能以无主方式发起，任务生命周期类组合等待在无任务上下文里直接致命。不用带超时的重载时，只有事件触发能唤醒它。
+- **无主等待**：在没有任务上下文的进程里发起的一次 weave 内等待。它没有 `TaskRecord`，也没有可取消的 `Task` 句柄，所以借的是 weave 的阻塞通道和可选超时能力：只能靠事件或超时结束，没有取消，等待记进 `ownerless_waiters` 供诊断查看。无主等待说的是某次等待的实例，不是一类调用：所有叶子等待和同步类组合等待都能以无主方式发起，任务生命周期类组合等待在无任务上下文里直接致命。不用带超时的重载时，只有事件触发能唤醒它。
 
 调用家族与任务上下文要求：
 
@@ -56,7 +56,7 @@ SC_THREAD。任务是协作式的：任一 CPU 时刻只有一个任务在跑，
 
 | | 任务上下文 | 无任务上下文 |
 |---|---|---|
-| weave 内阻塞 | 有主等待：等待图里有节点，挂着取消通道，取消立即生效 | **无主等待**：记入 `ownerless_waiters`，没有取消通道，也没有可取消的对象 |
+| weave 内阻塞 | 有主等待：等待图里有节点，可取消，取消立即生效 | **无主等待**：记入 `ownerless_waiters`，没有取消，也没有可取消的对象 |
 | weave 外阻塞 | 任务保持 `RUNNING`，没有等待节点；`cancel()` 只置标志，等它返回后才落地 | 根本不是 weave 等待；不可见，也不可取消（如 testbench 的 SV 等待） |
 
 只有 weave 内阻塞才是阻塞点；任务体的 weave 外阻塞是下文“时间不前进”那条的例外。

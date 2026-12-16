@@ -23,13 +23,13 @@ namespace weave::debug {
 struct Waiter {
   int task_id = -1;
   std::string task_name;
-  int ev_id = -1;        // 仅有时钟腿的挂起为 -1
+  int ev_id = -1;        // 没有事件唤醒、只靠超时的等待为 -1
   duration blocked_for;  // 已阻塞的仿真时间
 };
 
 struct OwnerlessWaiter {
   std::string primitive;  // 叶子等待的标签："Event::wait"、"sleep" 等
-  int ev_id = -1;         // 仅时钟等待为 -1
+  int ev_id = -1;         // 只靠超时的等待为 -1
   duration blocked_for;
 };
 
@@ -47,8 +47,8 @@ Snapshot snapshot();
 `snapshot()` 只做导出：不挂起，也不改状态；可能失败的只有内存分配。
 
 - `waiters` 按任务 id 顺序列出此刻所有阻塞的任务，并给出它停在哪个后端事件 id 上、
-  在仿真时间里已经阻塞了多久。`ev_id == -1` 表示这次等待只有一条时钟腿（`sleep`、`wait_for`
-  的截止时间），没有事件能提前把它唤醒。
+  在仿真时间里已经阻塞了多久。`ev_id == -1` 表示这次等待没有事件唤醒，只在超时到期时醒来
+  （`sleep`、`wait_for` 的截止时间）。
 - `pending_tasks` 列出每个已创建、还没到终态的任务，不管它此刻是否阻塞。
   已调度但尚未运行的任务也在这里。表里给的是名字，不是句柄：挂死报告是拿来读的，不是拿来驱动的。
 - `ownerless_waiters` 按注册顺序列出停在无主等待上的非任务进程。只有调用时没有任务上下文，等待才属于无主

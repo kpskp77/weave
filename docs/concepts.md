@@ -59,15 +59,16 @@ Six terms are used precisely:
   export/import call made by that body; testbench processes, `sc_main`, non-task `SC_THREAD`s, done
   callbacks and the harness have no task context.
 - **In-weave blocking**: the process suspends at weave's single blocking point (`backend_wait` →
-  `port::wait`). Weave owns the wake-up legs and records the suspension: as a task wait node when
-  there is a task context, or in `ownerless_waiters` when there is none. Only a task context
-  attaches the cancellation leg.
+  `port::wait`). Weave owns the suspension and records it: as a task wait node when there is a task
+  context, or in `ownerless_waiters` when there is none. A suspension can end in at most three ways:
+  a wake-up event, an optional timeout, or cancellation — and cancellation is available only with a
+  task context.
 - **Out-of-weave blocking**: the process suspends without reaching `backend_wait` — a consumer's
   SV wait, a `#delay` inside an import, a blocking third-party call. Weave sees no wait
   (`state` stays `RUNNING`, no wait node) and cannot deliver a cancellation there.
 - **Ownerless wait**: an in-weave wait initiated by a process with no task context. With no
   `TaskRecord` and no cancellable `Task` handle, it borrows weave's blocking channel and its
-  optional timeout capability: it has the event wake-up and timeout legs, no cancellation leg, and
+  optional timeout capability: it can be ended by an event or a timeout, never by cancellation, and
   is recorded in `ownerless_waiters` for diagnostics. It is an instance of a wait, not a class of
   call: every leaf wait and every synchronization composite wait may run ownerless, while a
   task-lifecycle composite wait is fatal there. If no timeout overload is used, only a trigger can wake
@@ -90,7 +91,7 @@ Task context and in-weave versus out-of-weave blocking are independent axes:
 
 | | task context | no task context |
 |---|---|---|
-| in-weave blocking | owned wait: wait-graph node, cancellation leg, cancellation lands at once | **ownerless wait**: `ownerless_waiters`, no cancellation leg, nothing to cancel |
+| in-weave blocking | owned wait: wait-graph node, cancellable, cancellation lands at once | **ownerless wait**: `ownerless_waiters`, no cancellation, nothing to cancel |
 | out-of-weave blocking | task body stays `RUNNING`, no wait node; `cancel()` arms a flag that lands after it returns | not a weave wait at all; invisible and uncancellable (e.g. a testbench SV wait) |
 
 Only in-weave blocking is a blocking point; out-of-weave blocking of a task body is the

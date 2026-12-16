@@ -24,13 +24,13 @@ namespace weave::debug {
 struct Waiter {
   int task_id = -1;
   std::string task_name;
-  int ev_id = -1;        // -1 when the suspension has only a timer leg
+  int ev_id = -1;        // -1 when the wait has no wake-up event and is timeout-only
   duration blocked_for;  // simulation time spent blocked
 };
 
 struct OwnerlessWaiter {
   std::string primitive;  // leaf wait label: "Event::wait", "sleep", ...
-  int ev_id = -1;         // -1 for a timer-only wait
+  int ev_id = -1;         // -1 for a timeout-only wait
   duration blocked_for;
 };
 
@@ -49,8 +49,7 @@ Snapshot snapshot();
 
 - `waiters` lists every task blocked right now, in task-id order, with the backend event id it is
   blocked on and how long it has been blocked in simulation time. `ev_id == -1` means the wait has
-  only a timer leg (a `sleep`, a `wait_for` deadline), so there is no event that could wake it
-  early.
+  no wake-up event and ends only when its timeout expires (a `sleep`, a `wait_for` deadline).
 - `pending_tasks` lists every task that was created but has not reached a terminal state, blocked
   or not. A task that has been scheduled but has not run yet appears here too. Names, not handles: a
   hang report is read, not driven.

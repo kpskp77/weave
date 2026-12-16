@@ -77,7 +77,7 @@ void claim_edge(const char* name, int ev_id) noexcept;
 - **`fire()`** wakes every waiter registered on this edge right now, in either language. It never
   suspends and does not latch: a waiter that arrives after the fire waits for the next one.
 - **`wait()`** suspends the current task until the edge is fired by the other language or by
-  `fire()`. It has no timeout leg — use `wait(duration)` or wrap the whole body in
+  `fire()`. It has no timeout — use `wait(duration)` or wrap the whole body in
   `weave::timeout(body, d)`.
 - **`wait(duration)`** is the bounded form: `true` when released by a fire, `false` when the timeout
   expired first. A non-positive timeout returns `false` immediately, because nothing is latched.
@@ -216,8 +216,8 @@ Each `weave_pulse` owns a private id, `close()` destroys it, and the semantics m
   latched, so there is nothing to report and nothing to wait for).
 - **`generation()`** is the fire count, the same diagnostic `Pulse::generation()` provides: a caller
   that was busy between two of its own waits compares a snapshot to find out whether it missed an
-  edge. `hit` is decided by this count rather than by the wait status, because the status leg cannot
-  tell a fire older than the wait apart from a fresh one.
+  edge. `hit` is decided by this count rather than by the wait status, because the status alone
+  cannot tell a fire older than the wait apart from a fresh one.
 - **`is_closed()`** reports the state `close()` set; a close releases the wait, so a `hit` that no
   fire explains is a close.
 - **`close()`** is idempotent and never suspends: it releases the waiters it finds — they must wake
@@ -251,8 +251,9 @@ event is the documented semantics.
 A fire and a wait that must pair are ordered by an event or by another edge — never by a `#delay`
 assumption. The classic trap: the C++ side fires before the testbench even constructs its
 `weave_edge`. The fire is then lost (nothing is latched), and the testbench waits forever. The
-testbench must construct its edge before the C++ side fires; a leg that creates its edge later must
-wait until the C++ side is parked in `wait()`, ordered by an event or another edge.
+testbench must construct its edge before the C++ side fires; a testbench process that creates its
+edge later must wait until the C++ side is parked in `wait()`, ordered by an event or another
+edge.
 
 There is no `wait` without a bound for a testbench process, and no task identity to cancel it — so
 every SV-side wait that can be abandoned uses a bounded form: `wait_edge_for` on an edge,

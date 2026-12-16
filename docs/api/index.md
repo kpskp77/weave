@@ -13,7 +13,7 @@ same simulation instant or suspends the caller's whole process. The tables use t
 
 | Column | Meaning |
 |---|---|
-| **Suspends** | `no` — returns without giving control to another task; `queued` — suspends only when the operation cannot complete immediately; `yes` — suspends whenever the stated condition is not already satisfied; `bounded` — the suspension also has a deadline leg. |
+| **Suspends** | `no` — returns without giving control to another task; `queued` — suspends only when the operation cannot complete immediately; `yes` — suspends whenever the stated condition is not already satisfied; `bounded` — the suspension is also bounded by a timeout. |
 | **Cancellable** | Whether a `CancelledError` can be injected at that call for a task that is cancelled while it waits. An ownerless wait (below) has no task to cancel, so it can never be cancelled. |
 | **Throws** | Exceptions other than the omnipresent `CancelledError`. Exact conditions are listed under each page's **Failures** section. |
 
