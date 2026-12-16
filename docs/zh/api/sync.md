@@ -33,7 +33,7 @@ inline constexpr return_exceptions_t return_exceptions{};
 ```
 
 默认形式等全部任务结束，按完成顺序抛出它看到的**第一个**失败。`gather` **不会**取消其余任务，
-它们继续跑（取消兄弟任务是 `TaskGroup` 的契约）。被取消的子任务在这里也算失败，调用者会收到
+它们继续跑（取消其他子任务是 `TaskGroup` 的职责）。被取消的子任务在这里也算失败，调用者会收到
 `CancelledError`。`gather` 自己被取消时，它先取消所有未完成任务，再抛 `CancelledError`。
 
 变参形式按转发引用接收句柄，所以临时对象也行：`gather(create_task(...), create_task(...))`。复制的
@@ -154,13 +154,13 @@ class TaskGroup {
 结构化并发。子任务用组的 `create_task` 创建，`wait()` 阻塞到它们全部结束：
 
 - 全部结束，成功或被外部取消——正常返回；
-- 有 **FAILED**——第一个失败取消所有未完成的兄弟；等每个子任务都落地后，`wait()` 抛一
-  个 `ExceptionGroup`，聚合**每一个**子任务失败，包括排空期间落地的那些。`wait()` 之前就已落地的子
+- 有 **FAILED**——第一个失败会取消其余所有未完成子任务；等每个子任务都落地后，`wait()` 抛一
+  个 `ExceptionGroup`。每个子任务的失败都会收进这个组，收尾阶段才落地的失败也不例外。`wait()` 之前就已落地的子
   任务按创建顺序重放；
 - 等待者被取消——级联取消所有未完成子任务（消息为空），等它们落地，再抛 `CancelledError`。期间收集
   到的失败由组自己消费掉。
 
-被**外部**取消的子任务不算失败，也不触发兄弟取消。`cancel(msg)` 从组外主动取消所有未完成子任
+被**外部**取消的子任务不算失败，组也不会因此取消其他子任务。`cancel(msg)` 从组外主动取消所有未完成子任
 务，`msg` 语义与 `Task::cancel` 相同；`wait()` 看到的完成顺序与终态不受影响。
 
 `wait()` 之后再调用 `create_task` 或 `wait()` 抛 `std::logic_error`。在组的某个子任务里调用
@@ -179,7 +179,7 @@ class ExceptionGroup : public std::exception {
 };
 ```
 
-聚合 `TaskGroup` 的各子任务失败，`exceptions()` 按完成顺序返回它们。只有一个失败也照样包一层——这个
+汇总 `TaskGroup` 中各子任务的失败，`exceptions()` 按完成顺序返回它们。只有一个失败也照样包一层——这个
 组**就是** `TaskGroup::wait()` 抛出的异常。`what()` 的内容
 是 `unhandled errors in a weave::TaskGroup (N sub-exceptions)`。它派生自
 `std::exception`（asyncio 的 `ExceptionGroup` 派生自 `Exception`），所
