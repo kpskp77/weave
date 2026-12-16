@@ -75,6 +75,15 @@ trace、`debug::snapshot()` 打印的 id 相同。`-1` 表示“没有任务”�
 | FAILED | 重抛任务的异常 |
 | CANCELLED | 抛携带该任务取消消息的 `CancelledError` |
 
+`FAILED` 时 `await()` 重抛任务体的异常，不把失败化简成“任务已结束”：异常随任务保存，等待者
+取走结果时才交到它手上，这与 asyncio 的 `await task` 一致。如果这里吞掉异常，等待者只能看到
+一个已经结束的任务，失败就丢了。等待者通常不捕获它：异常在等待者任务体内继续向上传播，使那个
+任务也落到 `FAILED`，最终由测试驱动报告失败。只有等待者对某类失败有明确的恢复策略时，才在
+`await()` 外定向捕获异常；资源清理交给 RAII。如果一个 `FAILED` 任务没有任何等待者通过
+`await()`、`gather` 或其他组合子取走异常，测试驱动会在测试结束后通过
+[`debug::take_unretrieved_failures()`](debug.md#take_unretrieved_failures) 报告 warning，不算
+运行失败。
+
 `await()` 上会碰到两个方向的取消，抛出的都是 `CancelledError`，来源不同。被等待的任务被取消
 时，它落到 CANCELLED，`await()` 重抛那个任务的 `CancelledError`，消息也取自它。等待者自己在
 `await()` 期间被取消时，`await()` 就是等待者的 weave 内阻塞点：注入携带等待者消息的

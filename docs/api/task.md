@@ -78,6 +78,16 @@ Blocks until the referenced task lands, then mirrors its outcome:
 | FAILED | rethrows the task's exception |
 | CANCELLED | throws `CancelledError` carrying the task's cancellation message |
 
+A `FAILED` task rethrows the task body's exception instead of reducing the failure to a completed
+state: the exception is stored with the task and handed to the waiter at the join point, matching
+`await task` in asyncio. Swallowing it here would leave the waiter with a finished task and no
+record of what went wrong. Most waiters do not catch it at all — the exception propagates out of
+the waiter body, makes that task `FAILED` too, and reaches the test runner. Catch a specific
+exception around `await()` only when the waiter has a recovery policy; RAII handles cleanup. If no
+waiter, `gather` or other combinator retrieves a `FAILED` task's exception, the test driver reports
+it through [`debug::take_unretrieved_failures()`](debug.md#take_unretrieved_failures) after the test
+as a warning, not as a run failure.
+
 `await()` sits on two cancellation directions, and both surface as `CancelledError` at that call
 with different origins. If the awaited task is cancelled, it lands CANCELLED and `await()` throws
 that task's `CancelledError`, carrying its cancellation message. If the waiting task is cancelled
