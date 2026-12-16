@@ -136,24 +136,6 @@ AsCompleted as_completed(std::initializer_list<Task> tasks);
 抛 `CancelledError`。全部产出之后再调用 `next()` 抛 `std::logic_error`。取消只打断 `next()` 本身：
 已完成队列与子任务都不受影响。只支持单个消费者。
 
-## `ExceptionGroup`
-
-```cpp
-class ExceptionGroup : public std::exception {
- public:
-  explicit ExceptionGroup(std::vector<std::exception_ptr> exceptions);
-  const std::vector<std::exception_ptr>& exceptions() const noexcept;
-  const char* what() const noexcept override;
-  ~ExceptionGroup() override;
-};
-```
-
-聚合 `TaskGroup` 的各子任务失败，`exceptions()` 按完成顺序返回它们。只有一个失败也照样包一层——这个
-组**就是** `TaskGroup::wait()` 抛出的异常。`what()` 的内容
-是 `unhandled errors in a weave::TaskGroup (N sub-exceptions)`。它派生自
-`std::exception`（asyncio 的 `ExceptionGroup` 派生自 `Exception`），所
-以 `catch (const std::exception&)` 兜底能接住它，这一点与 `CancelledError` 不同。
-
 ## `TaskGroup`
 
 ```cpp
@@ -184,6 +166,24 @@ class TaskGroup {
 `wait()` 之后再调用 `create_task` 或 `wait()` 抛 `std::logic_error`。在组的某个子任务里调用
 `wait()` 会结束运行（诊断出的等待环）。没有 `async with` 对应物：C++ 的组是普通对象，`wait()` 就是
 汇合点。
+
+### `ExceptionGroup`
+
+```cpp
+class ExceptionGroup : public std::exception {
+ public:
+  explicit ExceptionGroup(std::vector<std::exception_ptr> exceptions);
+  const std::vector<std::exception_ptr>& exceptions() const noexcept;
+  const char* what() const noexcept override;
+  ~ExceptionGroup() override;
+};
+```
+
+聚合 `TaskGroup` 的各子任务失败，`exceptions()` 按完成顺序返回它们。只有一个失败也照样包一层——这个
+组**就是** `TaskGroup::wait()` 抛出的异常。`what()` 的内容
+是 `unhandled errors in a weave::TaskGroup (N sub-exceptions)`。它派生自
+`std::exception`（asyncio 的 `ExceptionGroup` 派生自 `Exception`），所
+以 `catch (const std::exception&)` 兜底能接住它，这一点与 `CancelledError` 不同。
 
 ## 示例：组与它的失败
 

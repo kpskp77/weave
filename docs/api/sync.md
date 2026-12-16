@@ -154,24 +154,6 @@ throws `CancelledError`. Calling `next()` after everything has been produced thr
 `std::logic_error`. Cancellation only interrupts `next()` itself: the completed queue and the child
 tasks are unaffected. Intended for a single consumer.
 
-## `ExceptionGroup`
-
-```cpp
-class ExceptionGroup : public std::exception {
- public:
-  explicit ExceptionGroup(std::vector<std::exception_ptr> exceptions);
-  const std::vector<std::exception_ptr>& exceptions() const noexcept;
-  const char* what() const noexcept override;
-  ~ExceptionGroup() override;
-};
-```
-
-Aggregates a `TaskGroup`'s child failures. `exceptions()` returns them in completion order. Even a
-single failure is wrapped — the group **is** the exception `TaskGroup::wait()` throws. `what()`
-reads `unhandled errors in a weave::TaskGroup (N sub-exceptions)`. It derives from `std::exception`
-(asyncio's `ExceptionGroup` derives from `Exception`), so a generic `catch (const std::exception&)`
-backstop handles it, unlike `CancelledError`.
-
 ## `TaskGroup`
 
 ```cpp
@@ -206,6 +188,24 @@ as `Task::cancel`; the completion order and terminal states seen by `wait()` are
 After `wait()`, calling `create_task` or `wait()` again throws `std::logic_error`. Calling `wait()`
 from one of the group's own children ends the run (a diagnosed wait cycle). There is no
 `async with` counterpart: a C++ group is an ordinary object whose `wait()` is the join.
+
+### `ExceptionGroup`
+
+```cpp
+class ExceptionGroup : public std::exception {
+ public:
+  explicit ExceptionGroup(std::vector<std::exception_ptr> exceptions);
+  const std::vector<std::exception_ptr>& exceptions() const noexcept;
+  const char* what() const noexcept override;
+  ~ExceptionGroup() override;
+};
+```
+
+Aggregates a `TaskGroup`'s child failures. `exceptions()` returns them in completion order. Even a
+single failure is wrapped — the group **is** the exception `TaskGroup::wait()` throws. `what()`
+reads `unhandled errors in a weave::TaskGroup (N sub-exceptions)`. It derives from `std::exception`
+(asyncio's `ExceptionGroup` derives from `Exception`), so a generic `catch (const std::exception&)`
+backstop handles it, unlike `CancelledError`.
 
 ## Example: a group and its failures
 
