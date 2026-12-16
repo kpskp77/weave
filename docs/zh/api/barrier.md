@@ -2,10 +2,10 @@
 
 **头文件：** `<weave/barrier.hpp>`
 
-`Barrier` 是方数固定的会合点。每一方调用 `wait()`，前 `parties - 1` 个到达者挂起，第
-`parties` 个到达者一次性放开整代。每一方拿回 `[0, parties)` 内互不相同的到达序号：第一个到达
-的是 0，最后到达的是 `parties - 1`。因此按序号就能指定协调者（常用 0，或触发这一代的
-`parties - 1`），不必引入共享标志。语义与 `asyncio.Barrier` 一致，四种状态（填充、排空、重置、
+`Barrier` 是一个会合点，参与方数量在构造时固定。每个参与方调用 `wait()`，前 `parties - 1`
+个到达者挂起，第 `parties` 个到达者一次性放开整代。每个参与方拿回 `[0, parties)` 内互不相同
+的到达序号：第一个到达的是 0，最后到达的是 `parties - 1`。因此按序号就能指定协调者（常用 0，
+或用触发这一代的 `parties - 1`），不必引入共享标志。语义与 `asyncio.Barrier` 一致，四种状态（填充、排空、重置、
 断开）也一样。
 
 ## 概览
@@ -43,41 +43,41 @@ class Barrier {
 };
 ```
 
-`Barrier(0)` 抛 `std::invalid_argument`，屏障至少需要一方。`Barrier` 的副本共享同一个屏障，
+`Barrier(0)` 抛 `std::invalid_argument`，屏障至少需要一个参与方。`Barrier` 的副本共享同一个屏障，
 句柄语义与 `Event`、`Lock` 相同。
 
 ## `wait()`
 
 这次调用登记到达、递增 `n_waiting()`。只有第 `parties` 个到达者不挂起，其余的都挂起。触发
-屏障的那次调用放开这一代的所有方（等价于 `notify_all`），每一方取回自己的序号：第一个到达者
-返回 `0`，最后一个返回 `parties - 1`。所有方在同一个仿真瞬间返回。除了拿到的序号，它们的
-后续执行没有顺序保证。
+屏障的那次调用放开这一代的所有参与方（等价于 `notify_all`），每个参与方取回自己的序号：第一个
+到达者返回 `0`，最后一个返回 `parties - 1`。所有参与方在同一个仿真瞬间返回。除了拿到的序号，
+它们的后续执行没有顺序保证。
 
-屏障可以复用。一代的最后一个方离开后，屏障重新填充。排空窗口里的到达者先等待，再加入
+屏障可以复用。这一代的最后一个参与方离开后，屏障重新填充。排空窗口里的到达者先等待，再加入
 **下一代**，两代不会重叠。
 
 只有 `wait()` 会走到 weave 内阻塞点。`abort()`、`reset()` 和状态查询从不挂起。
 
 ### 取消
 
-等待期间被取消的一方离开屏障。代数记账和排空闸门保持自洽：屏障既不会进入 broken，也不会
-损坏内部状态，其余方继续等待。这一点跟 asyncio 走，不跟 `threading.Barrier`：后者一旦有方
-被取消，就把屏障置为 broken。释放其余方是调用方的事，用 `abort()` 或 `reset()`。被取消的
-一方没有序号，也不会从 `wait()` 返回。
+等待期间被取消的参与方离开屏障。代数记账和排空闸门保持自洽：屏障既不会进入 broken，也不会
+损坏内部状态，其余参与方继续等待。这一点跟 asyncio 走，不跟 `threading.Barrier`：后者一旦有
+参与方被取消，就把屏障置为 broken。释放其余参与方是调用方的事，用 `abort()` 或 `reset()`。
+被取消的参与方没有序号，也不会从 `wait()` 返回。
 
 ## `abort()` 与 `reset()`
 
 `abort()` 把屏障置为 broken：
 
-- 当前等待的方抛 `BrokenBarrierError`；
+- 正在等待的参与方抛出 `BrokenBarrierError`；
 - 之后的每一次 `wait()` 都抛 `BrokenBarrierError`，隔多久调用都一样；
 - `n_waiting()` 降为 0；
 - 状态是粘性的，只有 `reset()` 能清掉。
 
 `reset()` 把屏障恢复成空的填充状态：
 
-- 此刻还在屏障里的方抛 `BrokenBarrierError`；
-- 最后一个这样的方离开后，屏障重新填充、可以复用；
+- 此刻还在屏障里的参与方抛出 `BrokenBarrierError`；
+- 最后一个这样的参与方离开后，屏障重新填充、可以复用；
 - 对空闲的屏障或 broken 的屏障，它什么都不做，只清掉 broken 状态。
 
 两者都是普通的非挂起函数，asyncio 那边却写作 `async def`。内部临界区从不挂起（只有等待释放会走到 weave 内阻塞点，
@@ -131,12 +131,12 @@ WEAVE_TEST(barrier_demo) {
 }
 ```
 
-每一方都拿到一个互不相同的序号。拿到 `parties - 1` 的那一方触发了这一代。屏障之后由谁干活，
+每个参与方都拿到一个互不相同的序号。拿到 `parties - 1` 的参与方触发了这一代。屏障之后由谁干活，
 是应用的选择，屏障不替它决定。
 
-## 示例：abort 释放所有方
+## 示例：abort 释放所有参与方
 
-不要为此引入共享标志。用 `Event` 给 abort 定序：一方停在 `wait()`，驱动任务等到“已停放”
+不要为此引入共享标志。用 `Event` 给 abort 定序：一个参与方停在 `wait()`，驱动任务等到“已停放”
 事件，再调用 `abort()`：
 
 ```cpp
@@ -147,14 +147,14 @@ WEAVE_TEST(barrier_abort_demo) {
   Task party = create_task("party", [&] {
     parked.set();          // 即将阻塞
     try {
-      barrier.wait();      // 会被驱动方 abort
+      barrier.wait();      // 会被驱动任务 abort
       throw std::logic_error("abort_demo: barrier did not break");
     } catch (const BrokenBarrierError&) {
       // 预期路径
     }
   });
 
-  parked.wait();           // 该方已进入 wait()（事件排序）
+  parked.wait();           // 该参与方已进入 wait()（事件排序）
   barrier.abort();
   party.await();
   if (!barrier.broken()) throw std::logic_error("abort_demo: missing broken state");
@@ -167,12 +167,12 @@ WEAVE_TEST(barrier_abort_demo) {
 |---|---|---|
 | `Barrier(parties)` | `parties == 0` | `std::invalid_argument` |
 | `wait()` | 屏障已 broken，或等待期间 broken/reset | `BrokenBarrierError` |
-| `wait()` | 等待的一方被取消 | `CancelledError`；屏障既不 broken 也不损坏 |
+| `wait()` | 等待中的参与方被取消 | `CancelledError`；屏障既不 broken 也不损坏 |
 | `abort()` / `reset()` | 任意状态 | 不抛异常 |
 
 ## 相关
 
 - [Lock](locks.md)：屏障建立在条件变量之上。
 - [Event](event.md)：整代释放所用的信号。
-- [Combinators](sync.md)：常见的“等所有方”形状用 `TaskGroup`。
+- [Combinators](sync.md)：常见的“等待全部参与方”形状用 `TaskGroup`。
 - [概念：事件投递有三种形状](../concepts.md#事件有三种)。
