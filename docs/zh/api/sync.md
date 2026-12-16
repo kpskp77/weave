@@ -33,7 +33,7 @@ inline constexpr return_exceptions_t return_exceptions{};
 ```
 
 默认形式等全部任务结束，按完成顺序抛出它看到的**第一个**失败。`gather` **不会**取消其余任务，
-它们继续跑（取消兄弟是 `TaskGroup` 的契约）。被取消的子任务在这里也算失败，调用者会收到
+它们继续跑（取消兄弟任务是 `TaskGroup` 的契约）。被取消的子任务在这里也算失败，调用者会收到
 `CancelledError`。`gather` 自己被取消时，它先取消所有未完成任务，再抛 `CancelledError`。
 
 变参形式按转发引用接收句柄，所以临时对象也行：`gather(create_task(...), create_task(...))`。复制的
@@ -66,9 +66,9 @@ template <typename F> void timeout(F&& body, duration limit);
 - 调用者被取消——取消被等待的任务，等它落地，然后原样重抛调用者的 `CancelledError`（级联不携带消
   息）。任务绝不会留在已取消的等待者身后继续跑；它的收场由 `wait_for` 负责。
 
-`timeout(body, limit)` 就是这一对，只是把 `body` 作为子任务 spawn：阻塞到任务体落地并抛出它的失
-败，或者取消它再抛 `TimeoutError`。调用者被取消时，取消经 `wait_for` 传播，任务体随调用者一起收
-场。这里与 `asyncio.timeout` 有一处偏差：那边的截止时间覆盖外围代码块里的各个 await，这里覆盖任务
+`timeout(body, limit)` 把 `body` 作为子任务派生，再用 `wait_for` 等它：任务体先落地就返回或
+重抛它的失败；到达时限就取消任务体、等它落地，再抛 `TimeoutError`。调用者被取消时，取消经
+`wait_for` 传播，任务体随调用者一起收场。这里与 `asyncio.timeout` 有一处偏差：那边的截止时间覆盖外围代码块里的各个 await，这里覆盖任务
 体的整个执行过程。对“一个代码块一次调用”的惯用写法，两者可观察行为相同，而且不需要协程机
 制。`limit <= 0` 时，任务体拿不到当前仿真瞬间之外的时间：它一启动就受限，在该瞬间跑不完就会被取消，
 抛 `TimeoutError`。
@@ -102,9 +102,14 @@ WaitResult wait(std::initializer_list<Task> tasks,
 [[nodiscard]] Task shield(Task& inner);
 ```
 
-`shield` 返回一个代理任务，镜像 `inner` 的终态与异常。区别在取消：直接取消代理、经 `wait_for` 超时
-取消、或经 gather 级联取消，都止于代理层，`inner` 继续跑。`Task::await` 本来就不会把取消传给被等待
-的任务（与 asyncio 一样）；`shield` 是给那些确实会取消子任务的组合子准备的。
+`shield(inner)` 返回一个代理任务。等待代理与直接调用 `inner.await()` 的结果相同：`inner` 正常
+结束时，代理返回；`inner` 失败时，代理重抛同一个异常。
+
+区别在取消。`Task::await` 本身不会把等待者的取消传给被等待的任务，所以只调用 `await()` 时
+不需要 shield。有些组合子会取消自己等待的任务，例如 `wait_for` 超时、`gather` 的级联取消、
+`TaskGroup` 收尾：把 `inner` 直接交给它们，它们就会取消 `inner`。把 `shield(inner)` 交给它们时，
+它们取消的是代理；代理落到 CANCELLED，`inner` 继续运行，之后仍可重新等待 `inner`。直接对代理
+调用 `cancel()` 也同样止于代理层。
 
 weave 外阻塞也靠 shield 保持可组合：另一个 DPI 导出、SV 等待、第三方阻塞调用都算。所有人都在
 等代理，于是 `wait_for` 与 `TaskGroup` 收尾时仍拿得到落地保证，而工作者继续跑。反过来也成立：

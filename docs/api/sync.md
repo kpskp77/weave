@@ -72,9 +72,10 @@ template <typename F> void timeout(F&& body, duration limit);
   caller's `CancelledError` unchanged (the cascade carries no message). The task is never left
   running behind a cancelled waiter; the responsibility for it belongs to `wait_for`.
 
-`timeout(body, limit)` is that pair with `body` spawned as a child task: it blocks until the body
-lands, rethrows its failure, or cancels it and throws `TimeoutError`. Being cancelled propagates
-through `wait_for`, so the body is taken down with the caller. This is a deviation from
+`timeout(body, limit)` spawns `body` as a child task and waits for it with `wait_for`: it returns
+when the body lands, rethrows the body's failure, or cancels the body, waits for it to land, and
+throws `TimeoutError`. Calling-side cancellation propagates through `wait_for`, so the body is
+taken down with the caller. This is a deviation from
 `asyncio.timeout`, where the deadline covers the enclosing block's awaits; here it covers the body's
 whole execution, which is identical for the idiomatic one-call-per-block use and needs no coroutine
 machinery. `limit <= 0` gives the body no time beyond the current simulation instant: it is started
@@ -113,11 +114,16 @@ unaffected.
 [[nodiscard]] Task shield(Task& inner);
 ```
 
-`shield` returns a proxy task that mirrors `inner`'s terminal state and exception. The difference is
-that cancelling the proxy — directly, through a `wait_for` timeout or through a gather cascade —
-stops at the proxy layer, and `inner` keeps running. `Task::await` never propagates cancellation to
-the awaited task anyway (as in asyncio); `shield` exists for the combinators that do cancel child
-tasks.
+`shield(inner)` returns a proxy task. Waiting on the proxy has the same outcome as `inner.await()`:
+when `inner` finishes normally the proxy returns, and when it fails the proxy rethrows the same
+exception.
+
+The difference is cancellation. `Task::await` itself never propagates the waiter's cancellation to
+the awaited task, so plain `await()` does not need a shield. Combinators that cancel the tasks they
+wait on — a `wait_for` timeout, a `gather` cascade, `TaskGroup` teardown — would cancel `inner` if
+handed `inner` directly. Handing them `shield(inner)` makes them cancel the proxy instead: the proxy
+lands CANCELLED while `inner` keeps running and can still be awaited later. Calling `cancel()`
+directly on the proxy stops at the proxy layer too.
 
 Shield is also how a body in out-of-weave blocking — another DPI export, an SV wait, a
 third-party blocking call — is kept composable: everyone waits on the proxy, so `wait_for` and
