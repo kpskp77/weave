@@ -2,7 +2,7 @@
 
 **头文件：** `<weave/debug.hpp>`
 
-本页是任务等待图的只读视图，也是“异常从未被取走”这条告警的来源，还收着整轮运行的最后手段。
+本页涵盖三项内容：任务等待图的只读视图、“异常从未被取走”的告警，以及整轮运行的最后手段。
 这里没有同步原语：所有调用都不挂起，`weave::debug` 也改动不了库的状态。失败的测试里、done
 回调里、harness 链上（这些地方都没有任务上下文）都能安全调用。
 会结束运行的入口只有一个：`weave::fatal`。
@@ -29,7 +29,7 @@ struct Waiter {
 };
 
 struct OwnerlessWaiter {
-  std::string primitive;  // "Event::wait"、"sleep" 等
+  std::string primitive;  // 叶子等待的标签："Event::wait"、"sleep" 等
   int ev_id = -1;         // 仅时钟等待为 -1
   duration blocked_for;
 };
@@ -52,9 +52,12 @@ Snapshot snapshot();
   的截止时间），没有事件能提前把它唤醒。
 - `pending_tasks` 列出每个已创建、还没到终态的任务，不管它此刻是否阻塞。
   已调度但尚未运行的任务也在这里。表里给的是名字，不是句柄：挂死报告是拿来读的，不是拿来驱动的。
-- `ownerless_waiters` 按注册顺序列出停在无主等待上的非任务进程，也就是叶子等待或者同步类组合
-  等待，例如 `sleep`、`Event::wait`、`Pulse::wait`、`sv::Edge::wait`、`Lock::acquire`、`gather`。
-  它们没有任务 id，也没有谁能取消它们，所以另外两张表里都看不到它们。
+- `ownerless_waiters` 按注册顺序列出停在无主等待上的非任务进程。只有调用时没有任务上下文，等待才属于无主
+  等待；叶子等待（`sleep`/`wait_until`、`Event::wait`、`Pulse::wait`、`sv::Edge::wait`）和同步类组合
+  等待（`gather`、`Lock`、`Semaphore`、`Barrier`、`Queue`、`Condition`）是允许这样调用的原语。任务里调用
+  同一原语时，它们仍是普通的有主等待。无主等待没有任务 id，也没有谁能取消它们，所以另外两张表里都
+  看不到它们。`primitive` 记录实际停住的叶子等待：例如 `Lock::acquire` 和 `gather` 都报告
+  `Event::wait`。
 
 快照能说明什么，不能说明什么。每一次 weave 内等待都要经过唯一那个阻塞点，
 所以内核知道每个任务阻塞在哪个事件上、已经阻塞了多久。至于谁该唤醒那个事件，

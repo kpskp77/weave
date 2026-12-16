@@ -2,8 +2,8 @@
 
 **Header:** `<weave/debug.hpp>`
 
-A read-only view of the task wait graph, the "never retrieved" warning feed, and the run's last
-resort. Nothing in this page is a synchronisation primitive: no call suspends, and nothing in
+This page provides a read-only view of the task wait graph, the warning feed for exceptions that
+were never retrieved, and the run's last resort. Nothing in this page is a synchronisation primitive: no call suspends, and nothing in
 `weave::debug` changes library state, so it is safe to call from a failing test, a done callback, or
 the harness chain (where no task context exists). The one entry that ends the run is
 `weave::fatal`.
@@ -30,7 +30,7 @@ struct Waiter {
 };
 
 struct OwnerlessWaiter {
-  std::string primitive;  // "Event::wait", "sleep", ...
+  std::string primitive;  // leaf wait label: "Event::wait", "sleep", ...
   int ev_id = -1;         // -1 for a timer-only wait
   duration blocked_for;
 };
@@ -55,10 +55,14 @@ Snapshot snapshot();
 - `pending_tasks` lists every task that was created but has not reached a terminal state, blocked
   or not. A task that has been scheduled but has not run yet appears here too. Names, not handles: a
   hang report is read, not driven.
-- `ownerless_waiters` lists non-task processes blocked in an ownerless wait — a leaf wait or a
-  synchronization composite wait, for example `sleep`, `Event::wait`, `Pulse::wait`, `sv::Edge::wait`,
-  `Lock::acquire`, `gather` — in registration order. They have no task id and nothing can cancel
-  them, so they stay out of the other two lists.
+- `ownerless_waiters` lists non-task processes blocked in an ownerless wait, in registration
+  order. A wait is ownerless only when called with no task context; leaf waits
+  (`sleep`/`wait_until`, `Event::wait`, `Pulse::wait`, `sv::Edge::wait`) and synchronization
+  composite waits (`gather`, `Lock`, `Semaphore`, `Barrier`, `Queue`, `Condition`) are the calls
+  that permit it. Called from a task, the same primitives produce ordinary owned waits. Ownerless
+  waits have no task id and nothing can cancel them, so they stay out of the other two lists.
+  `primitive` names the leaf wait that actually parked: `Lock::acquire` and `gather`, for example,
+  both report `Event::wait`.
 
 What a snapshot can and cannot tell you: the core knows which event each task is blocked on and for
 how long, because every in-weave wait passes through the single blocking point. It does **not** know

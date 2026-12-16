@@ -33,9 +33,9 @@ struct Waiter {
   duration blocked_for;  // How long it has been blocked, in simulation time
 };
 
-// One non-task process blocked in an ownerless wait. `primitive` names the call ("Event::wait",
-// "sleep",
-// ...), which is all the core can say about it: it has no identity to report.
+// One non-task process blocked in an ownerless wait. `primitive` names the leaf wait that
+// actually parked ("Event::wait", "sleep", ...), which is all the core can say about it: it has
+// no identity to report.
 struct OwnerlessWaiter {
   std::string primitive;
   int ev_id = -1;  // -1 for a timer-only wait (sleep)
@@ -47,11 +47,14 @@ struct Snapshot {
   // Every task created but not yet terminal, blocked or not (a PENDING task has been scheduled and
   // has not run yet). Names, not handles: a hang report is read, not driven.
   std::vector<std::string> pending_tasks;
-  // Non-task processes blocked in an ownerless wait — a leaf wait or a synchronization composite
-  // wait, for example sleep / Event::wait / Pulse::wait / sv::Edge::wait / Lock::acquire / gather —
-  // in registration order. They have no task id and nothing can cancel them, so they stay out of
-  // `waiters` and `pending_tasks`; out-of-weave blocking is invisible here as well, because it
-  // never reached an in-weave blocking point.
+  // Non-task processes blocked in an ownerless wait, in registration order. A wait is ownerless
+  // only when called with no task context; leaf waits (sleep / wait_until, Event / Pulse /
+  // sv::Edge waits) and synchronization composite waits (gather, Lock, Semaphore, Barrier, Queue,
+  // Condition) are the calls that permit it. Called from a task, the same primitives produce
+  // ordinary owned waits. Ownerless waits have no task id and nothing can cancel them, so they
+  // stay out of `waiters` and `pending_tasks`. `primitive` names the leaf wait that parked:
+  // Lock::acquire and gather both report Event::wait. Out-of-weave blocking is invisible here as
+  // well, because it never reached an in-weave blocking point.
   std::vector<OwnerlessWaiter> ownerless_waiters;
 };
 
