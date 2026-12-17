@@ -2,10 +2,11 @@
 
 **Headers:** `<weave/sv.hpp>`, `sv/weave_pkg.sv`
 
-The cross-language surface. On the C++ side `sv::Edge` is a named edge both languages fire and wait
-on; on the SystemVerilog side the package `weave_pkg` supplies the bootstrap task `weave_run`, the
-classes `weave_edge` and `weave_pulse`, the femtosecond unit constructors and the clock. A testbench
-imports the package and touches nothing else.
+The cross-language surface. `sv::Edge` is the C++ handle and `weave_edge` the SystemVerilog class;
+both name the same event, which either language can fire and wait on. The package `weave_pkg`
+supplies the bootstrap task `weave_run`, the classes `weave_edge` and `weave_pulse`, the
+femtosecond unit constructors and the clock. A testbench imports the package and touches nothing
+else.
 
 Public and private is spelled by the name: a testbench-facing identifier carries no trailing
 underscore and no `weave_sv_` prefix (`weave_run`, `weave_edge`, `weave_ns`, `weave_now`), every
@@ -13,13 +14,11 @@ other identifier — package variable, function, task, class member — ends in 
 member is additionally `local`. `weave_sv_*` marks the DPI symbol table, private on both sides of
 the boundary.
 
-An edge is the stable-id counterpart of `Event`. `Event` allocates a fresh wake event per waiter
-(which is what makes it safe for many waiters), so it has no stable id to hand to a testbench; an
-edge's id is the name, fixed for the whole run.
-
-The semantics are the port's edge semantics: **nothing is latched**. A `fire()` that happens before
-the peer waits is lost, exactly like `->e` on a SystemVerilog event. This is a deliberate difference
-from `Event`, which latches.
+`sv::Edge` and `weave_edge` have [`Pulse`](event.md#pulse) semantics: **nothing is latched**.
+A `fire()` that happens before the peer waits is lost, exactly like `->e` on a SystemVerilog event.
+`Pulse` is per object, while `sv::Edge` and `weave_edge` bind one event per name for the whole
+run. (`Event` latches and allocates a fresh wake event per waiter, so it has no stable id to hand
+to a testbench.)
 
 ## At a glance
 
@@ -74,11 +73,10 @@ void claim_edge(const char* name, int ev_id) noexcept;
 
 - **Construction** registers `name`, creating the backend event if neither side has done so yet.
   It never suspends.
-- **`fire()`** wakes every waiter registered on this edge right now, in either language. It never
-  suspends and does not latch: a waiter that arrives after the fire waits for the next one.
-- **`wait()`** suspends the current task until the edge is fired by the other language or by
-  `fire()`. It has no timeout — use `wait(duration)` or wrap the whole body in
-  `weave::timeout(body, d)`.
+- **`fire()`** wakes every waiter currently registered under this name, in either language. It
+  never suspends and does not latch: a waiter that arrives after the fire waits for the next one.
+- **`wait()`** suspends the current task until `fire()` is called from SystemVerilog or C++. It has
+  no timeout — use `wait(duration)` or wrap the whole body in `weave::timeout(body, d)`.
 - **`wait(duration)`** is the bounded form: `true` when released by a fire, `false` when the timeout
   expired first. A non-positive timeout returns `false` immediately, because nothing is latched.
   It is usable without a task context (a testbench-side process), where the bound is the only way
@@ -215,8 +213,8 @@ Each `weave_pulse` owns a private id, `close()` destroys it, and the semantics m
   `0` when the bound expired first, and `0` immediately for a non-positive bound (nothing is
   latched, so there is nothing to report and nothing to wait for).
 - **`generation()`** is the fire count, the same diagnostic `Pulse::generation()` provides: a caller
-  that was busy between two of its own waits compares a snapshot to find out whether it missed an
-  edge. `hit` is decided by this count rather than by the wait status, because the status alone
+  that was busy between two of its own waits compares a snapshot to find out whether it missed a
+  fire. `hit` is decided by this count rather than by the wait status, because the status alone
   cannot tell a fire older than the wait apart from a fresh one.
 - **`is_closed()`** reports the state `close()` set; a close releases the wait, so a `hit` that no
   fire explains is a close.
@@ -226,8 +224,9 @@ Each `weave_pulse` owns a private id, `close()` destroys it, and the semantics m
   waiters exist the last one out returns the id in the same non-suspending step that retracts its
   registration.
 
-A pulse instead of an edge whenever the notification belongs to an object rather than to a name; an
-edge instead of a pulse whenever the two languages must agree on *which* event they mean.
+Use `weave_pulse` instead of `weave_edge` whenever the notification belongs to an object rather
+than to a name; use `weave_edge` instead of `weave_pulse` whenever the two languages must agree on
+*which* event they mean.
 
 ## Binding and lifetime
 
@@ -241,23 +240,24 @@ entry.
 
 An `Edge` is a handle, not the event. The per-name entry lives in the table for the whole run, and
 an `Edge` holds one pointer to it (8 bytes, trivially copyable, no allocation of its own). Copies are
-free, and exactly like the backend id they share, two `Edge`s built from one name stay one edge —
-copying an `Edge` into a task body is the natural gesture. This is not the `Event::Impl` pattern,
+free, and exactly like the backend id they share, two `Edge`s built from one name refer to the same
+event — copying an `Edge` into a task body is the natural gesture. This is not the `Event::Impl`
+pattern,
 where every object gets a private impl: here the impl is per **name**, because sharing the backend
 event is the documented semantics.
 
 ## Timing contract
 
-A fire and a wait that must pair are ordered by an event or by another edge — never by a `#delay`
-assumption. The classic trap: the C++ side fires before the testbench even constructs its
-`weave_edge`. The fire is then lost (nothing is latched), and the testbench waits forever. The
-testbench must construct its edge before the C++ side fires; a testbench process that creates its
-edge later must wait until the C++ side is parked in `wait()`, ordered by an event or another
-edge.
+A fire and a wait that must pair are ordered by an event or by another `sv::Edge` / `weave_edge` —
+never by a `#delay` assumption. The classic trap: the C++ side fires before the testbench even
+constructs its `weave_edge`. The fire is then lost (nothing is latched), and the testbench waits
+forever. The testbench must construct its `weave_edge` before the C++ side fires; a testbench
+process that creates its `weave_edge` later must wait until the C++ side is parked in `wait()`,
+ordered by an event or another `sv::Edge` / `weave_edge`.
 
 There is no `wait` without a bound for a testbench process, and no task identity to cancel it — so
-every SV-side wait that can be abandoned uses a bounded form: `wait_edge_for` on an edge,
-`wait_pulse_for` on a pulse.
+every SV-side wait that can be abandoned uses a bounded form: `wait_edge_for` on `weave_edge`,
+`wait_pulse_for` on `weave_pulse`.
 
 ## Example: C++ fires, SystemVerilog waits
 
@@ -279,7 +279,7 @@ void producer_side() {
 ```
 
 ```systemverilog
-// SystemVerilog side: construct the edge before C++ runs anything that fires it
+// SystemVerilog side: construct the weave_edge before C++ runs anything that fires it
 weave_edge ready = new("ready");
 weave_edge ack   = new("ack");
 
@@ -287,8 +287,8 @@ ready.wait_edge();          // released by the C++ fire
 ack.fire();                 // acknowledge
 ```
 
-The `ack` edge is what makes the handshake order-independent: neither side can pass its blocking
-point before the other has parked.
+`ack` is a `weave_edge`, and it is what makes the handshake order-independent: neither side can
+pass its blocking point before the other has parked.
 
 ## Example: the cross-language branch
 
@@ -306,7 +306,7 @@ WEAVE_TEST(edge_demo) {
     // an SVDPI testbench claimed the name: a real cross-language handshake is possible
     edge.fire();
   } else {
-    // SystemC backend (or no testbench): exercise the local edge only
+    // SystemC backend (or no testbench): exercise the local sv::Edge only
     Task waiter = create_task("waiter", [&] { edge.wait(); });
     edge.fire();
     waiter.await();
@@ -340,7 +340,7 @@ to cancel, so every failure on this side is a returned flag, a swallowed no-op, 
 ## Related
 
 - [Event](event.md) — the latched, per-waiter counterpart for C++-only code, and `Pulse`, the
-  per-object edge `weave_pulse` mirrors.
+  per-object primitive `weave_pulse` mirrors.
 - [Time](time.md) — the femtosecond durations both sides use.
 - [Backends](../backends.md) — the DPI symbol table and the suspension model behind these names.
 - [Architecture: out-of-weave blocking](../architecture.md#out-of-weave-blocking-and-ownerless-waits).

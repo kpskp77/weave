@@ -1,10 +1,10 @@
 #pragma once
 
 // Named edges shared with SystemVerilog: one edge both languages fire and wait on, bound by name.
-// A weave::Event allocates a fresh wake event per waiter (that is what makes it safe for many
-// waiters), so it has no stable id to hand out; sv::Edge is the stable-id counterpart. Its
-// semantics are the port's edge semantics — nothing is latched, so a fire() that happens before the
-// peer waits is lost, exactly like `->e` on a SystemVerilog event:
+// sv::Edge has the semantics of weave::Pulse — nothing is latched, so a fire() that happens before
+// the peer waits is lost, exactly like `->e` on a SystemVerilog event. Pulse is per object, while
+// sv::Edge is one event per name for the whole run. (A weave::Event latches and allocates a fresh
+// wake event per waiter, so it has no stable id to hand out.)
 //
 //   C++                                SystemVerilog (sv/weave_edge.svh, class weave_edge)
 //   sv::Edge e{"clk"}                  weave_edge e = new("clk")
