@@ -7,6 +7,7 @@
 
 #include "core_internal.hpp"
 #include "port.hpp"
+#include "sv_internal.hpp"
 
 namespace weave {
 namespace sv {
@@ -69,10 +70,12 @@ bool Edge::bound() const noexcept {
   return entry_->bound;
 }
 
+namespace detail {
+
 int lookup_edge(const char* name) noexcept {
   if (name == nullptr) return -1;
   try {
-    const auto& table = detail::registry();
+    const auto& table = registry();
     const auto it = table.find(name);
     return it == table.end() ? -1 : it->second.id;
   } catch (...) {
@@ -83,7 +86,7 @@ int lookup_edge(const char* name) noexcept {
 void claim_edge(const char* name, int ev_id) noexcept {
   if (name == nullptr || ev_id < 0) return;
   try {
-    detail::Entry& entry = detail::entry_for(name);
+    Entry& entry = entry_for(name);
     if (entry.id < 0) {
       entry.id = ev_id;  // The testbench created it first: adopt
     } else if (entry.id != ev_id) {
@@ -94,6 +97,8 @@ void claim_edge(const char* name, int ev_id) noexcept {
     // Swallowed for the same reason: a lost claim only leaves bound() false
   }
 }
+
+}  // namespace detail
 
 }  // namespace sv
 }  // namespace weave

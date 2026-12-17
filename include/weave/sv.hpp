@@ -82,14 +82,5 @@ private:
   detail::Entry* entry_;
 };
 
-// ── called from SystemVerilog ─────────────────────────────────────────────
-// The id registered for name, or -1 when neither side has created it yet; and the inverse, where
-// the testbench publishes the id it created and marks the name as claimed. Exported as
-// weave_sv_edge_id_ / weave_sv_edge_bind_, i.e. they run in simulation code that cannot handle an
-// exception: failures are swallowed (a lost claim only leaves bound() false).
-
-int lookup_edge(const char* name) noexcept;
-void claim_edge(const char* name, int ev_id) noexcept;
-
 }  // namespace sv
 }  // namespace weave

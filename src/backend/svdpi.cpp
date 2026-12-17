@@ -9,7 +9,7 @@
 //   imports (provided by SV): weave_sv_* — event table, three-legged wait, spawn, task identity
 //   exports (this file)     : weave_start_ / weave_test_status_ — tb bootstrap
 //                             weave_sv_edge_id_ / weave_sv_edge_bind_ — named cross-language
-//                             edges (include/weave/sv.hpp)
+//                             edges (src/core/sv.cpp)
 //   exports (core)          : weave_task_main_ — task dispatch, reached indirectly by SV through
 //                             weave_sv_spawn_'s forked process
 
@@ -17,9 +17,9 @@
 
 #include <cstdint>
 #include <cstdlib>
-#include <weave/sv.hpp>
 
 #include "../core/registry_internal.hpp"
+#include "../core/sv_internal.hpp"
 
 extern "C" {
 // DPI imports (implemented in the sv/weave_*.svh fragments, provided by the SV side)
@@ -161,11 +161,11 @@ extern "C" int weave_test_status_() {
 // sv/weave_dpi.svh as imports, so they must keep C linkage and a trivially convertible signature (a
 // DPI `string` argument arrives as a NUL-terminated const char*).
 extern "C" int weave_sv_edge_id_(const char* name) {
-  return weave::sv::lookup_edge(name);
+  return weave::sv::detail::lookup_edge(name);
 }
 
 extern "C" void weave_sv_edge_bind_(const char* name, int ev_id) {
-  weave::sv::claim_edge(name, ev_id);
+  weave::sv::detail::claim_edge(name, ev_id);
 }
 
 #endif  // WEAVE_BACKEND_SVDPI
