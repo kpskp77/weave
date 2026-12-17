@@ -36,9 +36,13 @@ WEAVE_TEST(my_test) {
 ## Install
 
 weave and its dependencies are xmake packages in
-[`kpskp77/xmake-repo`](https://github.com/kpskp77/xmake-repo). Register the repository once —
-globally with `xrepo add-repo eda https://github.com/kpskp77/xmake-repo.git`, or per project inside
-`xmake.lua`:
+[`kpskp77/xmake-repo`](https://github.com/kpskp77/xmake-repo). Register the repository once — globally with:
+
+```console
+xrepo add-repo eda https://github.com/kpskp77/xmake-repo.git
+```
+
+or per project inside `xmake.lua`:
 
 ```lua
 add_repositories("eda https://github.com/kpskp77/xmake-repo.git")

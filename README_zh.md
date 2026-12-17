@@ -34,7 +34,12 @@ WEAVE_TEST(my_test) {
 
 weave 和它依赖的库都以 xmake 包发布，放在同一个仓库
 [`kpskp77/xmake-repo`](https://github.com/kpskp77/xmake-repo) 里。仓库只注册一次：全局执行
-`xrepo add-repo eda https://github.com/kpskp77/xmake-repo.git`，或者在项目的 `xmake.lua` 里注册：
+
+```console
+xrepo add-repo eda https://github.com/kpskp77/xmake-repo.git
+```
+
+或者在项目的 `xmake.lua` 里注册：
 
 ```lua
 add_repositories("eda https://github.com/kpskp77/xmake-repo.git")
