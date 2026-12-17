@@ -206,4 +206,5 @@ weave::fatal("retry loop cannot converge");
 
 预期结果：transcript 里出现 `weave: fatal: <why> (task N '<name>')`，接着是等待图 dump，仿真器
 从自己的失败通道退出。`snapshot()` 和 `dump()` 都不挂起、不改状态，所以在 done 回调和 harness
-链里调用也安全。快照能描述挂死，但证明不了环的存在：谁该唤醒某个 `Event`，没有任何地方记录。
+链里调用也安全。快照只呈现阻塞现场，不是死锁判决：它记下每个等待停在哪条后端事件上，却不记谁会来
+唤醒，所以能指出卡在哪里，证明不了这里成环或永远走不动。

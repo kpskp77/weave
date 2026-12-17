@@ -212,5 +212,6 @@ weave::fatal("retry loop cannot converge");
 Success looks like: the transcript shows `weave: fatal: <why> (task N '<name>')` followed by the
 wait-graph dump, and the simulator ends through its own failure channel. Neither `snapshot()` nor
 `dump()` suspends or changes state, so both are safe from done callbacks and the harness chain. A
-snapshot describes a hang; it cannot prove a cycle — who should wake an `Event` is not recorded
-anywhere.
+snapshot is a picture of blocked waits, not a deadlock verdict: it records which backend event each
+waiter is parked on, never who will wake it — so it shows where a run is stuck without proving the
+stuckness is circular or permanent.

@@ -24,8 +24,9 @@ orchestration surface on one side, the hardware semantics on the other.
   the throw would cross the DPI boundary, which IEEE 1800 §35.9.2 forbids (VCS reports `DPI-UED`
   and ends the run). Keep in-weave blocking points in pure-C++ frames, or catch inside the import
   and return normally.
-- **No deadlock proof.** `debug::snapshot()` shows who is blocked on what; it cannot prove a cycle,
-  because who should wake an `Event` is not recorded.
+- **No deadlock proof.** `debug::snapshot()` shows who is blocked right now and on what; it cannot
+  prove a cycle or that no further progress is possible, because who should wake an `Event` is not
+  recorded.
 - **No coroutine syntax.** The combinators are ordinary blocking calls, not awaitables; nothing
   returns a future, and `gather`'s default form returns nothing.
 - **No `async with barrier`.** A guard cannot hand `wait()`'s index back to the body.

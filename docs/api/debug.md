@@ -45,14 +45,14 @@ Snapshot snapshot();
 }  // namespace weave::debug
 ```
 
-`snapshot()` is a pure export: no suspension, no state change. Only allocation may fail.
+`snapshot()` is a pure export: no suspension, no state change.
 
 - `waiters` lists every task blocked right now, in task-id order, with the backend event id it is
   blocked on and how long it has been blocked in simulation time. `ev_id == -1` means the wait has
   no wake-up event and ends only when its timeout expires (a `sleep`, a `wait_for` deadline).
 - `pending_tasks` lists every task that was created but has not reached a terminal state, blocked
   or not. A task that has been scheduled but has not run yet appears here too. Names, not handles: a
-  hang report is read, not driven.
+  snapshot is diagnostic data to inspect, not a control surface.
 - `ownerless_waiters` lists non-task processes blocked in an ownerless wait, in registration
   order. A wait is ownerless only when called with no task context; leaf waits
   (`sleep`/`wait_until`, `Event::wait`, `Pulse::wait`, `sv::Edge::wait`) and synchronization
@@ -65,28 +65,10 @@ Snapshot snapshot();
 What a snapshot can and cannot tell you: the core knows which event each task is blocked on and for
 how long, because every in-weave wait passes through the single blocking point. It does **not** know
 who is supposed to wake that event — `Event` and `Pulse` are value objects and any party may
-`set()`/`fire()` — so a snapshot describes a hang, it does not prove a cycle. Out-of-weave blocking
-(a call the core does not drive) is invisible to both lists by construction.
-
-## Unretrieved failure warnings
-
-After every test, the registered-test driver sweeps FAILED tasks whose exception has never been
-retrieved — not awaited, not gathered, not collected by a combinator — and that have not been
-reported before. It marks each as reported, so the warning fires at most once per task, and logs
-it through `simlog` (`"weave.registry"`, warning), between that test's `[PASS]`/`[FAIL]` line and
-the next test's:
-
-```text
-[           0 ps][weave.registry][warning] [WARN] task 7 'worker': exception was never retrieved: boom
-```
-
-This is the analogue of asyncio's "Task exception was never retrieved". Reporting is
-**warning-only**: it does not fail the run, and it does not consume the exception — a later
-`await()` still rethrows it.
-
-The sweep is pure bookkeeping: it does not suspend, needs no task context, and touches no
-simulation state. It has no public entry point; the registered-test driver performs it
-automatically.
+`set()`/`fire()` — so a snapshot shows who is blocked right now and on what, not who is responsible
+for waking it. It cannot prove that the blocked tasks form a cycle, or that no further progress is
+possible. Out-of-weave blocking (a call the core does not drive) is invisible to both lists by
+construction.
 
 ## `dump()`
 
@@ -94,10 +76,56 @@ automatically.
 void dump(const char* tag = "weave") noexcept;
 ```
 
-Writes one line per waiter and one per live task, prefixed with `tag`, through `simlog`
-(`"weave.debug"`, info) — the same stream and simulation-time stamp as the rest of the core trace,
-so `SIMLOG_LEVEL` controls it like any other module. It never suspends and never throws (allocation
-and formatting failures are swallowed), so it is safe to call while diagnosing a hang.
+`dump()` is the logging counterpart of `snapshot()`: it takes a `Snapshot` at call time and writes
+its three lists through `simlog` (`"weave.debug"`, info) — the same stream and simulation-time
+stamp as the rest of the core trace, so `SIMLOG_LEVEL` controls it like any other module. `tag`
+becomes the `[tag]` prefix on every line; a null or empty `tag` falls back to `"weave"`. It writes,
+in order:
+
+- one summary line: `[tag] weave snapshot: <N> waiting task(s), <M> live task(s), <K> ownerless
+  wait(s)`;
+- one line per entry of `waiters`, in task-id order, with the task id and name, the backend event
+  id it is blocked on (or that the wait has only a timeout leg), and how long it has been blocked in
+  femtoseconds: `[tag]   waiting: task <id> '<name>' on ev <ev_id> for <fs> fs`, or `[tag]
+  waiting: task <id> '<name>' on its timeout leg for <fs> fs`;
+- one line per entry of `ownerless_waiters`, in registration order, with the primitive that
+  actually parked, the backend event id (or timeout leg), and the elapsed femtoseconds: `[tag]
+  ownerless: <primitive> on ev <ev_id> for <fs> fs`, or `[tag]   ownerless: <primitive> on its
+  timeout leg for <fs> fs`;
+- one line per entry of `pending_tasks`, in task-id order: `[tag]   live: task '<name>'`. A blocked
+  task appears both on its waiting line and here.
+
+Because it formats a snapshot, it reports exactly what `snapshot()` reports and nothing more; the
+difference is the destination and the failure contract: `snapshot()` returns the structured lists
+and may throw `std::bad_alloc`, while `dump()` writes log lines and never throws (if allocation or
+logging fails it tries once to log `[tag] weave snapshot: unavailable` and otherwise stays silent).
+Neither suspends, so both are safe to call while diagnosing a hang.
+
+## Unretrieved failure warnings
+
+After every test, the registered-test driver sweeps FAILED tasks whose exception has never been
+retrieved — not awaited, not gathered, not collected by a combinator — and logs one warning per
+task through `simlog` (`"weave.registry"`, warning), between that test's `[PASS]`/`[FAIL]` line
+and the next test's:
+
+```text
+[           0 ps][weave.registry][warning] [WARN] task 7 'worker': exception was never retrieved: boom
+```
+
+This is the analogue of asyncio's "Task exception was never retrieved". A failure is **retrieved**
+when someone observes it through the API: an `await()` rethrows it (so do `wait_for` and `timeout`,
+which rethrow through `await()`), and the combinators that hand failures to the caller —
+`gather()`, `gather(..., return_exceptions)`, and `TaskGroup::wait()` — collect it, including a
+sibling's late failure after `gather()` has already returned on the first one. Merely knowing that
+a task landed does not retrieve it: waiting for completion without reading the outcome, inspecting
+a snapshot, or destroying the handle leaves the failure unretrieved. There is no API to report a
+failure or mark it handled; the sweep runs automatically and warns at most once per task. Reporting
+is **warning-only**: it does not fail the run, and it does not consume the exception — a later
+`await()` still rethrows it.
+
+The sweep is pure bookkeeping: it does not suspend, needs no task context, and touches no
+simulation state. It has no public entry point; the registered-test driver performs it
+automatically.
 
 ## `fatal()`
 
@@ -112,11 +140,13 @@ the sinks and terminates through the backend's own failure channel (`$fatal` /
 `SC_REPORT_FATAL`). The diagnosis reaches the simulator's transcript and no C++ frame unwinds into
 the kernel.
 
-It is deliberately **not** an exception: a `catch (...)` in the caller, or in a combinator above
-it, would turn a run that cannot make progress into one that merely looks slow (no task reaches
-FAILED, so the run still prints its pass marker). It is usable from any process context — a task
-body, a done callback, an ownerless testbench export — since it needs no task; the report names the
-executing task when there is one. The backend's failure channel needs the simulation kernel, so call
+`fatal()` does not throw. If it threw, the caller — or a combinator above it — could catch the
+exception; the task could then finish normally, no task would reach FAILED, and the run would still
+print its pass marker even though the caller had declared the simulation cannot continue. A verdict
+that can be caught can be swallowed. So `fatal()` ends the run directly through the backend's
+failure channel instead of unwinding. It is usable from any process context — a task body, a done
+callback, an ownerless testbench export — since it needs no task; the report names the executing
+task when there is one. The backend's failure channel needs the simulation kernel, so call
 it only from simulation code, never from static initialisation, a thread of your own, or after the
 run has stopped. `why` is one line; the report is truncated if it does not fit the fixed 1 KiB
 buffer.
@@ -148,7 +178,7 @@ WEAVE_TEST(debug_demo) {
   }
   if (!found) throw std::logic_error("debug_demo: sleeper missing from the wait graph");
 
-  debug::dump("debug_demo");  // one line per waiter, at info level
+  debug::dump("debug_demo");  // logs the snapshot through simlog, at info level
   sleeper.await();
 }
 ```

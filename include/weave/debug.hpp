@@ -10,8 +10,9 @@
 // long (simulation time), because every in-weave wait passes through the single blocking point. It
 // also knows the ownerless waits of processes that run no task body (no identity, but the wait is
 // recorded all the same). It does NOT know who is supposed to wake that event — Event/Pulse are
-// value objects and any party may set()/fire() — so a snapshot describes a hang, it does not prove
-// a cycle (see the deadlock section of docs/architecture.md). Out-of-weave blocking (a call the
+// value objects and any party may set()/fire() — so a snapshot shows who is blocked right now and
+// on what, not who will wake it: it can neither prove a cycle nor show that no further progress is
+// possible (see the deadlock section of docs/architecture.md). Out-of-weave blocking (a call the
 // core does not drive) is invisible to both lists by construction.
 
 #include <cstdint>
@@ -61,10 +62,12 @@ struct Snapshot {
 // Pure export: no suspension, no state change. Only allocation may fail (std::bad_alloc).
 Snapshot snapshot();
 
-// One line per waiter and one per live task, prefixed with tag, through simlog ("weave.debug",
-// info) — the same stream and sim-time stamp as the rest of the core trace, so SIMLOG_LEVEL
-// controls it like any other module. Never suspends and never throws (allocation and formatting
-// failures are swallowed), so it can be called while diagnosing a hang.
+// Takes a snapshot() and logs it through simlog ("weave.debug", info), every line prefixed with
+// tag (null or empty falls back to "weave"): a summary line, one line per waiting task, one per
+// ownerless waiter (each naming its backend event id or its timeout leg and elapsed femtoseconds),
+// and one per live task by name. Same stream and sim-time stamp as the rest of the core trace, so
+// SIMLOG_LEVEL controls it like any other module. Never suspends and never throws (allocation and
+// formatting failures are swallowed), so it can be called while diagnosing a hang.
 void dump(const char* tag = "weave") noexcept;
 
 }  // namespace debug
@@ -76,11 +79,13 @@ void dump(const char* tag = "weave") noexcept;
 // SC_REPORT_FATAL) — so the diagnosis reaches the simulator's transcript and no C++ frame unwinds
 // into the kernel.
 //
-// Deliberately not an exception: a `catch (...)` in the caller, or in a combinator above it, would
-// turn a run that cannot make progress into one that merely looks slow (no task ever reaches
-// FAILED, so the run still prints its pass marker). Usable from any process context — a task body,
-// a done callback, an ownerless testbench export — since it needs no task; the report names the
-// executing task when there is one. The backend's failure channel needs the simulation kernel, so
+// It does not throw: if it threw, the caller or a combinator above it could catch the exception,
+// let the task finish normally and leave the run printing its pass marker (no task ever reaches
+// FAILED) even though the caller declared the simulation cannot continue. A verdict that can be
+// caught can be swallowed, so fatal() ends the run directly through the backend's failure channel
+// instead of unwinding. Usable from any process context — a task body, a done callback, an
+// ownerless testbench export — since it needs no task; the report names the executing task when
+// there is one. The backend's failure channel needs the simulation kernel, so
 // call it only from simulation code, never from static initialisation, a thread of your own, or
 // after the run has stopped. `why` is one line; the report is truncated if it does not fit the
 // fixed 1 KiB buffer.
