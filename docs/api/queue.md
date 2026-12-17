@@ -4,8 +4,8 @@
 
 `Queue<T>` is a bounded or unbounded FIFO; `LifoQueue<T>` and `PriorityQueue<T>` differ only in the
 order items are handed out. Their semantics are one-to-one with `asyncio.Queue`, `LifoQueue` and
-`PriorityQueue`, including `shutdown()` from Python 3.13. All three are aliases over one engine, so
-bounds, waiter fairness, cancellation transfer, `join()` accounting and shutdown behave identically.
+`PriorityQueue`, including `shutdown()` from Python 3.13. Bounds, waiter fairness, cancellation
+transfer, `join()` accounting and shutdown behave identically for all three.
 
 ## At a glance
 
@@ -23,15 +23,13 @@ bounds, waiter fairness, cancellation transfer, `join()` accounting and shutdown
 
 ## Construction and the three flavours
 
-```cpp
-template <typename T> using Queue         = detail::QueueBase<T, detail::FifoStore<T>>;
-template <typename T> using LifoQueue     = detail::QueueBase<T, detail::LifoStore<T>>;
-template <typename T> using PriorityQueue = detail::QueueBase<T, detail::PriorityStore<T>>;
+`LifoQueue<T>` and `PriorityQueue<T>` provide exactly the same members as `Queue<T>`:
 
-template <typename T, typename Store>
-class QueueBase {
+```cpp
+template <typename T>
+class Queue {
  public:
-  explicit QueueBase(std::size_t maxsize = 0);
+  explicit Queue(std::size_t maxsize = 0);
 
   void put(T item);
   void put_nowait(T item);

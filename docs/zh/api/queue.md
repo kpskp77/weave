@@ -4,8 +4,7 @@
 
 `Queue<T>` 是有界或无界的先进先出队列；`LifoQueue<T>` 和 `PriorityQueue<T>` 只在元素取出的
 顺序上不同。三者的语义与 `asyncio.Queue`、`LifoQueue`、`PriorityQueue` 一一对应，Python 3.13
-的 `shutdown()` 也算在内。三个名字背后是同一套引擎，所以容量、等待者公平性、取消投递、`join()`
-记账和关闭行为完全一致。
+的 `shutdown()` 也算在内。三者的容量、等待者公平性、取消投递、`join()` 记账和关闭行为完全一致。
 
 ## 速览
 
@@ -23,15 +22,13 @@
 
 ## 构造与三种队列
 
-```cpp
-template <typename T> using Queue         = detail::QueueBase<T, detail::FifoStore<T>>;
-template <typename T> using LifoQueue     = detail::QueueBase<T, detail::LifoStore<T>>;
-template <typename T> using PriorityQueue = detail::QueueBase<T, detail::PriorityStore<T>>;
+`LifoQueue<T>` 和 `PriorityQueue<T>` 提供与 `Queue<T>` 完全相同的成员：
 
-template <typename T, typename Store>
-class QueueBase {
+```cpp
+template <typename T>
+class Queue {
  public:
-  explicit QueueBase(std::size_t maxsize = 0);
+  explicit Queue(std::size_t maxsize = 0);
 
   void put(T item);
   void put_nowait(T item);

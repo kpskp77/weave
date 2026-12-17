@@ -30,12 +30,11 @@ bool register_test(std::string name, test_fn fn);
   static void name()
 ```
 
-`WEAVE_TEST(name)` expands to a forward declaration, a file-scope `static const bool` whose
-initialiser performs the registration, and the function definition that follows. It must appear at
-namespace scope, not inside a function or class. The body is an ordinary function body, but it runs
-**inside a task**: blocking primitives, `create_task`, `await` and cancellation all work there.
-`register_test` is public so a custom harness can register functions without the macro; its return
-value exists only to give the static initialiser something to initialise and is always `true`.
+`WEAVE_TEST(name)` expands to a forward declaration, a static initializer that registers the test,
+and the function definition that follows. It must appear at namespace scope, not inside a function
+or class. The body is an ordinary function body, but it runs **inside a task**: blocking
+primitives, `create_task`, `await` and cancellation all work there. `register_test` is public so a
+custom harness can register functions without the macro; it always returns `true`.
 
 Test names are the map keys. Duplicate names collapse: the first registration wins and the later one
 is ignored, without a diagnostic. Keep names unique — two `WEAVE_TEST(foo)` definitions in one

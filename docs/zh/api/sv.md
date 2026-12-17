@@ -7,12 +7,6 @@
 类 `weave_edge` 与 `weave_notify`、飞秒单位构造函数，还有 `weave_now()`。testbench 只 import
 这个包，别的都不碰。`weave_notify` 只在 SystemVerilog 侧使用，没有 C++ 句柄，也没有按名字的绑定。
 
-一个标识符是公开还是私有，由名字的拼写决定。testbench 能用的标识符不带尾下划线，也不带
-`weave_sv_` 前缀
-（`weave_run`、`weave_edge`、`weave_ns`、`weave_now`）。其余标识符末尾恰好一个下划线，包级
-变量、function、task、类成员都算在内，类成员另外还加 `local`。`weave_sv_*` 标记 DPI 符号表，
-表里的符号在边界两侧都是私有的。
-
 `sv::Edge` 与 `weave_edge` 按名字共享同一个后端事件：一个名字在整轮运行期间只对应一条边沿，
 C++ 和 SystemVerilog 都能对它 fire 和 wait，同名句柄也指向它。边沿不归某个对象所有，整轮运行
 期间不会被销毁，也没有 `close()`。
@@ -148,10 +142,7 @@ SV 的时长与 C++ 的 `duration` 是同一个量：有符号 int64 的**飞秒
 
 ```systemverilog
 class weave_edge;
-  local string name_;
-  local int    id_ = -1;
-
-  function new(string n);          // 认领或发布，并把名字标记为已认领
+  function new(string n);          // 复用或创建事件，并把名字标记为已认领
   function string name();          // 构造时的名字
   function bit valid();            // 注册失败时为 false
   function void fire();            // 立即唤醒所有等待者
@@ -160,25 +151,19 @@ class weave_edge;
 endclass
 ```
 
-`new` 先向 C++ 要它登记的 id（`weave_sv_edge_id_`）。只有 C++ 还没提到这个名字，这一侧才创建事件并
-发布（`weave_sv_edge_bind_`）。`valid()` 即 `id_ >= 0`，注册失败的句柄靠它区分开。`wait_edge_for`
-用 `hit` 给出与 C++ 有界形式相同的两种答案，理由也一样：testbench 进程没有可取消的任务身份，
-要结束一个没人 fire 的等待，只能靠界限。
+`new` 把句柄绑定到 `n`：同名事件已经存在时，它复用这个事件；C++ 还没出现时，就由这一侧创建事件。
+`valid()` 报告绑定是否成功，注册失败的句柄靠它区分开。`wait_edge_for` 用 `hit` 给出与 C++
+有界形式相同的两种答案，理由也一样：testbench 进程没有可取消的任务身份，要结束一个没人 fire
+的等待，只能靠超时。
 
 两侧的界限都是**以飞秒计的 duration**：这里是 `10_ns`，那里是 `weave_ns(10)`；后端边界上各自换算
 成 tick。别传裸 `time` 值：它以调用者时间单位的整数进入 SystemVerilog，什么也不换算。
-`wait_edge_for` 用 `weave_sv_to_ticks_` 换算；不足一 tick 的时长向上取整，所以正界限一定会等，非正
-界限是不挂起就作答的查询。
+不足一 tick 的时长向上取整，所以正界限一定会等，非正界限是不挂起就作答的查询。
 
 ### `weave_notify`
 
 ```systemverilog
 class weave_notify;
-  local int     id_ = -1;
-  local longint count_ = 0;
-  local int     waiters_ = 0;
-  local bit     closed_ = 1'b0;
-
   function new();
   function bit is_closed();
   function longint generation();
@@ -192,10 +177,10 @@ endclass
 `weave_notify` 是只在 SystemVerilog 侧使用的按对象通知。它的等待语义与 SystemVerilog 原生
 `event` 一致（`->e` / `@e`）：**什么都不锁存**，无人等待时 `notify()` 就丢了，调用之后才开始等的
 等待者永远看不到这次通知。与原生事件相比，它多了有界等待 `wait_notify_for`、通知计数
-`generation()`，以及销毁私有事件的 `close()`。它没有 C++ 句柄，也没有按名字的绑定：只有持有这个
-对象的 SystemVerilog 代码能调用 `notify()` 或等待。每个 `weave_notify` 拥有一个私有 id。
+`generation()` 和 `close()`。它没有 C++ 句柄，也没有按名字的绑定：只有持有这个对象的
+SystemVerilog 代码能调用 `notify()` 或等待。
 
-- **`new()`** 创建这个私有事件。从不挂起。
+- **`new()`** 构造一个通知对象。从不挂起。
 - **`notify()`** 推进 `generation()`，释放此刻在场的等待者。什么都不锁存：无人等待时通知就丢了，
   调用之后才开始的等待也永远看不到它。从不挂起；对已关闭的通知是无操作。
 - **`wait_notify()`** 挂起，直到下一次通知或对象关闭，哪个先到算哪个；对象已关闭则立即返回。
@@ -208,9 +193,8 @@ endclass
   等待期间的通知还是更早一次留下的（见[同槽竞争](event.md#同槽竞争)）。
 - **`is_closed()`** 报告 `close()` 设下的状态。close 会释放等待，所以一次没有通知能解释的 `hit`
   就是 close。
-- **`close()`** 幂等，从不挂起。它设置关闭状态并释放此刻登记在册的等待者：这些人必须醒来才能看到
-  关闭。随后销毁自己拥有的 id，按对象分配的事件因此不会在整轮运行里堆积。id 不能在仍登记的等待者
-  脚下消失，所以有等待者时，最后一个离开的人在撤回登记的同一步里把 id 交回。
+- **`close()`** 幂等，从不挂起。它把通知标记为已关闭，并释放此刻登记在册的等待者：这些人必须醒来
+  才能看到关闭。
 
 通知只在 SystemVerilog 侧使用、归属于某个对象时，用 `weave_notify`。C++ 看不到它，也不能调用它
 的 `notify()`；通知要跨语言边界、两边要指明同一个事件时，用 `weave_edge`（搭配 C++ 的
@@ -218,16 +202,16 @@ endclass
 
 ## 绑定与生命周期
 
-C++ 在构造函数里登记 id；SystemVerilog 按名字索取，C++ 还没出现时发布自己的 id，哪一侧先创建
-都一样。
+一个名字整轮运行只对应一条边沿。C++ 在 `sv::Edge` 的构造函数里绑定它，SystemVerilog 在
+`weave_edge::new` 里绑定它。哪一侧先构造，哪一侧就创建事件；另一侧使用同一个事件，两边的
+句柄都保持有效。`bound()` 报告两边是否都已经完成这一步。
 
-边沿和名字表条目都不销毁，生命周期与整轮运行相同。裸句柄要求“等待者不得比事件活得久”，这里
-用不上这条约束；名字表条目永远不要销毁，`bound()` 是唯一的查询方式。
+边沿不会被销毁，生命周期与整轮运行相同，所以裸句柄那条“等待者不得比事件活得久”的约束在这里
+用不上；`bound()` 是唯一的查询方式。
 
-`Edge` 是句柄，不是事件本身。名字表里的条目整轮留在表中，`Edge` 只保存指向它的一个指针（8 字节，
-可平凡复制，自身不分配内存）。复制没有代价；和它们共享的后端 id 一样，同名构造的两个 `Edge` 指向
-同一个事件，把 `Edge` 复制进任务体是最自然的写法。每个对象一个私有 impl 的 `Event::Impl` 模式不
-适用于这里：这里的 impl 按**名字**共享，因为共享同一个后端事件正是文档写明的语义。
+`sv::Edge` 是句柄，不是事件本身：复制没有代价，用同一个名字构造的两个 `sv::Edge` 指向同一条
+边沿，把 `Edge` 复制进任务体是最自然的写法。归属按**名字**划分，因为共享同一个后端事件是文档
+写明的语义。
 
 ## 时序契约
 

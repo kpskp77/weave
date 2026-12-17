@@ -9,12 +9,6 @@ on. The package `weave_pkg` supplies the bootstrap task `weave_run`, the classes
 and touches nothing else. `weave_notify` is SystemVerilog-only; it has no C++ handle and no name
 binding.
 
-Public and private is spelled by the name: a testbench-facing identifier carries no trailing
-underscore and no `weave_sv_` prefix (`weave_run`, `weave_edge`, `weave_ns`, `weave_now`), every
-other identifier — package variable, function, task, class member — ends in exactly one, and a class
-member is additionally `local`. `weave_sv_*` marks the DPI symbol table, private on both sides of
-the boundary.
-
 `sv::Edge` and `weave_edge` share one backend event by name: one name is one edge for the whole
 run, both C++ and SystemVerilog can fire and wait on it, and every handle with the same name refers
 to that edge. The edge is not owned by an object, is never destroyed, and has no `close()`.
@@ -162,10 +156,7 @@ reads the backend tick, never the host's wall time, and needs no import.
 
 ```systemverilog
 class weave_edge;
-  local string name_;
-  local int    id_ = -1;
-
-  function new(string n);          // adopt-or-publish, and mark the name as claimed
+  function new(string n);          // reuse or create the event, and mark the name as claimed
   function string name();          // the name the handle was constructed with
   function bit valid();            // false when registration failed
   function void fire();            // wake every waiter now
@@ -174,28 +165,22 @@ class weave_edge;
 endclass
 ```
 
-`new` asks C++ for the id it registered (`weave_sv_edge_id_`); only when C++ has not mentioned the
-name yet does this side create the event and publish it (`weave_sv_edge_bind_`). `valid()` is
-`id_ >= 0`; a handle whose registration failed is distinguishable from a live one. `wait_edge_for`
-answers the same two ways as the C++ bounded form through `hit`, and for the same reason: a
-testbench process has no task identity to cancel, so the bound is its only way out of a wait nobody
-fires.
+`new` binds the handle to `n`: it reuses the event already created for that name, or creates the
+event itself when C++ has not appeared yet. `valid()` reports whether binding succeeded; a handle
+whose registration failed is distinguishable from a live one. `wait_edge_for` answers the same two
+ways as the C++ bounded form through `hit`, and for the same reason: a testbench process has no
+task identity to cancel, so timeout is its only way out of a wait nobody fires.
 
 The bound is a **duration in femtoseconds** on both sides — `10_ns` here, `weave_ns(10)` there —
 and each side converts it to ticks at the backend boundary. Never pass a bare `time` value: it
 crosses into SystemVerilog as an integer in the caller's timeunit, with nothing converted.
-`wait_edge_for` converts with `weave_sv_to_ticks_`; a sub-tick duration rounds up to one tick, so a
-positive bound always waits, and a non-positive bound is a query answered without suspending.
+A sub-tick duration rounds up to one tick, so a positive bound always waits, and a non-positive
+bound is a query answered without suspending.
 
 ### `weave_notify`
 
 ```systemverilog
 class weave_notify;
-  local int     id_ = -1;
-  local longint count_ = 0;
-  local int     waiters_ = 0;
-  local bit     closed_ = 1'b0;
-
   function new();
   function bit is_closed();
   function longint generation();
@@ -209,11 +194,10 @@ endclass
 `weave_notify` is a SystemVerilog-only, per-object notification. Its wait semantics match a native
 SystemVerilog `event` (`->e` / `@e`): **nothing is latched**, so a notification with no waiter is
 lost and a waiter that starts after one never sees it. Relative to a native event it adds a bounded
-wait (`wait_notify_for`), a notification counter (`generation()`), and `close()`, which destroys
-its private event. It has no C++ handle and no name binding: only SystemVerilog code holding the
-object can notify or wait on it. Each `weave_notify` owns a private id.
+wait (`wait_notify_for`), a notification counter (`generation()`), and `close()`. It has no C++
+handle and no name binding: only SystemVerilog code holding the object can notify or wait on it.
 
-- **`new()`** creates the private event. Never suspends.
+- **`new()`** constructs a notification object. Never suspends.
 - **`notify()`** advances `generation()` and releases the waiters present right now. Nothing is
   latched, so a notification with no waiter is lost and a waiter that starts after one never sees
   it. Never suspends, and a no-op on a closed notification.
@@ -230,11 +214,8 @@ object can notify or wait on it. Each `weave_notify` owns a private id.
   the wait apart from a fresh one (see [same-slot competition](event.md#same-slot-competition)).
 - **`is_closed()`** reports the state `close()` set; a close releases the wait, so a `hit` that no
   notification explains is a close.
-- **`close()`** is idempotent and never suspends: it releases the waiters it finds — they must wake
-  up to observe the closed state — and destroys the id it owned, so a per-object event does not
-  accumulate for the run's lifetime. An id must never vanish under a registered waiter, so when
-  waiters exist the last one out returns the id in the same non-suspending step that retracts its
-  registration.
+- **`close()`** is idempotent and never suspends: it marks the notification closed and releases
+  the waiters it finds — they must wake up to observe the closed state.
 
 Use `weave_notify` for a SystemVerilog-only notification owned by an object. It cannot be seen or
 triggered from C++; use `weave_edge` (paired with C++ `sv::Edge`) whenever the notification crosses
@@ -242,20 +223,16 @@ the language boundary and both sides must agree on *which* event they mean.
 
 ## Binding and lifetime
 
-C++ registers the id in the constructor; SystemVerilog asks for it by name and publishes its own
-when C++ was not there yet, whichever side creates the event first.
+A name refers to one edge for the whole run. C++ binds it in `sv::Edge`'s constructor; SystemVerilog
+binds it in `weave_edge::new`. Whichever side constructs first creates the event; the other uses
+the same event, and both handles remain valid. `bound()` reports the moment both sides have done so.
 
-Nothing is destroyed. The lifetime is the run's, so the "no waiter may outlive its event" discipline
-of a raw handle does not apply here, and `bound()` is the only probe: never destroy a name-table
-entry.
+The edge is not destroyed. Its lifetime is the run's, so the "no waiter may outlive its event"
+discipline of a raw handle does not apply here; `bound()` is the only probe.
 
-An `Edge` is a handle, not the event. The per-name entry lives in the table for the whole run, and
-an `Edge` holds one pointer to it (8 bytes, trivially copyable, no allocation of its own). Copies are
-free, and exactly like the backend id they share, two `Edge`s built from one name refer to the same
-event — copying an `Edge` into a task body is the natural gesture. This is not the `Event::Impl`
-pattern,
-where every object gets a private impl: here the impl is per **name**, because sharing the backend
-event is the documented semantics.
+`sv::Edge` is a handle, not the event: copies are cheap, and two `sv::Edge`s built from one name
+refer to the same edge — copying an `Edge` into a task body is the natural gesture. Ownership is
+per **name**, because sharing the backend event is the documented semantics.
 
 ## Timing contract
 
