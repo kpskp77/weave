@@ -22,8 +22,8 @@ std::map<std::string, test_fn>& registry() {
 // test suite's own lines, so SIMLOG_LEVEL controls every diagnostic uniformly.
 void report_unretrieved_failures() {
   for (const detail::UnretrievedFailure& f : detail::take_unretrieved_failures()) {
-    detail::trace_registry()->warn("[WARN] task {} '{}': exception was never retrieved: {}",
-                                   f.task_id, f.task_name, f.what);
+    detail::trace_registry()->warn("task {} '{}': exception was never retrieved: {}", f.task_id,
+                                   f.task_name, f.what);
   }
 }
 }  // namespace

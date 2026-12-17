@@ -2,12 +2,6 @@
 
 **Header:** `<weave/debug.hpp>`
 
-This page provides a read-only view of the task wait graph, the warning for exceptions that were
-never retrieved, and the run's last resort. Nothing in this page is a synchronisation primitive: no call suspends, and nothing in
-`weave::debug` changes library state, so it is safe to call from a failing test, a done callback, or
-the harness chain (where no task context exists). The one entry that ends the run is
-`weave::fatal`.
-
 ## At a glance
 
 | Symbol | Suspends | Throws | Ends the run |
@@ -18,7 +12,7 @@ the harness chain (where no task context exists). The one entry that ends the ru
 
 ## Trace
 
-Every diagnostic and the optional core trace go through `simlog`. Each module has its own logger,
+Every diagnostic and the optional core trace go through [`simlog`](https://github.com/kpskp77/simlog). Each module has its own logger,
 and every logger name sits under the `weave.` prefix:
 
 | Logger | Covers |
@@ -158,7 +152,7 @@ task through `simlog` (`"weave.registry"`, warning), between that test's `[PASS]
 and the next test's:
 
 ```text
-[           0 ps][weave.registry][warning] [WARN] task 7 'worker': exception was never retrieved: boom
+[           0 ps][weave.registry][warning] task 7 'worker': exception was never retrieved: boom
 ```
 
 This is the analogue of asyncio's "Task exception was never retrieved". A failure is **retrieved**
@@ -216,7 +210,7 @@ WEAVE_TEST(debug_unretrieved_demo) {
 
   (void)wait({failing});  // landing is observed, the exception is not retrieved
   // After this test returns, the driver logs:
-  // [WARN] task N 'failing': exception was never retrieved: boom
+  // task N 'failing': exception was never retrieved: boom
 }
 ```
 

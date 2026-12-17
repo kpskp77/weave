@@ -55,14 +55,14 @@ bool register_test(std::string name, test_fn fn);
 这合法；它的失败由那条“异常从未被取走”的告警报告（见下），不由创建它的测试报告。写测试时，
 让每个子任务都被 await，或者全部收干净。
 
-每个测试结束后，根任务扫描未取走的异常，为每个 FAILED 且异常无人取走的任务写一行 `[WARN]`：
+每个测试结束后，根任务扫描未取走的异常，为每个 FAILED 且异常无人取走的任务输出一条告警：
 
 ```text
-[           0 ps][weave.registry][warning] [WARN] task 7 'worker': exception was never retrieved: boom
+[           0 ps][weave.registry][warning] task 7 'worker': exception was never retrieved: boom
 ```
 
-所有结果输出都走 `simlog`：`[PASS]`/`[FAIL]` 和套件汇总用 `weave.test`，`[WARN]` 和整轮结论行用
-`weave.registry`。因此 `SIMLOG_LEVEL` 跟管其他诊断一样管它们。
+所有结果输出都走 `simlog`：`[PASS]`/`[FAIL]` 和套件汇总用 `weave.test`，未取走异常告警和整轮
+结论行用 `weave.registry`。因此 `SIMLOG_LEVEL` 跟管其他诊断一样管它们。
 
 跟 asyncio 的告警一样，这**不**会让整轮失败。告警写出任务名和 `what()`；一个失败又没人 await
 的任务只出现一次，夹在创建它的那个测试的 `[PASS]`/`[FAIL]` 行与下一个测试的输出之间。
@@ -150,12 +150,12 @@ xmake run weave_smoke_svdpi_vcs
 |---|---|
 | 测试抛异常 | 该测试 `FAILED`；整轮退出 `1` |
 | 测试被取消 | 该测试 `CANCELLED`；整轮退出 `2` |
-| 子任务失败且无人取走 | 打印 `[WARN]`；整轮仍通过 |
+| 子任务失败且无人取走 | 输出告警；整轮仍通过 |
 | `WEAVE_TEST` 重名 | 后注册的被忽略；先注册的函数体运行 |
 | 没有注册测试 | 引导返回 `-1` |
 
 ## 相关
 
 - [Task](task.md)：测试体所在的生命周期。
-- [Debug](debug.md)：`[WARN]` 背后的[未取走异常告警](debug.md#未取走异常的告警)。
+- [Debug](debug.md)：[未取走异常告警](debug.md#未取走异常的告警)。
 - [SystemVerilog API](./sv.md)：SVDPI 侧的 `weave_run` 引导。

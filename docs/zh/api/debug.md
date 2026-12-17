@@ -2,11 +2,6 @@
 
 **头文件：** `<weave/debug.hpp>`
 
-本页涵盖三项内容：任务等待图的只读视图、“异常从未被取走”的告警，以及整轮运行的最后手段。
-这里没有同步原语：公开调用都不挂起，`weave::debug` 也改动不了库的状态。失败的测试里、done
-回调里、harness 链上（这些地方都没有任务上下文）都能安全调用。
-会结束运行的入口只有一个：`weave::fatal`。
-
 ## 概览
 
 | 符号 | 挂起 | 抛异常 | 结束运行 |
@@ -17,7 +12,7 @@
 
 ## Trace
 
-每条诊断和可选的 core trace 都经 `simlog` 输出。每个模块各有一个 logger，名字都在 `weave.`
+每条诊断和可选的 core trace 都经 [`simlog`](https://github.com/kpskp77/simlog) 输出。每个模块各有一个 logger，名字都在 `weave.`
 前缀下：
 
 | Logger | 记录内容 |
@@ -138,7 +133,7 @@ weave 自己遇到无法恢复的契约违例时，也经同一条路径结束�
 每个测试结束后，注册测试驱动会扫描异常从未被取走（未 await、未 gather、未被组合子收集）的 FAILED 任务，并针对每个任务经 `simlog`（`"weave.registry"`，warning）发一条告警，位置在所属测试的 `[PASS]`/`[FAIL]` 行之后、下一个测试之前：
 
 ```text
-[           0 ps][weave.registry][warning] [WARN] task 7 'worker': exception was never retrieved: boom
+[           0 ps][weave.registry][warning] task 7 'worker': exception was never retrieved: boom
 ```
 
 这条告警对应 asyncio 的 "Task exception was never retrieved"。异常被**取走**，指有人通过公开 API 实际观察到它：`await()` 把它重新抛出（`wait_for`、`timeout` 也经 `await()` 重新抛出），`gather()`、`gather(..., return_exceptions)` 和 `TaskGroup::wait()` 把失败收进结果或 `ExceptionGroup` 交给调用者；`gather()` 因首个失败返回后，兄弟任务迟到的失败同样算取走。只看到任务已经落地不算取走——只等完成却从不读结果、查看快照或销毁句柄，异常都仍留在记录里。没有接口能手动报告失败或把任务标成已处理；扫描自动运行，每个任务最多告警一次。它只是告警，不会让整轮失败，也不消耗异常，之后 `await()` 仍然重抛原异常。
@@ -185,7 +180,7 @@ WEAVE_TEST(debug_unretrieved_demo) {
 
   (void)wait({failing});  // 观察它落地，但不取走异常
   // 测试返回后，驱动写出：
-  // [WARN] task N 'failing': exception was never retrieved: boom
+  // task N 'failing': exception was never retrieved: boom
 }
 ```
 

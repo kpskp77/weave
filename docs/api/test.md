@@ -58,16 +58,16 @@ land during the next one. That is legal; its failure will be reported by the unr
 warning (see below), not by the test that created it. Design tests so every child is awaited or
 drained.
 
-After every test the root sweeps unretrieved failures and logs a `[WARN]` line for each FAILED
+After every test the root sweeps unretrieved failures and logs a warning for each FAILED
 task whose exception nobody retrieved:
 
 ```text
-[           0 ps][weave.registry][warning] [WARN] task 7 'worker': exception was never retrieved: boom
+[           0 ps][weave.registry][warning] task 7 'worker': exception was never retrieved: boom
 ```
 
 All report lines go through `simlog`: `[PASS]`/`[FAIL]` and the suite's summary use `weave.test`,
-while `[WARN]` and the run headline use `weave.registry`. `SIMLOG_LEVEL` therefore controls them
-like every other diagnostic.
+while the unretrieved-failure warning and the run headline use `weave.registry`. `SIMLOG_LEVEL`
+therefore controls them like every other diagnostic.
 
 Like asyncio's warning, this does **not** fail the run. It names the task and prints `what()`; a
 task that fails and is never awaited shows up exactly once, between the `[PASS]`/`[FAIL]` lines of
@@ -158,12 +158,12 @@ when the root task lands, identically on both backends.
 |---|---|
 | A test throws | that test `FAILED`; run exits `1` |
 | A test is cancelled | that test `CANCELLED`; run exits `2` |
-| A child task fails unretrieved | `[WARN]` line; run still passes |
+| A child task fails unretrieved | warning line; run still passes |
 | Duplicate `WEAVE_TEST` name | later registration ignored; first body runs |
 | No tests registered | bootstrap returns `-1` |
 
 ## Related
 
 - [Task](task.md) — the lifecycle a test body runs in.
-- [Debug](debug.md) — the [unretrieved-failure warning](debug.md#unretrieved-failure-warnings) behind `[WARN]`.
+- [Debug](debug.md) — the [unretrieved-failure warning](debug.md#unretrieved-failure-warnings).
 - [SystemVerilog API](./sv.md) — the `weave_run` bootstrap on the SVDPI side.
