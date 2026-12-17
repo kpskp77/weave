@@ -15,10 +15,9 @@ other identifier — package variable, function, task, class member — ends in 
 member is additionally `local`. `weave_sv_*` marks the DPI symbol table, private on both sides of
 the boundary.
 
-`sv::Edge` and `weave_edge` are the cross-language binding: one name is one backend event for the
-whole run, either language can fire and wait on it, and every handle with the same name refers to
-that edge. The edge is never destroyed, and it has no `close()` or per-object lifecycle.
-`weave_notify` is SystemVerilog-only and object-owned: it has no C++ handle and no name binding.
+`sv::Edge` and `weave_edge` share one backend event by name: one name is one edge for the whole
+run, both C++ and SystemVerilog can fire and wait on it, and every handle with the same name refers
+to that edge. The edge is not owned by an object, is never destroyed, and has no `close()`.
 
 ## Edge semantics
 
@@ -86,9 +85,6 @@ class Edge {
   [[nodiscard]] bool bound() const noexcept;
 };
 
-int lookup_edge(const char* name) noexcept;
-void claim_edge(const char* name, int ev_id) noexcept;
-
 }  // namespace weave::sv
 ```
 
@@ -106,12 +102,6 @@ void claim_edge(const char* name, int ev_id) noexcept;
   `false` under the SystemC backend (no testbench can claim it), and `false` under SVDPI until the
   testbench claims it. A payload that must work on both backends takes its cross-language branch on
   `bound()`.
-
-`lookup_edge` and `claim_edge` are the DPI-callable helpers exported as `weave_sv_edge_id_` and
-`weave_sv_edge_bind_`. `lookup_edge` returns the id registered for a name, or `-1` when neither side
-has created it yet; `claim_edge` publishes the testbench's id and marks the name as claimed. They run
-in simulation code that cannot handle an exception, so failures are swallowed — a lost claim only
-leaves `bound()` false.
 
 ## SystemVerilog side
 
@@ -345,7 +335,6 @@ and fails on SystemC, where `bound()` is always `false`.
 | `wait()` | cancelled while waiting (C++ task) | `CancelledError` |
 | `wait(timeout)` | bound expired | `false`; nothing latched |
 | `wait(timeout)` | non-positive timeout | `false` without suspending |
-| `lookup_edge` / `claim_edge` | any failure | swallowed; `-1` / no-op |
 | `weave_edge::new` | registration failed | `valid()` is `false` |
 | `weave_edge::wait_edge_for` | bound expired | `hit` is `0`; nothing latched |
 | `weave_notify::notify`, `close` | notification already closed | no-op, no failure |

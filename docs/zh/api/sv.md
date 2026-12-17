@@ -2,8 +2,8 @@
 
 **头文件：** `<weave/sv.hpp>`、`sv/weave_pkg.sv`
 
-SystemVerilog 侧接口。C++ 侧的 `sv::Edge` 与 SystemVerilog 侧的 `weave_edge` 组成跨语言绑定：
-两者指向同一个事件，两种语言都能对它 fire 与 wait。`weave_pkg` 提供引导任务 `weave_run`、
+这一节记录 SystemVerilog 侧的公开接口。C++ 侧的 `sv::Edge` 与 SystemVerilog 侧的 `weave_edge`
+指同一个事件，C++ 和 SystemVerilog 都能对它 fire 和 wait。`weave_pkg` 提供引导任务 `weave_run`、
 类 `weave_edge` 与 `weave_notify`、飞秒单位构造函数，还有 `weave_now()`。testbench 只 import
 这个包，别的都不碰。`weave_notify` 只在 SystemVerilog 侧使用，没有 C++ 句柄，也没有按名字的绑定。
 
@@ -13,28 +13,28 @@ SystemVerilog 侧接口。C++ 侧的 `sv::Edge` 与 SystemVerilog 侧的 `weave_
 变量、function、task、类成员都算在内，类成员另外还加 `local`。`weave_sv_*` 标记 DPI 符号表，
 表里的符号在边界两侧都是私有的。
 
-`sv::Edge` 与 `weave_edge` 组成跨语言绑定：一个名字在整轮运行期间对应一个后端事件，两种语言
-都能对它 fire 和 wait，同名句柄都指向这条边沿。边沿不会销毁，没有 `close()`，也没有按对象的
-生命周期。`weave_notify` 只在 SystemVerilog 侧使用，按对象持有；它没有 C++ 句柄，也没有按名字
-的绑定。
+`sv::Edge` 与 `weave_edge` 按名字共享同一个后端事件：一个名字在整轮运行期间只对应一条边沿，
+C++ 和 SystemVerilog 都能对它 fire 和 wait，同名句柄也指向它。边沿不归某个对象所有，整轮运行
+期间不会被销毁，也没有 `close()`。
 
 ## 边沿语义
 
-边沿采用 SystemVerilog 原生 `event`（`->e` / `@e`）的语义，没有采用
-[`Event` 和 `Pulse`](event.md#同槽竞争) 那套逐等待隔离。**不锁存**，对端还没开始等时发生的
-`fire()` 会丢失。唤醒看的是 fire 那一刻后端里已登记的等待者，不是粘滞标志。等待者醒来后，
-事件命中检查读取这条共享事件的槽级 `triggered` 标志（SystemC 的 `sc_event::triggered()`，
-SystemVerilog 的 `event.triggered`），所以命中判断只到槽这一级。同槽的取消压过 fire；同槽的
-fire 与超时按命中返回。调用方分不清一个槽内的先后，也数不出触发次数。
+边沿采用 SystemVerilog 原生 `event`（`->e` / `@e`）的语义，与
+[`Event` 和 `Pulse`](event.md#同槽竞争) 的逐等待隔离不同。**边沿不锁存**：如果 `fire()` 发生在
+对端开始等待之前，这次触发就丢了。fire 只唤醒那一刻已登记在后端的等待者，不看粘滞标志。等待者
+醒来后，命中判断读取这条共享事件的槽级 `triggered` 标志（SystemC 的 `sc_event::triggered()`，
+SystemVerilog 的 `event.triggered`），所以判断只到槽这一级。同一个槽内，取消优先于 fire；
+fire 与超时同时落在槽内时按命中返回。调用方分不清槽内的先后，也数不出 fire 的次数。
 
-`sv::Edge` 定位为跨语言绑定的事件通道，不是按对象持有的等待原语：所有等待者共用边沿的同一个
-持久事件。C++ 侧的 `sv::Edge::wait` 随所属任务一起可取消，取消只影响该等待者，因为取消属于
-调用任务，不属于原语。SystemVerilog 侧的等待没有取消通道；`weave_notify` 同样没有任务身份，
-所以 `wait_edge` 与 `wait_notify` 都不能取消。
+`sv::Edge` 是跨语言绑定的事件通道，不是按对象持有的等待原语：所有等待者共用边沿这一个持久事件。
+C++ 侧在任务中调用 `sv::Edge::wait` 时，等待跟着任务一起可取消；取消只影响当前这个等待者，
+因为取消属于调用任务，不属于原语。SystemVerilog 侧的等待没有取消通道；`weave_notify` 也没有
+任务身份，因此 `wait_edge` 与 `wait_notify` 都无法取消。
 
-边沿没有逐等待的 generation 计数。需要核对漏掉的事件时，用
+边沿没有逐等待的 generation 计数。需要核对是否漏掉事件时，用
 [`Pulse::generation()`](event.md#pulse) 或 [`weave_notify::generation()`](#weave_notify)。
-这是为稳定的跨语言 id 付出的代价：每次等待不必分配事件。
+付出这些代价，换来的是稳定的跨语言 id：一个名字整轮只对应一个事件，C++ 和 SystemVerilog 都能
+对它 fire 和 wait，每次等待也不必分配事件。
 
 ## 速览
 
@@ -80,28 +80,20 @@ class Edge {
   [[nodiscard]] bool bound() const noexcept;
 };
 
-int lookup_edge(const char* name) noexcept;
-void claim_edge(const char* name, int ev_id) noexcept;
-
 }  // namespace weave::sv
 ```
 
 - **构造函数**登记 `name`，两边都还没创建时顺带创建后端事件。从不挂起。
-- **`fire()`** 唤醒此刻登记在这个名字下的所有等待者，两种语言都算。从不挂起，也不锁存：fire 之后
-  才到的等待者得等下一次。
+- **`fire()`** 唤醒此刻登记在这个名字下的所有等待者，不分 C++ 还是 SystemVerilog。从不挂起，也
+  不锁存：fire 之后才到的等待者得等下一次。
 - **`wait()`** 挂起当前任务，直到 SystemVerilog 或 C++ 调用 `fire()`。它没有超时；要设时限，就
   用 `wait(duration)`，或者把整个任务体包进 `weave::timeout(body, d)`。
 - **`wait(duration)`** 是有界形式：被 fire 释放返回 `true`，时限先到返回 `false`。时限非正立即返
-  回 `false`，因为什么都不锁存。没有任务上下文时也能用（testbench 侧进程），那里界限是唯一出路；对
-  持有任务，取消仍抛 `CancelledError`。
+  回 `false`，因为什么都不锁存。没有任务上下文时也能用（testbench 侧进程），此时界限是唯一的
+  出路；任务有主时，这里仍会抛 `CancelledError`。
 - **`bound()`** 在这个名字上已有 SystemVerilog 的 `weave_edge` 对象之后为 `true`。SystemC 后端下恒
   为 `false`，没有 testbench 能认领；SVDPI 下则要等 testbench 认领。如果 payload 要在两种后端都
   运行，就按 `bound()` 选分支。
-
-`lookup_edge` 与 `claim_edge` 是供 DPI 调用的辅助函数，导出为
-`weave_sv_edge_id_`、`weave_sv_edge_bind_`。`lookup_edge` 返回名字已登记的 id，两边都没创建时返
-回 `-1`；`claim_edge` 发布 testbench 的 id，并把名字标记为已认领。这两个函数跑在无法处理异常的仿真
-代码里，失败只能吞掉：认领丢了，`bound()` 保持 `false` 而已。
 
 ## SystemVerilog 侧
 
@@ -171,7 +163,7 @@ endclass
 `new` 先向 C++ 要它登记的 id（`weave_sv_edge_id_`）。只有 C++ 还没提到这个名字，这一侧才创建事件并
 发布（`weave_sv_edge_bind_`）。`valid()` 即 `id_ >= 0`，注册失败的句柄靠它区分开。`wait_edge_for`
 用 `hit` 给出与 C++ 有界形式相同的两种答案，理由也一样：testbench 进程没有可取消的任务身份，
-要走出无人 fire 的等待，只能靠界限。
+要结束一个没人 fire 的等待，只能靠界限。
 
 两侧的界限都是**以飞秒计的 duration**：这里是 `10_ns`，那里是 `weave_ns(10)`；后端边界上各自换算
 成 tick。别传裸 `time` 值：它以调用者时间单位的整数进入 SystemVerilog，什么也不换算。
@@ -221,21 +213,21 @@ endclass
   脚下消失，所以有等待者时，最后一个离开的人在撤回登记的同一步里把 id 交回。
 
 通知只在 SystemVerilog 侧使用、归属于某个对象时，用 `weave_notify`。C++ 看不到它，也不能调用它
-的 `notify()`；通知要跨语言边界、两种语言必须就*哪一个*事件达成一致时，用 `weave_edge`（搭配
-C++ 的 `sv::Edge`）。
+的 `notify()`；通知要跨语言边界、两边要指明同一个事件时，用 `weave_edge`（搭配 C++ 的
+`sv::Edge`）。
 
 ## 绑定与生命周期
 
 C++ 在构造函数里登记 id；SystemVerilog 按名字索取，C++ 还没出现时发布自己的 id，哪一侧先创建
 都一样。
 
-什么都不销毁。生命周期属于整轮运行，裸句柄那套“等待者不得比事件活得久”的纪律在这里用不上，
-`bound()` 是唯一的探针：名字表条目永远不要销毁。
+边沿和名字表条目都不销毁，生命周期与整轮运行相同。裸句柄要求“等待者不得比事件活得久”，这里
+用不上这条约束；名字表条目永远不要销毁，`bound()` 是唯一的查询方式。
 
-`Edge` 是句柄，不是事件。记在名字下的那条记录整轮留在表里，`Edge` 只持有指向它的一个指针（8 字节、
-可平凡复制、自身不分配）。复制不要钱；与它们共享的后端 id 一样，同名构造的两个 `Edge` 指向同一个
-事件；把 `Edge` 复制进任务体是自然写法。这不是 `Event::Impl` 那一套（每个对象一个私有 impl）；这里
-的 impl 按**名字**共享，因为共享后端事件正是文档写明的语义。
+`Edge` 是句柄，不是事件本身。名字表里的条目整轮留在表中，`Edge` 只保存指向它的一个指针（8 字节，
+可平凡复制，自身不分配内存）。复制没有代价；和它们共享的后端 id 一样，同名构造的两个 `Edge` 指向
+同一个事件，把 `Edge` 复制进任务体是最自然的写法。每个对象一个私有 impl 的 `Event::Impl` 模式不
+适用于这里：这里的 impl 按**名字**共享，因为共享同一个后端事件正是文档写明的语义。
 
 ## 时序契约
 
@@ -244,7 +236,7 @@ C++ 在构造函数里登记 id；SystemVerilog 按名字索取，C++ 还没出�
 永远等下去。所以 testbench 要先构造自己的 `weave_edge`，C++ 侧之后才能 fire；更晚创建 `weave_edge`
 的 testbench 进程必须用事件或另一个 `sv::Edge` / `weave_edge` 排序，等 C++ 侧停进 `wait()`。
 
-SV 侧每一个可能半路放弃的等待都有有界形式：`weave_edge` 用 `wait_edge_for`，`weave_notify` 用
+SV 侧每个可能被放弃的等待都提供有界形式：`weave_edge` 用 `wait_edge_for`，`weave_notify` 用
 `wait_notify_for`。
 
 ## 示例：C++ fire，SystemVerilog wait
@@ -312,7 +304,6 @@ WEAVE_TEST(edge_demo) {
 | `wait()` | 等待期间被取消（C++ 任务） | `CancelledError` |
 | `wait(timeout)` | 时限到 | `false`；不锁存 |
 | `wait(timeout)` | 非正时限 | 不挂起，返回 `false` |
-| `lookup_edge` / `claim_edge` | 任意失败 | 吞掉；`-1` / 无操作 |
 | `weave_edge::new` | 注册失败 | `valid()` 为 `false` |
 | `weave_edge::wait_edge_for` | 界限到 | `hit` 为 `0`；不锁存 |
 | `weave_notify::notify`、`close` | 通知已关闭 | 无操作，不算失败 |
