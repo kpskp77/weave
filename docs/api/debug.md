@@ -2,6 +2,13 @@
 
 **Header:** `<weave/debug.hpp>`
 
+This page covers where weave's diagnostics go — the optional core trace and the `SIMLOG_LEVEL`
+switch — the read-only view of the task wait graph, the warnings for exceptions that were never
+retrieved, and `weave::fatal`, the one entry that forcibly terminates the run. Nothing in this page
+is a synchronisation primitive: no call suspends, and nothing in `weave::debug` changes library
+state, so it is safe to call from a failing test, a done callback, or the harness chain (where no
+task context exists).
+
 ## At a glance
 
 | Symbol | Suspends | Throws | Ends the run |
