@@ -16,6 +16,43 @@ the harness chain (where no task context exists). The one entry that ends the ru
 | `debug::dump(tag)` | no | never (`noexcept`) | no |
 | `weave::fatal(why)` | no | never (`noexcept`, `[[noreturn]]`) | yes |
 
+## Trace
+
+Every diagnostic and the optional core trace go through `simlog`. Each module has its own logger,
+and every logger name sits under the `weave.` prefix:
+
+| Logger | Covers |
+|---|---|
+| `weave.task` | task lifecycle: spawn, run, suspension and resume, cancellation, terminal state |
+| `weave.event` | `Event`/`Pulse` trigger and waiter queueing |
+| `weave.locks` | `Lock` hand-off and `Condition` notification |
+| `weave.semaphore` | permit return and hand-off |
+| `weave.barrier` | barrier trip, abort and reset |
+| `weave.sync` | `gather`, `wait_for`, `timeout` and `TaskGroup` failure/cancellation paths |
+| `weave.registry` | test start, unretrieved-failure warnings and the run headline |
+| `weave.debug` | `debug::dump()` snapshots and `fatal()` reports |
+
+The optional trace uses two levels, both below the default `info` level, so neither produces
+output until `SIMLOG_LEVEL` raises a module:
+
+- `debug` — lifecycle and failure-diagnosis events to inspect when a run hangs or fails (spawn,
+  terminal state, cancellation, `gather`'s first failure, `wait_for` timeout, `TaskGroup` cascade,
+  barrier abort/reset, test start).
+- `trace` — the hot bookkeeping paths (every suspension/resume, event edges, lock/semaphore
+  hand-offs, barrier trips), with full detail and more output.
+
+`SIMLOG_LEVEL` is read once per process, on creation of the first logger. A bare level name sets the
+global level (`trace`, `debug`, `info`, `warn`, `err`, `critical` or `off`); comma-separated
+`module=level` rules override individual modules. `*` matches any sequence of characters, and the
+most specific matching rule wins — an exact name first, then more literal characters, then the rule
+written later:
+
+```bash
+SIMLOG_LEVEL="weave*=debug"       # every core module at debug
+SIMLOG_LEVEL="weave.task=trace"   # only the task lifecycle, with full suspension detail
+SIMLOG_LEVEL="weave.event=off"    # silence one module
+```
+
 ## `snapshot()`
 
 ```cpp
@@ -79,27 +116,39 @@ void dump(const char* tag = "weave") noexcept;
 `dump()` is the logging counterpart of `snapshot()`: it takes a `Snapshot` at call time and writes
 its three lists through `simlog` (`"weave.debug"`, info) — the same stream and simulation-time
 stamp as the rest of the core trace, so `SIMLOG_LEVEL` controls it like any other module. `tag`
-becomes the `[tag]` prefix on every line; a null or empty `tag` falls back to `"weave"`. It writes,
-in order:
+becomes the `[tag]` prefix on every line; a null or empty `tag` falls back to `"weave"`.
 
-- one summary line: `[tag] weave snapshot: <N> waiting task(s), <M> live task(s), <K> ownerless
-  wait(s)`;
-- one line per entry of `waiters`, in task-id order, with the task id and name, the backend event
-  id it is blocked on (or that the wait has only a timeout leg), and how long it has been blocked in
-  femtoseconds: `[tag]   waiting: task <id> '<name>' on ev <ev_id> for <fs> fs`, or `[tag]
-  waiting: task <id> '<name>' on its timeout leg for <fs> fs`;
-- one line per entry of `ownerless_waiters`, in registration order, with the primitive that
-  actually parked, the backend event id (or timeout leg), and the elapsed femtoseconds: `[tag]
-  ownerless: <primitive> on ev <ev_id> for <fs> fs`, or `[tag]   ownerless: <primitive> on its
-  timeout leg for <fs> fs`;
-- one line per entry of `pending_tasks`, in task-id order: `[tag]   live: task '<name>'`. A blocked
-  task appears both on its waiting line and here.
+## `fatal()`
 
-Because it formats a snapshot, it reports exactly what `snapshot()` reports and nothing more; the
-difference is the destination and the failure contract: `snapshot()` returns the structured lists
-and may throw `std::bad_alloc`, while `dump()` writes log lines and never throws (if allocation or
-logging fails it tries once to log `[tag] weave snapshot: unavailable` and otherwise stays silent).
-Neither suspends, so both are safe to call while diagnosing a hang.
+```cpp
+[[noreturn]] void fatal(std::string_view why) noexcept;
+```
+
+Ends the run on the caller's verdict that the simulation cannot continue. It writes
+`weave: fatal: <why> (task N '<name>')` through `simlog` at critical, calls
+`debug::dump("fatal")` to log the wait graph, flushes the sinks and terminates through the
+backend's own failure channel (`$fatal` / `SC_REPORT_FATAL`). The diagnosis reaches the
+simulator's transcript and no C++ frame unwinds into the kernel.
+
+The core ends the run through the same path when it detects a contract violation it can prove
+is unrecoverable: `Task::await()` on the executing task itself, `TaskGroup::wait()` called from
+one of the group's own children, `shield()` on the running task, a task-lifecycle composite wait
+(`Task::await`, `wait_for`, `timeout`, `wait`, `as_completed::next`, `TaskGroup::wait`) with no
+task context — a done callback or a testbench process, where leaf waits and synchronization
+composite waits are still ordinary ownerless waits — and, defensively, a blocking point reached
+after the task body returned. At those sites the headline carries a `site <file:line>` clause,
+and `debug::dump("fatal")` runs before termination as well.
+
+`fatal()` does not throw. If it threw, the caller — or a combinator above it — could catch the
+exception; the task could then finish normally, no task would reach FAILED, and the run would still
+print its pass marker even though the caller had declared the simulation cannot continue. A verdict
+that can be caught can be swallowed. So `fatal()` ends the run directly through the backend's
+failure channel instead of unwinding. It is usable from any process context — a task body, a done
+callback, an ownerless testbench export — since it needs no task; the report names the executing
+task when there is one. The backend's failure channel needs the simulation kernel, so call
+it only from simulation code, never from static initialisation, a thread of your own, or after the
+run has stopped. `why` is one line; the report is truncated if it does not fit the fixed 1 KiB
+buffer.
 
 ## Unretrieved failure warnings
 
@@ -126,30 +175,6 @@ is **warning-only**: it does not fail the run, and it does not consume the excep
 The sweep is pure bookkeeping: it does not suspend, needs no task context, and touches no
 simulation state. It has no public entry point; the registered-test driver performs it
 automatically.
-
-## `fatal()`
-
-```cpp
-[[noreturn]] void fatal(std::string_view why) noexcept;
-```
-
-Ends the run because the caller has decided the simulation cannot continue: a retry loop that cannot
-converge, an assumption only the test can check. It writes
-`weave: fatal: <why> (task N '<name>')` through `simlog` at critical, dumps the wait graph, flushes
-the sinks and terminates through the backend's own failure channel (`$fatal` /
-`SC_REPORT_FATAL`). The diagnosis reaches the simulator's transcript and no C++ frame unwinds into
-the kernel.
-
-`fatal()` does not throw. If it threw, the caller — or a combinator above it — could catch the
-exception; the task could then finish normally, no task would reach FAILED, and the run would still
-print its pass marker even though the caller had declared the simulation cannot continue. A verdict
-that can be caught can be swallowed. So `fatal()` ends the run directly through the backend's
-failure channel instead of unwinding. It is usable from any process context — a task body, a done
-callback, an ownerless testbench export — since it needs no task; the report names the executing
-task when there is one. The backend's failure channel needs the simulation kernel, so call
-it only from simulation code, never from static initialisation, a thread of your own, or after the
-run has stopped. `why` is one line; the report is truncated if it does not fit the fixed 1 KiB
-buffer.
 
 ## Example: reading the wait graph
 

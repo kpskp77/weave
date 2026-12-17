@@ -15,6 +15,41 @@
 | `debug::dump(tag)` | 否 | 从不（`noexcept`） | 否 |
 | `weave::fatal(why)` | 否 | 从不（`noexcept`、`[[noreturn]]`） | 是 |
 
+## Trace
+
+每条诊断和可选的 core trace 都经 `simlog` 输出。每个模块各有一个 logger，名字都在 `weave.`
+前缀下：
+
+| Logger | 记录内容 |
+|---|---|
+| `weave.task` | 任务生命周期：创建、运行、挂起与恢复、取消、终态 |
+| `weave.event` | `Event`/`Pulse` 的触发与等待者入队 |
+| `weave.locks` | `Lock` 交接与 `Condition` 通知 |
+| `weave.semaphore` | 许可归还与交接 |
+| `weave.barrier` | 屏障放行、`abort` 与 `reset` |
+| `weave.sync` | `gather`、`wait_for`、`timeout` 与 `TaskGroup` 的失败、取消路径 |
+| `weave.registry` | 测试开始、未取走异常告警、整轮结论行 |
+| `weave.debug` | `debug::dump()` 快照与 `fatal()` 报告 |
+
+可选的 trace 分两个级别，都在默认级别 `info` 之下。除非 `SIMLOG_LEVEL` 提高某个模块的级别，
+否则这两级不输出：
+
+- `debug`：排查挂死或失败时看的生命周期与失败诊断，例如任务创建、终态、取消、`gather` 的首个
+  失败、`wait_for` 超时、`TaskGroup` 级联取消、屏障 abort/reset、测试开始。
+- `trace`：高频簿记路径，记录每次挂起与恢复、事件边沿、锁和信号量的交接、屏障放行；细节最全，
+  输出也最多。
+
+`SIMLOG_LEVEL` 在每个进程里只读一次，读取时机是创建第一个 logger。只写一个级别名就设置全局级别
+（`trace`、`debug`、`info`、`warn`、`err`、`critical`、`off`）；逗号分隔的 `module=level` 规则按
+模块覆盖。`*` 匹配任意连续字符，最具体的匹配规则生效：精确名字优先，然后是字面字符更多的规则，
+最后是后写入的规则：
+
+```bash
+SIMLOG_LEVEL="weave*=debug"       # 所有 core 模块开到 debug
+SIMLOG_LEVEL="weave.task=trace"   # 只开任务生命周期，含每次挂起/恢复
+SIMLOG_LEVEL="weave.event=off"    # 关掉单个模块
+```
+
 ## `snapshot()`
 
 ```cpp
@@ -70,14 +105,33 @@ Snapshot snapshot();
 void dump(const char* tag = "weave") noexcept;
 ```
 
-`dump()` 是 `snapshot()` 的日志版本：它在调用时取一份 `Snapshot`，再经 `simlog`（`"weave.debug"`，info）把三张表写出来。它和内核其余跟踪走同一条流，带同一个仿真时间戳，`SIMLOG_LEVEL` 管它的方式也跟管别的模块一样。`tag` 会成为每一行的 `[tag]` 前缀；`tag` 为空指针或空串时回退成 `"weave"`。它依次写这些内容：
+`dump()` 是 `snapshot()` 的日志版本：它在调用时取一份 `Snapshot`，再经 `simlog`（`"weave.debug"`，info）把三张表写出来。它和内核其余跟踪走同一条流，带同一个仿真时间戳，`SIMLOG_LEVEL` 管它的方式也跟管别的模块一样。`tag` 会成为每一行的 `[tag]` 前缀；`tag` 为空指针或空串时回退成 `"weave"`。
 
-- 一行汇总：`[tag] weave snapshot: <N> waiting task(s), <M> live task(s), <K> ownerless wait(s)`。
-- `waiters` 每项一行，按任务 id 顺序，写出任务 id 和名字、所停的后端事件 id（或者标明只有超时腿），以及已阻塞的飞秒数：`[tag]   waiting: task <id> '<name>' on ev <ev_id> for <fs> fs`；纯计时等待写成 `[tag]   waiting: task <id> '<name>' on its timeout leg for <fs> fs`。
-- `ownerless_waiters` 每项一行，按注册顺序，写出实际停住的原语、后端事件 id（或超时腿）和已阻塞的飞秒数：`[tag]   ownerless: <primitive> on ev <ev_id> for <fs> fs`，纯计时等待写成 `[tag]   ownerless: <primitive> on its timeout leg for <fs> fs`。
-- `pending_tasks` 每项一行，按任务 id 顺序：`[tag]   live: task '<name>'`。阻塞中的任务既出现在 waiting 行里，也出现在这里。
+## `fatal()`
 
-`dump()` 直接格式化快照，所以报告内容和 `snapshot()` 完全一样，不多也不少；差别在去向和失败约定：`snapshot()` 返回结构化的几张表，分配失败时可能抛 `std::bad_alloc`；`dump()` 只写日志行，不抛异常（分配或写日志失败时，它会尝试补写一行 `[tag] weave snapshot: unavailable`，再不行就保持沉默）。两者都不挂起，所以在诊断挂死时都能安全调用。
+```cpp
+[[noreturn]] void fatal(std::string_view why) noexcept;
+```
+
+调用者认定仿真无法继续时，用它结束运行。它经 `simlog` 以 critical 级别写下
+`weave: fatal: <why> (task N '<name>')`，再在结束运行前调用 `debug::dump("fatal")` 记录等待图，
+刷干净 `simlog` 的 sink，最后通过后端自己的失败通道（`$fatal` / `SC_REPORT_FATAL`）终止。
+诊断落进仿真器的记录里，没有 C++ 栈帧展开进内核。
+
+weave 自己遇到无法恢复的契约违例时，也经同一条路径结束运行。它会在这几种场景下终止：对自己
+调用 `Task::await()`、在 `TaskGroup` 自己的子任务里调用 `TaskGroup::wait()`、对自己调用
+`shield()`、在没有任务上下文时发起任务生命周期类组合等待（`Task::await`、`wait_for`、
+`timeout`、`wait`、`as_completed::next`、`TaskGroup::wait`；done 回调和 testbench 进程都属于
+这种上下文，其中的叶子等待和同步类组合等待仍是普通无主等待），以及防御性地拦下任务体返回后
+才到达的阻塞点。这些站点的报告行带 `site <file:line>`，终止前同样先调用 `debug::dump("fatal")`。
+
+`fatal()` 不走抛异常这条路。假如它抛出异常，调用者或者上层某个组合子就能接住。任务随后可能照常
+结束，没有任务进入 FAILED，整轮仍然打印通过标记；可调用者已经宣布仿真无法继续。终止判定一旦能当
+异常捕获，就可能被吞掉。因此 `fatal()` 直接通过后端的失败通道结束运行，不展开 C++ 栈帧。它不需要
+任务，所以任何进程上下文都能调用——任务体、done 回调、无主的 testbench 导出都行；确有执行中的任务时，
+报告里会写出那个任务的名字。后端的失败通道离不开仿真内核，因此只在仿真代码里调用它：
+静态初始化阶段、自己的线程里、整轮停下之后都不行。`why` 只有一行；塞不进固定 1 KiB 缓冲区，
+报告就被截断。
 
 ## 未取走异常的告警
 
@@ -90,25 +144,6 @@ void dump(const char* tag = "weave") noexcept;
 这条告警对应 asyncio 的 "Task exception was never retrieved"。异常被**取走**，指有人通过公开 API 实际观察到它：`await()` 把它重新抛出（`wait_for`、`timeout` 也经 `await()` 重新抛出），`gather()`、`gather(..., return_exceptions)` 和 `TaskGroup::wait()` 把失败收进结果或 `ExceptionGroup` 交给调用者；`gather()` 因首个失败返回后，兄弟任务迟到的失败同样算取走。只看到任务已经落地不算取走——只等完成却从不读结果、查看快照或销毁句柄，异常都仍留在记录里。没有接口能手动报告失败或把任务标成已处理；扫描自动运行，每个任务最多告警一次。它只是告警，不会让整轮失败，也不消耗异常，之后 `await()` 仍然重抛原异常。
 
 扫描只做任务簿记：不挂起，不需要任务上下文，也不碰仿真状态。它没有公开入口，注册测试驱动自动完成。
-
-## `fatal()`
-
-```cpp
-[[noreturn]] void fatal(std::string_view why) noexcept;
-```
-
-调用者认定仿真没法继续时，用它结束运行：重试循环收敛不了，或者碰上只有测试自己才能检查的假设。
-它经 `simlog` 以 critical 级别写下 `weave: fatal: <why> (task N '<name>')`，转储等待图，
-刷干净 `simlog` 的 sink，再通过后端自己的失败通道（`$fatal` / `SC_REPORT_FATAL`）终止。
-诊断落进仿真器的记录里，没有 C++ 栈帧展开进内核。
-
-`fatal()` 不走抛异常这条路。假如它抛出异常，调用者或者上层某个组合子就能接住。任务随后可能照常
-结束，没有任务进入 FAILED，整轮仍然打印通过标记；可调用者已经宣布仿真无法继续。终止判定一旦能当
-异常捕获，就可能被吞掉。因此 `fatal()` 直接通过后端的失败通道结束运行，不展开 C++ 栈帧。它不需要
-任务，所以任何进程上下文都能调用——任务体、done 回调、无主的 testbench 导出都行；确有执行中的任务时，
-报告里会写出那个任务的名字。后端的失败通道离不开仿真内核，因此只在仿真代码里调用它：
-静态初始化阶段、自己的线程里、整轮停下之后都不行。`why` 只有一行；塞不进固定 1 KiB 缓冲区，
-报告就被截断。
 
 ## 示例：读取等待图
 

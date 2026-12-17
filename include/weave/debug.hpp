@@ -72,12 +72,17 @@ void dump(const char* tag = "weave") noexcept;
 
 }  // namespace debug
 
-// Ends the run because the caller has decided that the simulation cannot continue: a retry loop
-// that cannot converge, an assumption only the test can check. Writes
-// `weave: fatal: <why> (task N '<name>')` through simlog at critical, dumps the wait graph, flushes
-// the sinks and terminates through the backend's own failure channel ($fatal /
-// SC_REPORT_FATAL) — so the diagnosis reaches the simulator's transcript and no C++ frame unwinds
-// into the kernel.
+// Ends the run on the caller's verdict that the simulation cannot continue. Writes
+// `weave: fatal: <why> (task N '<name>')` through simlog at critical, dumps the wait graph through
+// debug::dump("fatal"), flushes the sinks and terminates through the backend's own failure channel
+// ($fatal / SC_REPORT_FATAL) — so the diagnosis reaches the simulator's transcript and no C++ frame
+// unwinds into the kernel.
+//
+// The core terminates through the same path at the contract violations it can prove unrecoverable:
+// Task::await() on itself, TaskGroup::wait() from one of its own children, shield() on the running
+// task, a task-lifecycle composite wait with no task context, and defensively a blocking point
+// reached after the task body returned. Those reports carry a `site <file:line>` clause; the public
+// fatal() supplies the caller's wording and has no site.
 //
 // It does not throw: if it threw, the caller or a combinator above it could catch the exception,
 // let the task finish normally and leave the run printing its pass marker (no task ever reaches
