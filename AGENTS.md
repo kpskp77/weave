@@ -160,7 +160,7 @@ just example-all  # example regression, both backends
 
 - SVDPI has no package-level access control, so the two SV sides are spelled: a testbench-facing
   name has no trailing underscore and no `weave_sv_` prefix (`weave_run`, `weave_edge`,
-  `weave_pulse`, `weave_ns`, `weave_now`); every other SV identifier — package variable, function,
+  `weave_notify`, `weave_ns`, `weave_now`); every other SV identifier — package variable, function,
   task, DPI symbol on either side of the boundary, class member — ends in exactly one and is
   `local` when it is a class member. The C++ declaration of a DPI symbol spells the same suffixed
   name; never a `c_name` mapping.

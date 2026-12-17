@@ -58,16 +58,16 @@ in its own guarded fragment next to it:
 | `sv/weave_fatal.svh` | `weave_sv_fatal_`, the report that ends a run |
 | `sv/weave_run.svh` | `weave_run`, the one entry point a testbench calls |
 | `sv/weave_edge.svh` | `class weave_edge` |
-| `sv/weave_pulse.svh` | `class weave_pulse` |
+| `sv/weave_notify.svh` | `class weave_notify` |
 
 A testbench needs `+incdir+<weave>/sv` (both recipe runners pass it).
 
 Public and private are spelled by the name: everything a testbench may use has no trailing
-underscore and no `weave_sv_` prefix — `weave_run`, `weave_edge`, `weave_pulse`, `weave_s`/
+underscore and no `weave_sv_` prefix — `weave_run`, `weave_edge`, `weave_notify`, `weave_s`/
 `weave_ms`/`weave_us`/`weave_ns`/`weave_ps`/`weave_fs`, `weave_now()` — and everything else ends in
 one, package variables and functions as well as the DPI symbols, which carry the same suffix in
 `src/backend/svdpi.cpp`. A
-class member is additionally `local`: `weave_edge::name_`/`id_`, `weave_pulse`'s whole state. What
+class member is additionally `local`: `weave_edge::name_`/`id_`, `weave_notify`'s whole state. What
 that buys is that the boundary has one spelling and no `c_name` mapping: the C++ declaration and
 the SV import are the same word, so a mismatch is a link error rather than a silently unresolved
 import.
@@ -119,32 +119,33 @@ backend-agnostic payload decides whether to take its cross-language branch. Noth
 lifetime is the run's, so the "no waiter may outlive its event" rule of the raw primitive does not
 apply here.
 
-### A pulse the caller owns
+### A notification the caller owns
 
 `weave_edge` is one event per *name*: shared by everyone who names it, alive for the run, never
 destroyed. A transient object — one wait handle per request, per call, per connection — needs an
-event of its own that dies with it. `class weave_pulse` (sv/weave_pulse.svh) serves that case on
+event of its own that dies with it. `class weave_notify` (sv/weave_notify.svh) serves that case on
 the SystemVerilog side only: it has no C++ handle and no name binding, so only SystemVerilog code
-holding the object can fire or wait on it.
+holding the object can notify or wait on it.
 
 Its wait semantics match a native SystemVerilog `event` (`->e` / `@e`): nothing is latched, so a
-fire with no waiter is lost and a waiter that started after a fire never sees it. On top of that it
-provides a bounded wait (`wait_pulse_for`), the `generation()` fire count, and `close()`.
+notification with no waiter is lost and a waiter that started after one never sees it. On top of
+that it provides a bounded wait (`wait_notify_for`), the `generation()` notification count, and
+`close()`.
 
-| SystemVerilog (`class weave_pulse`) | Behavior |
+| SystemVerilog (`class weave_notify`) | Behavior |
 |---|---|
-| `weave_pulse p = new()` | create its private event |
-| `p.fire()` | advance `generation()`, wake every waiter present now |
-| `p.wait_pulse()` | wait for the next fire or close |
-| `p.wait_pulse_for(weave_ns(10), hit)` | bounded wait; `hit` is `1` after a fire or close |
-| `p.generation()` | fire count, for detecting missed fires |
+| `weave_notify p = new()` | create its private event |
+| `p.notify()` | advance `generation()`, wake every waiter present now |
+| `p.wait_notify()` | wait for the next notify or close |
+| `p.wait_notify_for(weave_ns(10), hit)` | bounded wait; `hit` is `1` after a notify or close |
+| `p.generation()` | notification count, for detecting missed notifications |
 | `p.is_closed()` | whether `close()` ran |
 | `p.close()` | release the waiters, then destroy the private event; never suspends |
 
-`hit` is decided by the fire count rather than by the wait status, because the status leg observes
-the time-slot sticky flag, which cannot tell a fire older than the wait from a fresh one. A fire
-*or* a close releases the wait, and both count as a hit; the count moves only on a fire, so a close
-is what `is_closed()` reports.
+`hit` is decided by the notification count rather than by the wait status, because the status leg
+observes the time-slot sticky flag, which cannot tell a notification older than the wait from a
+fresh one. A notification *or* a close releases the wait, and both count as a hit; the count moves
+only on `notify()`, so a close is what `is_closed()` reports.
 
 `close()` is the reason the class exists: it releases the waiters it finds, then destroys the id it
 owned, so a per-object event does not accumulate for the run's lifetime. The order still matters —
@@ -152,8 +153,8 @@ an id must never disappear under a registered waiter (port guarantee 3) — but 
 exactly "nobody is registered", so the last waiter out returns the id in the same non-suspending
 step that retracts its registration. `close()` therefore never suspends: it is a `function`, callable
 from a `final` block or any other context that must not block, and a teardown path cannot park on a
-waiter that never gets scheduled. A closed pulse answers a late wait without suspending, and a late
-`fire()` is a no-op rather than a write to a destroyed id.
+waiter that never gets scheduled. A closed notification answers a late wait without suspending, and
+a late `notify()` is a no-op rather than a write to a destroyed id.
 
 How to run it by hand (for manual debugging; `just example-all` / `just test-all` perform the same
 steps automatically):

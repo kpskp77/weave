@@ -185,22 +185,23 @@ WEAVE_TEST(sv_edge_semantics) {
                              std::to_string(elapsed.count()) + " fs, not 10501000");
   });
 
-  // case10: the SV twin of Pulse — an event the testbench owns, not a name it shares. Each round
-  // parks the pulse's waiter, then releases it: a fire for the first two rounds, close() for the
-  // third, which hands the event it owns to the last waiter out (close() is a function, so it never
-  // blocks). The testbench asserts the outcome of every round; this side only supplies the ordering
-  // (the parked edge proves the waiter is registered before we fire).
+  // case10: the SV-only caller-owned notification — an event the testbench owns, not a name it
+  // shares. Each round parks the notification's waiter, then releases it: a notify for the first
+  // two rounds, close() for the third, which hands the event it owns to the last waiter out
+  // (close() is a function, so it never blocks). The testbench asserts the outcome of every round;
+  // this side only supplies the ordering (the parked edge proves the waiter is registered before
+  // we notify).
   run_case(__func__, "case10", [&] {
-    sv::Edge start{"pulse_start"};
-    sv::Edge fire{"pulse_fire"};
-    sv::Edge parked{"pulse_parked"};
-    sv::Edge released{"pulse_released"};
+    sv::Edge start{"notify_start"};
+    sv::Edge fire{"notify_fire"};
+    sv::Edge parked{"notify_parked"};
+    sv::Edge released{"notify_released"};
     if (!start.bound()) return;  // No testbench (the SystemC backend)
-    start.fire();                // Release the pulse probe
-    // Three rounds: fire, fire, close. Each park/release pair is one round of the testbench probe.
+    start.fire();                // Release the notification probe
+    // Three rounds: notify, notify, close. Each park/release pair is one round of the probe.
     for (int round = 0; round < 3; ++round) {
       parked.wait();    // Its waiter is registered now
-      fire.fire();      // fire, fire, close
+      fire.fire();      // notify, notify, close
       released.wait();  // That waiter is out, and the round's checks passed
     }
   });

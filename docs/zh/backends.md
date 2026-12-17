@@ -56,16 +56,16 @@ DPI 边界由两半组成：`src/backend/svdpi.cpp`，以及 `sv/weave_dpi.svh`�
 | `sv/weave_fatal.svh` | `weave_sv_fatal_`，终止本次运行的报告 |
 | `sv/weave_run.svh` | `weave_run`，testbench 唯一要调用的入口 |
 | `sv/weave_edge.svh` | `class weave_edge` |
-| `sv/weave_pulse.svh` | `class weave_pulse` |
+| `sv/weave_notify.svh` | `class weave_notify` |
 
 testbench 需要 `+incdir+<weave>/sv`，两个回归入口都会带上。
 
 公开还是私有，看名字就知道。testbench 可以用的一律不带尾下划线，也不带 `weave_sv_` 前缀：
-`weave_run`、`weave_edge`、`weave_pulse`、
+`weave_run`、`weave_edge`、`weave_notify`、
 `weave_s`/`weave_ms`/`weave_us`/`weave_ns`/`weave_ps`/`weave_fs`、`weave_now()`。其余标识符全部
 以一条下划线结尾，包级变量与函数如此，DPI 符号也如此。
 `src/backend/svdpi.cpp` 用的是同一套带后缀的名字。类成员再多一项 `local`：
-`weave_edge::name_`/`id_`，以及 `weave_pulse` 的全部状态。好处是边界上只有一种拼法，
+`weave_edge::name_`/`id_`，以及 `weave_notify` 的全部状态。好处是边界上只有一种拼法，
 不需要 `c_name` 映射：C++ 声明与 SV 的 import 是同一个词，写错就是链接错误，
 不会悄悄留下一个没解析的 import。
 
@@ -108,37 +108,37 @@ fire 就丢了，SystemVerilog `event` 上的 `->e` / `@e` 就是这个行为。
 要不要走跨语言分支。这里的边沿建立后永不销毁，生命周期就是整个 run，裸句柄那套“等待者不得活过
 事件”的纪律不适用。
 
-### 调用方自己持有的脉冲
+### 调用方自己持有的通知
 
 `weave_edge` 是“一个名字一个事件”：谁用这个名字，谁就和它共享，活到 run 结束，永不销毁。瞬时
 对象要的恰好相反：每个请求、每次调用、每条连接一个等待句柄，它需要一件自己独占的事件，跟着
-自己一起消失。`class weave_pulse`（sv/weave_pulse.svh）就是 SystemVerilog 侧为此提供的类。它
-没有 C++ 句柄，也没有按名字的绑定，只有持有这个对象的 SystemVerilog 代码能 fire 或 wait。
+自己一起消失。`class weave_notify`（sv/weave_notify.svh）就是 SystemVerilog 侧为此提供的类。它
+没有 C++ 句柄，也没有按名字的绑定，只有持有这个对象的 SystemVerilog 代码能调用 `notify()` 或等待。
 
-它的等待语义与 SystemVerilog 原生 `event` 一致（`->e` / `@e`）：什么都不锁存，没人等待时 fire
-就丢了，fire 之后才开始等的等待者永远看不到它。它在此基础上提供有界等待 `wait_pulse_for`、
-fire 计数 `generation()`，以及销毁私有事件的 `close()`。
+它的等待语义与 SystemVerilog 原生 `event` 一致（`->e` / `@e`）：什么都不锁存，没人等待时
+`notify()` 就丢了，调用之后才开始等的等待者永远看不到它。它在此基础上提供有界等待
+`wait_notify_for`、通知计数 `generation()`，以及销毁私有事件的 `close()`。
 
-| SystemVerilog（`class weave_pulse`） | 行为 |
+| SystemVerilog（`class weave_notify`） | 行为 |
 |---|---|
-| `weave_pulse p = new()` | 创建私有事件 |
-| `p.fire()` | 推进 `generation()`，唤醒此刻在场的等待者 |
-| `p.wait_pulse()` | 等待下一次 fire 或 close |
-| `p.wait_pulse_for(weave_ns(10), hit)` | 有界等待；fire 或 close 后 `hit` 为 `1` |
-| `p.generation()` | fire 计数，供发现错过的 fire |
+| `weave_notify p = new()` | 创建私有事件 |
+| `p.notify()` | 推进 `generation()`，唤醒此刻在场的等待者 |
+| `p.wait_notify()` | 等待下一次通知或 close |
+| `p.wait_notify_for(weave_ns(10), hit)` | 有界等待；通知或 close 后 `hit` 为 `1` |
+| `p.generation()` | 通知计数，供发现漏掉的通知 |
 | `p.is_closed()` | `close()` 是否执行过 |
 | `p.close()` | 先放走等待者，再销毁私有事件；全程不挂起 |
 
-判定 `hit` 靠 fire 计数，不靠等待状态：状态那一路看的是时间片内的粘住标志，分不清“比本次等待
-更早的一次 fire”与刚刚的 fire。fire 与 close 都会放走等待者，二者都算 hit；计数只在 fire 时
-前进，所以 close 由 `is_closed()` 报告。
+判定 `hit` 靠通知计数，不靠等待状态：状态那一路看的是时间片内的粘住标志，分不清“比本次等待
+更早的一次通知”与刚刚的通知。`notify()` 与 `close()` 都会放走等待者，二者都算 hit；计数只在
+`notify()` 时前进，所以 close 由 `is_closed()` 报告。
 
 `close()` 正是这个类存在的理由。它先放走找得到的等待者，再销毁自己持有的 id，于是“每个对象
 一个事件”不会在整个 run 里堆积。顺序依然不能颠倒：还有等待者登记时，id 不能消失（端口契约第 3
 条）。但 `waiters_ == 0` 本身就等于“已经没人登记”，所以最后一个离开的等待者撤掉登记、交还 id，
 两件事在同一个不挂起的步骤里完成。`close()` 因此不挂起：它是 `function`，`final` 块或任何不能
-阻塞的上下文都能调用，收尾路径也不会卡在一个永远排不上队的等待者上。已关闭的脉冲对迟到的 wait
-不挂起就作答，迟到的 `fire()` 是空操作，不会写到已销毁的 id 上。
+阻塞的上下文都能调用，收尾路径也不会卡在一个永远排不上队的等待者上。已关闭的通知对迟到的等待
+不挂起就作答，迟到的 `notify()` 是空操作，不会写到已销毁的 id 上。
 
 手动运行方式（调试用；`just example-all` / `just test-all` 会自动执行同样的步骤）：
 

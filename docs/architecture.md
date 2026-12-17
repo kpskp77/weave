@@ -374,6 +374,12 @@ later `set()` triggers an already destroyed id. That ordering is the invariant (
 `detail::scope_exit` carries it, with the order written inside the lambda body); its per-code
 reasoning stays in the header comment of `src/core/event.cpp`.
 
+Cancellation is isolated per waiter: cancelling one queued wait removes and destroys only that
+waiter's wake id, while other waiters on the same `Event` or `Pulse` remain queued for the next
+`set()`/`fire()`. That isolation is a feature of these object-owned wait primitives. `sv::Edge` is
+a named cross-language event channel and does not provide it: its SystemVerilog wait has no
+cancellation leg, and C++ cancellation belongs to the waiting task.
+
 That cleanup is held by `detail::on_scope_exit`, a guard whose destructors neither throw nor suspend
 — a guard that could suspend would turn cleanup into a second blocking point, i.e. a second place to
 be cancelled inside an unwind. How much the guard covers depends on whether a `CancelledError` can

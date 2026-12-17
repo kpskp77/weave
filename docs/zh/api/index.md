@@ -32,7 +32,7 @@ weave 的公开符号全部声明在 `include/weave/` 下，一个领域一个�
 | `<weave/sync.hpp>` | `gather`、`wait_for`、`timeout`、`wait`、`shield`、`as_completed`、`TaskGroup`、`TimeoutError`、`ExceptionGroup` | [Combinators](sync.md) |
 | `<weave/debug.hpp>` | `debug::snapshot`、`debug::dump`、`weave::fatal` | [Diagnostics](debug.md) |
 | `<weave/sv.hpp>` | `sv::Edge`、`lookup_edge`、`claim_edge` | [SystemVerilog](sv.md) |
-| `sv/weave_pkg.sv` | `weave_run`、`weave_edge`、`weave_pulse`、`weave_s` … `weave_fs`、`weave_now` | [SystemVerilog](sv.md) |
+| `sv/weave_pkg.sv` | `weave_run`、`weave_edge`、`weave_notify`、`weave_s` … `weave_fs`、`weave_now` | [SystemVerilog](sv.md) |
 | `<weave/test.hpp>` | `WEAVE_TEST`、`register_test` | [Tests](test.md) |
 | `<weave/sc.hpp>` | `weave::sc::run` | [Tests](test.md#weavescrun) |
 

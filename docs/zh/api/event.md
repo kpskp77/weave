@@ -26,6 +26,14 @@
 `debug::snapshot().ownerless_waiters` 会把它们列出来。无主等待不能被取消。句柄副本共享同一个
 事件对象。`Event` 与 `Pulse` 都不是线程安全的，只服务于同一个仿真里的进程。
 
+同一个 `Event` 或 `Pulse` 上的多个等待者彼此独立。取消排队中的一个 `wait()` 只影响它自己：
+它抛出 `CancelledError`，自己的登记被摘掉；其余等待者继续留在队列里，下一次 `set()` 或
+`fire()` 照样释放它们。某个等待者的超时先到，也不会释放或取消其他等待者。
+
+多个等待者的取消互不干扰，这是 `Event` / `Pulse` 这类按对象持有的等待原语的特性。
+[`sv::Edge`](sv.md) 不具备这个特性：它定位为跨语言绑定的事件通道。SystemVerilog 侧的等待根本
+没有取消通道；C++ 侧的取消走调用任务自己的路径，不属于边沿本身。
+
 ## `Event`
 
 ```cpp
@@ -149,5 +157,5 @@ WEAVE_TEST(event_demo) {
 - [Lock](locks.md)：互斥与条件变量。
 - [Queue](queue.md)：队列原语建立在同一套事件机制上。
 - [SystemVerilog](sv.md)：跨语言边沿 `sv::Edge` / `weave_edge`，以及只在 SystemVerilog 侧使用的
-  `weave_pulse`。
+  `weave_notify`。
 - [概念：事件的三种形态](../concepts.md#事件有三种)。

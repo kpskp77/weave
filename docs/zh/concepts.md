@@ -114,7 +114,7 @@ SC_THREAD。任务是协作式的：任一 CPU 时刻只有一个任务在跑，
 | 原语 | 记住信号吗 | 用途 |
 |---|---|---|
 | `Event` | 记——**粘住标志**，置位后直到 `clear()` | “状态变真了”，一对多通知 |
-| `Pulse` | 不记——没有等待者时 fire 即丢失 | 纯边沿，如给循环打拍；只在 SystemVerilog 侧使用的 `weave_pulse` 与原生 `event` 同语义，另有有界等待 |
+| `Pulse` | 不记——没有等待者时 fire 即丢失 | 纯边沿，如给循环打拍；只在 SystemVerilog 侧使用、按对象持有的 `weave_notify` 与原生 `event` 同语义，另有有界等待 |
 | `sv::Edge` | 不记——同 SystemVerilog `event` | 与 testbench 按名字共享一条边沿 |
 
 `Event::set()` 对等待者用**边沿语义**：那一刻在等的人都算被唤醒，紧接着 `clear()` 也收不回。

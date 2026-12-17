@@ -28,6 +28,16 @@ are listed in `debug::snapshot().ownerless_waiters`. An ownerless wait cannot be
 of a handle share the same event object; `Event` and `Pulse` are not thread-safe and are meant for
 processes of one simulation.
 
+Multiple waiters on one `Event` or `Pulse` are independent. Cancelling one queued `wait()`
+affects only that waiter: it throws `CancelledError`, its registration is removed, and the other
+waiters stay queued until the next `set()` or `fire()`. One waiter's timeout expiring likewise
+does not release or cancel the others.
+
+This per-waiter isolation is a feature of the object-owned wait primitives. [`sv::Edge`](sv.md)
+does not have it: it is a cross-language bound event channel. Its SystemVerilog wait has no
+cancellation leg at all; on the C++ side cancellation belongs to the waiting task, not to the
+edge.
+
 ## `Event`
 
 ```cpp
@@ -159,5 +169,5 @@ A wait entered from inside an `import "DPI-C"` is still owned and cancellable fo
 - [Lock](locks.md) — mutual exclusion and condition variables.
 - [Queue](queue.md) — the queue primitives are built on the same event machinery.
 - [SystemVerilog](sv.md) — `sv::Edge` / `weave_edge`, the cross-language edge, and the
-  SystemVerilog-only `weave_pulse`.
+  SystemVerilog-only `weave_notify`.
 - [Concepts: events](../concepts.md#events-come-in-three-flavours).

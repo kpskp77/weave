@@ -56,11 +56,11 @@
 //   weave_wait.svh   weave_sv_wait_ — the only blocking primitive — and the root-done chain
 //   weave_fatal.svh  weave_sv_fatal_: the report that ends a run
 //   weave_run.svh    weave_run: the one entry point a testbench calls
-//   weave_edge.svh   class weave_edge  ┐
-//   weave_pulse.svh  class weave_pulse ┘ the public classes
+//   weave_edge.svh    class weave_edge   ┐
+//   weave_notify.svh  class weave_notify ┘ the public classes
 //
 // Public or private is spelled by the name: a testbench may use everything that does not end in an
-// underscore — weave_run, weave_edge, weave_pulse, weave_s/ms/us/ns/ps/fs, weave_now — and no such
+// underscore — weave_run, weave_edge, weave_notify, weave_s/ms/us/ns/ps/fs, weave_now — and no such
 // name carries the weave_sv_ prefix, which marks the DPI symbol table. Every other identifier
 // (package variable, function, task, class member) ends in one underscore and is weave's own
 // business, and so does the DPI symbol on *both* sides of the boundary: the C++ backend declares the
@@ -82,7 +82,7 @@ package weave_pkg;
   `include "weave_fatal.svh"
   `include "weave_run.svh"
   `include "weave_edge.svh"
-  `include "weave_pulse.svh"
+  `include "weave_notify.svh"
 
 endpackage : weave_pkg;
 

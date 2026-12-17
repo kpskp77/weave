@@ -104,18 +104,19 @@ module weave_tb;
   // done is fired by the consumer task above once its three bounds elapsed as intended.
   weave_edge unit_start;
   weave_edge unit_done;
-  // Caller-owned pulse probe (tests/sv_edge_semantics.cpp case10). C++ opens start, then answers
-  // every parked waiter with one fire; each step is self-checked here before it reports back.
-  weave_edge pulse_start;
-  weave_edge pulse_fire;
-  weave_edge pulse_parked;
-  weave_edge pulse_released;
+  // Caller-owned notification probe (tests/sv_edge_semantics.cpp case10). C++ opens start, then
+  // answers every parked waiter with one notify; each step is self-checked here before it reports.
+  weave_edge notify_start;
+  weave_edge notify_fire;
+  weave_edge notify_parked;
+  weave_edge notify_released;
 
   weave_ns_consumer u_ns_consumer ();
 
-  // close() is a function by design — a non-suspending context must be able to release a pulse — so
-  // this wrapper is the compile-time proof: turning close() back into a task breaks this line.
-  function void close_pulse(weave_pulse p);
+  // close() is a function by design — a non-suspending context must be able to release a
+  // notification — so this wrapper is the compile-time proof: turning close() back into a task
+  // breaks this line.
+  function void close_notify(weave_notify p);
     p.close();
   endfunction
 
@@ -131,10 +132,10 @@ module weave_tb;
     bounded_hit = new("bounded_hit");
     unit_start = new("unit_start");
     unit_done = new("unit_done");
-    pulse_start = new("pulse_start");
-    pulse_fire = new("pulse_fire");
-    pulse_parked = new("pulse_parked");
-    pulse_released = new("pulse_released");
+    notify_start = new("notify_start");
+    notify_fire = new("notify_fire");
+    notify_parked = new("notify_parked");
+    notify_released = new("notify_released");
     // Forked before the run starts, so the legs are registered in the first delta cycle the run
     // suspends in.
     fork
@@ -176,73 +177,74 @@ module weave_tb;
         unit_start.wait_edge();
         u_ns_consumer.bounded_probe(unit_done);
       end
-      // A SystemVerilog-only per-object pulse: a private event the caller owns, fires and destroys.
-      // Ordering is by event, never by delay — a waiter announces itself on pulse_parked and only
+      // A SystemVerilog-only per-object notification: a private event the caller owns, notifies on
+      // and destroys.
+      // Ordering is by event, never by delay — a waiter announces itself on notify_parked and only
       // then suspends, so C++ cannot answer before it is registered.
-      begin : pulse_probe
-        automatic weave_pulse p;
+      begin : notify_probe
+        automatic weave_notify p;
         automatic bit hit;
         automatic longint gen;
-        pulse_start.wait_edge();
+        notify_start.wait_edge();
         p = new();
-        // Nothing is latched: a bound nobody fires expires and the generation does not move on its
+        // Nothing is latched: a bound nobody notifies expires and the generation does not move on its
         // own — a level-triggered event would have left a flag here.
-        p.wait_pulse_for(weave_ns(1), hit);
-        if (hit) $fatal(1, "weave_pulse reported a hit that nobody fired");
-        if (p.generation() != 0) $fatal(1, "an unfired pulse moved its generation");
+        p.wait_notify_for(weave_ns(1), hit);
+        if (hit) $fatal(1, "weave_notify reported a hit that nobody notified");
+        if (p.generation() != 0) $fatal(1, "a notification nobody sent moved its generation");
         // A non-positive bound answers without suspending, and it is not a hit either.
-        p.wait_pulse_for(0, hit);
+        p.wait_notify_for(0, hit);
         if (hit) $fatal(1, "a zero bound must answer without suspending and without a hit");
-        // Release 1: an unbounded wait, released by a fire.
+        // Release 1: an unbounded wait, released by a notify.
         fork
           begin
             gen = p.generation();
-            pulse_parked.fire();
-            p.wait_pulse();
-            if (p.generation() != gen + 1) $fatal(1, "wait_pulse returned without a fire");
-            if (p.is_closed()) $fatal(1, "wait_pulse saw a closed pulse it did not close");
-            pulse_released.fire();
+            notify_parked.fire();
+            p.wait_notify();
+            if (p.generation() != gen + 1) $fatal(1, "wait_notify returned without a notify");
+            if (p.is_closed()) $fatal(1, "wait_notify saw a closed notification it did not close");
+            notify_released.fire();
           end
           begin
-            pulse_fire.wait_edge();
-            p.fire();
+            notify_fire.wait_edge();
+            p.notify();
           end
         join
-        // Release 2: the fire lands inside the bound, which is the one outcome a bound must report
+        // Release 2: the notify lands inside the bound, which is the one outcome a bound must report
         // as a hit.
         fork
           begin
-            pulse_parked.fire();
-            p.wait_pulse_for(weave_us(1), hit);
-            if (!hit) $fatal(1, "a pulse fire inside the bound was not a hit");
-            pulse_released.fire();
+            notify_parked.fire();
+            p.wait_notify_for(weave_us(1), hit);
+            if (!hit) $fatal(1, "a notify inside the bound was not a hit");
+            notify_released.fire();
           end
           begin
-            pulse_fire.wait_edge();
-            p.fire();
+            notify_fire.wait_edge();
+            p.notify();
           end
         join
         // Release 3: close() wakes the waiter and hands the event it owns to the last waiter out. It
         // never suspends, so it returns while the waiter is only scheduled: the closer's side does
-        // nothing after it, and every check runs on the waiter's side, ordered by pulse_released.
+        // nothing after it, and every check runs on the waiter's side, ordered by notify_released.
         fork
           begin
             gen = p.generation();
-            pulse_parked.fire();
-            p.wait_pulse_for(weave_us(1), hit);
+            notify_parked.fire();
+            p.wait_notify_for(weave_us(1), hit);
             if (!hit) $fatal(1, "a close must release a parked waiter as a hit");
             if (!p.is_closed()) $fatal(1, "a released waiter did not see the close");
-            // A close is not a fire: the generation counts fires, as in C++, and stays put.
-            if (p.generation() != gen) $fatal(1, "a close moved the fire count");
-            p.fire();  // Late fire: a no-op, never a write to a destroyed id
-            p.wait_pulse_for(weave_ns(1), hit);
-            if (hit) $fatal(1, "a closed pulse must answer without a hit");
+            // A close is not a notify: the generation counts notifications, as in C++, and stays put.
+            if (p.generation() != gen) $fatal(1, "a close moved the notification count");
+            p.notify();  // Late notify: a no-op, never a write to a destroyed id
+            p.wait_notify_for(weave_ns(1), hit);
+            if (hit) $fatal(1, "a closed notification must answer without a hit");
             p.close();  // Idempotent
-            pulse_released.fire();  // Everything above passed
+            notify_released.fire();  // Everything above passed
           end
           begin
-            pulse_fire.wait_edge();
-            close_pulse(p);  // From a function: close() must not need a task context
+            notify_fire.wait_edge();
+            close_notify(p);  // From a function: close() must not need a task context
           end
         join
       end
