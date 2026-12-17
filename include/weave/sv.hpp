@@ -1,10 +1,12 @@
 #pragma once
 
 // Named edges shared with SystemVerilog: one edge both languages fire and wait on, bound by name.
-// sv::Edge has the semantics of weave::Pulse — nothing is latched, so a fire() that happens before
-// the peer waits is lost, exactly like `->e` on a SystemVerilog event. Pulse is per object, while
-// sv::Edge is one event per name for the whole run. (A weave::Event latches and allocates a fresh
-// wake event per waiter, so it has no stable id to hand out.)
+// sv::Edge follows native SystemVerilog event (`->e` / `@e`) semantics more closely than
+// weave::Pulse: nothing is latched, so a fire() that happens before the peer waits is lost.
+// Unlike Pulse, sv::Edge is one named backend event shared by both languages for the whole run, not
+// a per-object primitive: it has no close(), no generation() counter, and no per-object lifecycle.
+// (A weave::Event latches and allocates a fresh wake event per waiter, so it has no stable id to
+// hand out.)
 //
 //   C++                                SystemVerilog (sv/weave_edge.svh, class weave_edge)
 //   sv::Edge e{"clk"}                  weave_edge e = new("clk")

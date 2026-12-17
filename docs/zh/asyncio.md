@@ -18,7 +18,7 @@ weave 的 API 语义**跟随 asyncio**。
 | `time_point` + `wait_until(tp)` | `loop.call_at` | `wait_until(now() + d)` ≡ `sleep(d)`；截止时间已过则不挂起，直接返回 |
 | `Event` | `asyncio.Event` | set/clear 竞态按边沿语义处理；标志一直保持（sticky） |
 | `Pulse` | — | 纯边沿（asyncio 没有对应设施，名字按 C++ 惯例取）：`fire()` 只唤醒此刻在场的等待者，不留标志；先 fire 后 wait **记不住**；`generation()` 供调用方核对是否漏了边沿；只在 SystemVerilog 侧使用的 `weave_notify` 与原生 `event` 同语义，另有有界等待 `wait_notify_for`、`generation` 和销毁私有事件的 `close`，没有 C++ 绑定 |
-| `sv::Edge` | — | 具名跨语言边沿（asyncio 没有对应设施，名字按 C++ 惯例取）：`sv::Edge e{"clk"}` 用名字把 C++ 与 SV 的 `weave_edge` 绑到同一个事件上，两种创建顺序都成立；`fire()`/`wait()` 与 `Pulse` 同语义（先 fire 后 wait 会丢失）；`bound()` 报告 testbench 是否认领了该名字（SystemC 后端恒为 false） |
+| `sv::Edge` | — | 具名跨语言边沿（asyncio 没有对应设施，名字按 C++ 惯例取）：`sv::Edge e{"clk"}` 用名字把 C++ 与 SV 的 `weave_edge` 绑到同一个事件上，两种创建顺序都成立；`fire()`/`wait()` 遵循 SystemVerilog 原生 `event` 语义（不锁存，先 fire 后 wait 会丢失）；边沿按名字共享并存活于整轮运行，不是按对象的 `Pulse`；`bound()` 报告 testbench 是否认领了该名字（SystemC 后端恒为 false） |
 | `Lock` | `asyncio.Lock` | FIFO 交接；`LockGuard` ≡ `async with lock` |
 | `Condition` | `asyncio.Condition` | Lock + `wait`/`notify`/`notify_all`；`wait()` 返回前会重新持有锁 |
 | `Semaphore` | `asyncio.Semaphore` | 计数信号量；`SemaphoreGuard` ≡ `async with semaphore` |

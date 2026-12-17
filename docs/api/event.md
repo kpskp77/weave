@@ -28,15 +28,38 @@ are listed in `debug::snapshot().ownerless_waiters`. An ownerless wait cannot be
 of a handle share the same event object; `Event` and `Pulse` are not thread-safe and are meant for
 processes of one simulation.
 
-Multiple waiters on one `Event` or `Pulse` are independent. Cancelling one queued `wait()`
-affects only that waiter: it throws `CancelledError`, its registration is removed, and the other
-waiters stay queued until the next `set()` or `fire()`. One waiter's timeout expiring likewise
-does not release or cancel the others.
+Multiple waiters on one `Event` or `Pulse` are independent. Cancelling one queued `wait()` ends
+only that wait: its task throws `CancelledError`, its registration and wake event are removed, and
+the other waiters stay queued until the next `set()` or `fire()`. One waiter's timeout expiring
+likewise does not release or cancel the others.
 
-This per-waiter isolation is a feature of the object-owned wait primitives. [`sv::Edge`](sv.md)
-does not have it: it is a cross-language bound event channel. Its SystemVerilog wait has no
-cancellation leg at all; on the C++ side cancellation belongs to the waiting task, not to the
-edge.
+Cancellation belongs to the waiting task, not to the event object. This holds for any weave wait
+inside a task, including a C++ `sv::Edge::wait`; a SystemVerilog-side wait has no task identity
+and therefore no cancellation leg.
+
+## Same-slot competition
+
+A **time slot** is the granularity at which the backend exposes simulation time: SystemVerilog
+keeps an event's `triggered` flag true for the whole slot, while SystemC scopes it to the current
+delta cycle. The legs of a wait cannot be ordered below that granule: a trigger, a timeout and a
+cancellation that arrive at the same simulation time collide. When two legs of one wait land in
+the same slot, the backend resolves the tie with a fixed precedence: cancellation first, then the
+event leg, then timeout. The wait reports only the winner.
+
+`Event` and `Pulse` isolate waits from stale triggers by giving each wait its own one-shot backend
+wake event. `set()` and `fire()` snapshot the wake ids registered at that instant and trigger only
+those ids; a waiter registered later gets a new id, and an old trigger has nothing to attach to.
+After waking, the waiter unlinks and destroys its id, so the backend's event-hit check can only
+see a trigger that hit this wait. This removes shared slot history, not the tie rule above: when
+this wait's own event trigger and its timeout land in the same slot, the event still wins and
+`wait(duration)` returns `true`; a cancellation in that slot still beats both and throws
+`CancelledError`.
+
+`sv::Edge` takes the other option: all waiters share one persistent backend event id, and the
+event-hit check reads that id's slot-sticky trigger flag. Its wake path is still per waiter, so a
+fire before the wait does not wake a later waiter, and the fixed precedence still applies; but the
+hit decision is scoped to the slot, not to one wait. See
+[SystemVerilog: edge semantics](sv.md#edge-semantics) for the boundary view.
 
 ## `Event`
 

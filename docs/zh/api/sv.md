@@ -13,12 +13,33 @@ SystemVerilog 侧接口。C++ 侧的 `sv::Edge` 与 SystemVerilog 侧的 `weave_
 变量、function、task、类成员都算在内，类成员另外还加 `local`。`weave_sv_*` 标记 DPI 符号表，
 表里的符号在边界两侧都是私有的。
 
-`sv::Edge` 和 `weave_edge` 与 [`Pulse`](event.md#pulse) 同语义：**不锁存**。对端还没开始等，
-`fire()` 就先发生了，这次 fire 就丢了，与 SystemVerilog 事件上的 `->e` 一样。`Pulse` 按对象分配，
-`sv::Edge` 和 `weave_edge` 则按名字共享同一个事件，整轮运行不变。（`Event` 会锁存，而且给每个等待者
-新分配唤醒事件，所以没有稳定 id 可以交给 testbench。）
+`sv::Edge` 与 `weave_edge` 的语义更接近 SystemVerilog 原生 `event`（`->e` / `@e`），而不是
+[`Pulse`](event.md#pulse)：**不锁存**，对端还没开始等时发生的 `fire()` 会丢失。边沿按名字共享：
+一个名字在整轮运行期间对应一个后端事件，两种语言看到的是同一个事件，它也不是按对象分配的等待
+原语。同名句柄指向同一条边沿；边沿不会销毁，没有 `close()`，没有 `generation()` 计数，也没有
+按对象的生命周期。（`Event` 会锁存，而且给每个等待者新分配唤醒事件，所以没有稳定 id 可以交给
+testbench。）
 
-`sv::Edge` 定位为跨语言绑定的事件通道，不是按对象持有的等待原语，因此不具备 [`Event` 与 `Pulse`](event.md) 那种多个等待者取消互不干扰的特性。`weave_notify` 虽然按对象持有，但只在 SystemVerilog 侧使用，没有任务身份，也没有取消通道。`wait_edge` 与 `wait_notify` 都不能取消；C++ 侧的取消属于调用任务，不属于边沿或通知。
+`sv::Edge` 定位为跨语言绑定的事件通道，不是按对象持有的等待原语：所有等待者共用边沿的
+同一个持久事件。C++ 侧的 `sv::Edge::wait` 随所属任务一起可取消。取消只影响该等待者，
+与 [`Event` 和 `Pulse`](event.md) 相同，因为取消属于调用任务，不属于原语。
+SystemVerilog 侧的等待没有取消通道。`weave_notify` 虽然按对象持有，但只在 SystemVerilog
+侧使用；它没有任务身份，也没有取消通道。SystemVerilog 侧的 `wait_edge` 与 `wait_notify`
+都不能取消。
+
+## 边沿语义
+
+`sv::Edge` 与 `weave_edge` 采用后端原生的槽级事件语义，没有采用
+[`Event` 和 `Pulse`](event.md#同槽竞争) 那套逐等待隔离。一个边沿只有一个持久后端事件 id，所有
+等待者共用它。等待开始前的 fire 仍然会丢。唤醒看的是 fire 那一刻后端里已登记的等待者，不是粘滞
+标志。等待者醒来后，事件命中检查读取这条共享事件的槽级 `triggered` 标志（SystemC 的
+`sc_event::triggered()`，SystemVerilog 的 `event.triggered`），所以命中判断只到槽这一级。同槽
+的取消压过 fire；同槽的 fire 与超时按命中返回。调用方分不清一个槽内的先后，也数不出触发次数。
+边沿没有逐等待的 generation 计数。需要核对漏掉的事件时，用
+[`Pulse::generation()`](event.md#pulse) 或 [`weave_notify::generation()`](#weave_notify)。
+
+这是为稳定的跨语言 id 付出的代价：一个名字整轮对应一个事件，两种语言都能对它 fire 和 wait，
+每次等待不必再分配事件。
 
 ## 速览
 
@@ -197,7 +218,7 @@ endclass
   也没东西可等）。
 - **`generation()`** 是通知计数，供调用方核对有没有漏掉一次通知：等待之间忙别的，比一下快照就
   知道。`hit` 由这个计数决定，不看等待状态：等待状态只在时间槽上留一个粘滞标志，分不清是这次
-  等待期间的通知还是更早一次留下的。
+  等待期间的通知还是更早一次留下的（见[同槽竞争](event.md#同槽竞争)）。
 - **`is_closed()`** 报告 `close()` 设下的状态。close 会释放等待，所以一次没有通知能解释的 `hit`
   就是 close。
 - **`close()`** 幂等，从不挂起。它设置关闭状态并释放此刻登记在册的等待者：这些人必须醒来才能看到

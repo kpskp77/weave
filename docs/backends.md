@@ -77,8 +77,9 @@ import.
 A `weave::Event` allocates a fresh wake event per waiter (that is what makes it safe for many
 waiters), so it has no stable id to show a testbench. `weave::sv::Edge` (include/weave/sv.hpp) is
 the stable-id counterpart: one name is one backend event for the whole run, and both languages fire
-and wait on it with `Pulse` semantics — nothing is latched, so a fire nobody waits for is lost,
-which is exactly what `->e` / `@e` do on a SystemVerilog `event`.
+and wait on it with native SystemVerilog `event` semantics — nothing is latched, so a fire nobody
+waits for is lost, exactly like `->e` / `@e`. Unlike `Pulse`, an edge is shared by name and
+persists for the whole run: it has no per-object lifecycle or generation counter.
 
 | C++ | SystemVerilog (`class weave_edge`) |
 |---|---|

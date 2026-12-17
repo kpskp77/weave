@@ -73,8 +73,9 @@ testbench 需要 `+incdir+<weave>/sv`，两个回归入口都会带上。
 
 `weave::Event` 给每个等待者新建一条唤醒事件，多等待者因此安全，代价是没有稳定 id 可以交给
 testbench。`weave::sv::Edge`（include/weave/sv.hpp）正是稳定 id 的那一半：一个名字在整个 run
-内就是一个后端事件，两种语言都能 fire、能 wait，语义与 `Pulse` 相同。边沿不锁存，没人等待时
-fire 就丢了，SystemVerilog `event` 上的 `->e` / `@e` 就是这个行为。
+内就是一个后端事件，两种语言都能 fire、能 wait，行为遵循 SystemVerilog 原生 `event` 语义：
+边沿不锁存，没人等待时 fire 就丢了，`->e` / `@e` 正是如此。与 `Pulse` 不同，边沿按名字共享并
+存活于整轮运行，没有按对象的生命周期，也没有 `generation()` 计数。
 
 | C++ | SystemVerilog（`class weave_edge`） |
 |---|---|

@@ -15,17 +15,37 @@ other identifier — package variable, function, task, class member — ends in 
 member is additionally `local`. `weave_sv_*` marks the DPI symbol table, private on both sides of
 the boundary.
 
-`sv::Edge` and `weave_edge` have [`Pulse`](event.md#pulse) semantics: **nothing is latched**.
-A `fire()` that happens before the peer waits is lost, exactly like `->e` on a SystemVerilog event.
-`Pulse` is per object, while `sv::Edge` and `weave_edge` bind one event per name for the whole
-run. (`Event` latches and allocates a fresh wake event per waiter, so it has no stable id to hand
-to a testbench.)
+`sv::Edge` and `weave_edge` follow the semantics of a native SystemVerilog `event` (`->e` / `@e`)
+more closely than those of [`Pulse`](event.md#pulse): **nothing is latched**, so a `fire()` that
+happens before the peer waits is lost. An edge is shared by name: one name is one backend event
+for the whole run, both languages see the same event, and it is not a per-object wait primitive.
+Every handle with the same name refers to that edge; it is never destroyed, and it has no
+`close()`, no `generation()` counter, and no per-object lifecycle. (`Event` latches and allocates a
+fresh wake event per waiter, so it has no stable id to hand to a testbench.)
 
-`sv::Edge` is a cross-language bound event channel, not an object-owned wait primitive, so it does
-not have the per-waiter cancellation isolation of [`Event` and `Pulse`](event.md). `weave_notify` is
-object-owned but SystemVerilog-only: it has no task identity and no cancellation channel either.
-Neither `wait_edge` nor `wait_notify` can be cancelled; C++ cancellation belongs to the waiting
-task, not to the edge or the notification.
+`sv::Edge` is a cross-language bound event channel, not an object-owned wait primitive: every
+waiter shares the edge's one persistent event. A C++ `sv::Edge::wait` is cancellable with its
+owning task, and cancellation affects only that waiter just as it does for [`Event` and
+`Pulse`](event.md), because cancellation belongs to the task rather than to the primitive. A
+SystemVerilog-side wait has no cancellation leg. `weave_notify` is object-owned but
+SystemVerilog-only: it has no task identity and no cancellation channel either. On the
+SystemVerilog side, neither `wait_edge` nor `wait_notify` can be cancelled.
+
+## Edge semantics
+
+`sv::Edge` and `weave_edge` use the backend's native slot-level event semantics instead of the
+per-wait isolation of [`Event` and `Pulse`](event.md#same-slot-competition). An edge has one
+persistent backend event id, shared by all waiters. A fire before a wait is still lost: waking
+depends on the waiters registered in the backend at fire time, not on the sticky flag. After a
+waiter wakes, the event-hit check reads that shared event's slot-sticky `triggered` flag
+(`sc_event::triggered()` in SystemC, `event.triggered` in SystemVerilog), so the hit decision is
+scoped to the slot. Cancellation beats a fire in the same slot; a fire and a timeout in the same
+slot return a hit. A caller cannot tell their order inside a slot or count fires. The edge has no
+per-wait generation counter; a caller that must reconcile missed events uses
+[`Pulse::generation()`](event.md#pulse) or [`weave_notify::generation()`](#weave_notify).
+
+This is the trade for the stable cross-language id: one name is one event for the whole run, both
+languages can fire and wait on it, and no per-wait event is allocated.
 
 ## At a glance
 
@@ -223,7 +243,7 @@ object can notify or wait on it. Each `weave_notify` owns a private id.
 - **`generation()`** is the notification count: a caller that was busy between two of its own waits
   compares a snapshot to find out whether it missed a notification. `hit` is decided by this count
   rather than by the wait status, because the status alone cannot tell a notification older than
-  the wait apart from a fresh one.
+  the wait apart from a fresh one (see [same-slot competition](event.md#same-slot-competition)).
 - **`is_closed()`** reports the state `close()` set; a close releases the wait, so a `hit` that no
   notification explains is a close.
 - **`close()`** is idempotent and never suspends: it releases the waiters it finds — they must wake
