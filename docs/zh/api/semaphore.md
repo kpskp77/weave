@@ -7,7 +7,7 @@
 `acquire()`，即没有对应获取的归还）会当场抛 `std::logic_error`；普通信号量则默默接受，让计数
 继续变大。两者的行为与 `asyncio.Semaphore`、`asyncio.BoundedSemaphore` 一一对应。
 
-## 概览
+## 速览
 
 | 符号 | 挂起 | 可取消 | 失败 |
 |---|---|---|---|
