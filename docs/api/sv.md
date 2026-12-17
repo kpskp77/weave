@@ -15,37 +15,31 @@ other identifier — package variable, function, task, class member — ends in 
 member is additionally `local`. `weave_sv_*` marks the DPI symbol table, private on both sides of
 the boundary.
 
-`sv::Edge` and `weave_edge` follow the semantics of a native SystemVerilog `event` (`->e` / `@e`)
-more closely than those of [`Pulse`](event.md#pulse): **nothing is latched**, so a `fire()` that
-happens before the peer waits is lost. An edge is shared by name: one name is one backend event
-for the whole run, both languages see the same event, and it is not a per-object wait primitive.
-Every handle with the same name refers to that edge; it is never destroyed, and it has no
-`close()`, no `generation()` counter, and no per-object lifecycle. (`Event` latches and allocates a
-fresh wake event per waiter, so it has no stable id to hand to a testbench.)
-
-`sv::Edge` is a cross-language bound event channel, not an object-owned wait primitive: every
-waiter shares the edge's one persistent event. A C++ `sv::Edge::wait` is cancellable with its
-owning task, and cancellation affects only that waiter just as it does for [`Event` and
-`Pulse`](event.md), because cancellation belongs to the task rather than to the primitive. A
-SystemVerilog-side wait has no cancellation leg. `weave_notify` is object-owned but
-SystemVerilog-only: it has no task identity and no cancellation channel either. On the
-SystemVerilog side, neither `wait_edge` nor `wait_notify` can be cancelled.
+`sv::Edge` and `weave_edge` are the cross-language binding: one name is one backend event for the
+whole run, either language can fire and wait on it, and every handle with the same name refers to
+that edge. The edge is never destroyed, and it has no `close()` or per-object lifecycle.
+`weave_notify` is SystemVerilog-only and object-owned: it has no C++ handle and no name binding.
 
 ## Edge semantics
 
-`sv::Edge` and `weave_edge` use the backend's native slot-level event semantics instead of the
-per-wait isolation of [`Event` and `Pulse`](event.md#same-slot-competition). An edge has one
-persistent backend event id, shared by all waiters. A fire before a wait is still lost: waking
-depends on the waiters registered in the backend at fire time, not on the sticky flag. After a
-waiter wakes, the event-hit check reads that shared event's slot-sticky `triggered` flag
-(`sc_event::triggered()` in SystemC, `event.triggered` in SystemVerilog), so the hit decision is
-scoped to the slot. Cancellation beats a fire in the same slot; a fire and a timeout in the same
-slot return a hit. A caller cannot tell their order inside a slot or count fires. The edge has no
-per-wait generation counter; a caller that must reconcile missed events uses
-[`Pulse::generation()`](event.md#pulse) or [`weave_notify::generation()`](#weave_notify).
+An edge follows the semantics of a native SystemVerilog `event` (`->e` / `@e`) rather than the
+per-wait isolation of [`Event` and `Pulse`](event.md#same-slot-competition). **Nothing is latched**,
+so a `fire()` that happens before the peer waits is lost. Waking depends on the waiters registered
+in the backend at fire time, not on a sticky flag. After a waiter wakes, the event-hit check reads
+the shared event's slot-sticky `triggered` flag (`sc_event::triggered()` in SystemC, `event.triggered`
+in SystemVerilog), so the hit decision is scoped to the slot. Cancellation beats a fire in the same
+slot; a fire and a timeout in the same slot return a hit. A caller cannot tell their order inside a
+slot or count fires.
 
-This is the trade for the stable cross-language id: one name is one event for the whole run, both
-languages can fire and wait on it, and no per-wait event is allocated.
+`sv::Edge` is a cross-language bound event channel, not an object-owned wait primitive: every
+waiter shares the edge's one persistent event. A C++ `sv::Edge::wait` is cancellable with its
+owning task, and cancellation affects only that waiter, because cancellation belongs to the task
+rather than to the primitive. A SystemVerilog-side wait has no cancellation leg; `weave_notify` has
+no task identity either, so neither `wait_edge` nor `wait_notify` can be cancelled.
+
+The edge has no per-wait generation counter; a caller that must reconcile missed events uses
+[`Pulse::generation()`](event.md#pulse) or [`weave_notify::generation()`](#weave_notify). This is
+the trade for the stable cross-language id: no per-wait event is allocated.
 
 ## At a glance
 
@@ -72,9 +66,9 @@ SystemVerilog-only symbols:
 | `p.is_closed()` | no | — | — |
 | `p.close()` | no | — | idempotent |
 
-No SV-side wait is cancellable: a testbench process has no weave task identity to cancel, so a
-bound (`wait_edge_for`, `wait_notify_for`) is the only way out of a wait nobody notifies. The same
-wait reached from a C++ task is cancellable — that column describes the C++ caller.
+The cancellable column describes the C++ caller. A testbench process has no weave task identity to
+cancel, so a bound (`wait_edge_for`, `wait_notify_for`) is the only way out of a wait nobody
+notifies.
 
 ## C++ side
 
@@ -258,9 +252,8 @@ the language boundary and both sides must agree on *which* event they mean.
 
 ## Binding and lifetime
 
-The name is the binding: one name is one backend event for the whole run, whichever side creates it
-first. C++ registers the id in the constructor; SystemVerilog asks for it by name and publishes its
-own when C++ was not there yet.
+C++ registers the id in the constructor; SystemVerilog asks for it by name and publishes its own
+when C++ was not there yet, whichever side creates the event first.
 
 Nothing is destroyed. The lifetime is the run's, so the "no waiter may outlive its event" discipline
 of a raw handle does not apply here, and `bound()` is the only probe: never destroy a name-table
@@ -283,8 +276,7 @@ forever. The testbench must construct its `weave_edge` before the C++ side fires
 process that creates its `weave_edge` later must wait until the C++ side is parked in `wait()`,
 ordered by an event or another `sv::Edge` / `weave_edge`.
 
-There is no `wait` without a bound for a testbench process, and no task identity to cancel it — so
-every SV-side wait that can be abandoned uses a bounded form: `wait_edge_for` on `weave_edge`,
+Every SV-side wait that can be abandoned uses a bounded form: `wait_edge_for` on `weave_edge`,
 `wait_notify_for` on `weave_notify`.
 
 ## Example: C++ fires, SystemVerilog waits
