@@ -25,7 +25,7 @@ features:
   - title: 取消是协作式的
     details: CancelledError 在下一个 weave 内阻塞点注入。不抢占，也不会在调用半途杀掉任务。
   - title: 只计仿真时间，不看系统时间
-    details: 时长是 int64 飞秒，时钟永不倒退。超时走内核自己的定时服务。
+    details: 时长是 int64 飞秒，仿真时间永不倒退。超时走内核自己的定时服务。
   - title: 两套后端，一套 API
     details: SVDPI 对接任意 IEEE 1800 仿真器，SystemC 也行；后端在构建时选定，公共头从不因此分支。
 ---

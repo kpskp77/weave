@@ -30,7 +30,7 @@ orchestration surface on one side, the hardware semantics on the other.
 - **No coroutine syntax.** The combinators are ordinary blocking calls, not awaitables; nothing
   returns a future, and `gather`'s default form returns nothing.
 - **No `async with barrier`.** A guard cannot hand `wait()`'s index back to the body.
-- **Simulation time only.** `now()`/`sleep()` speak simulation time; wall-clock time is the
+- **Simulation time only.** `now()`/`sleep()` speak simulation time; host wall time is the
   simulator's business. The duration ceiling is ≈ 2.56 h of simulation time (int64 femtoseconds).
 - **Single consumer for `as_completed`.** Concurrent `next()` calls from several tasks are not
   supported.

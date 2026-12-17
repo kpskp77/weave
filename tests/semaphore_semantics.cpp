@@ -4,7 +4,7 @@
 // (including not losing the permit when cancellation and release share a slot), BoundedSemaphore's
 // bound check (including not misjudging the handoff return path), handle copies sharing state, and
 // the guard releasing on scope exit and on cancellation unwinding.
-// Synchronisation is fully event-driven (pure delta cycles) and does not depend on a real clock.
+// Synchronisation is fully event-driven (pure delta cycles) and does not depend on host wall time.
 // Each case prints [PASS]/[FAIL] through run_case, and report summarises at the end (see
 // case_runner.hpp); it shares the assertion bodies with the other *_semantics.cpp files and is
 // regressed by both the weave_smoke_sc and weave_smoke_svdpi backends.

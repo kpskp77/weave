@@ -5,7 +5,7 @@
 `Event` is a **sticky** flag: `set()` latches it, every waiter returns, and it stays set until
 `clear()`. `Pulse` is a **pure edge**: `fire()` releases exactly the waiters present at that instant
 and stores nothing. Use `Event` when the wait is about a condition ("the reset has been released"),
-and `Pulse` when it is about an occurrence ("a clock edge happened").
+and `Pulse` when it is about an occurrence ("an RTL clock edge happened").
 
 ## At a glance
 
@@ -96,15 +96,15 @@ is the intended semantics, not a bug, and it is why the ordering rule below matt
 - `generation()` returns the number of `fire()` calls so far. It is monotonic and never reset. It is
   a diagnostic aid: a waiter can record the generation before queueing and verify afterwards that at
   least one fire happened. Do not use it for arithmetic that assumes no wrap; a `uint64_t` count is
-  not a clock.
+  not simulation time.
 
 Because `Pulse` loses fires, a consumer must be parked before the producer fires. Order the two
 sides with an `Event` (the producer sets "consumer ready") or a preceding blocking point, never with
 a `#delay` assumption.
 
 `Pulse` is the right primitive for a hardware-style notification: an interrupt line, a valid strobe,
-a clock edge forwarded from SV. `Event` is the right primitive when a late waiter must still see
-that the condition happened.
+an RTL clock edge forwarded from SV. `Event` is the right primitive when a late waiter must still
+see that the condition happened.
 
 ## Example
 

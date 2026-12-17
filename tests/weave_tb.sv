@@ -22,9 +22,9 @@ endmodule
 // CALLER's unit (SystemVerilog converts nothing), so a duration written as a time literal here
 // would reach the 1ps backend 1000x short. Durations are femtoseconds instead — weave_ns/weave_ps
 // build them from any scope — and this task proves it by measuring the elapsed time against the
-// package clock, plus the fs↔tick conversion itself. The clock queries are checked here too: `1s`
-// and `$time` are evaluated inside the package, so neither `weave_sv_ticks_per_sec_` nor
-// `weave_sv_now_ticks_` inherits this scope's unit.
+// package's simulation time, plus the fs↔tick conversion itself. The `now()` queries are checked
+// here too: `1s` and `$time` are evaluated inside the package, so neither
+// `weave_sv_ticks_per_sec_` nor `weave_sv_now_ticks_` inherits this scope's unit.
 module weave_ns_consumer;
   timeunit 1ns; timeprecision 1ps;
   import weave_pkg::*;
@@ -35,7 +35,7 @@ module weave_ns_consumer;
     automatic longint t0;
     automatic longint elapsed;
     automatic longint expected;
-    automatic longint raw_t0 = longint'($time);  // This scope's own clock, in ns
+    automatic longint raw_t0 = longint'($time);  // This scope's own time, in ns
     // The base is the package's, not the caller's: 10^12 ticks per second means picosecond ticks
     // whatever timeunit this scope declared. Read here, from a 1ns scope, it must not shrink. The
     // literal is sized on purpose — an unsized decimal is 32-bit in VCS and truncates 10^12 to a
@@ -57,16 +57,16 @@ module weave_ns_consumer;
     idle.wait_edge_for(weave_ns(10), hit);  // 10ns, from a scope that counts in ns
     if (hit) $fatal(1, "weave_ns(10): a bound nobody fired must report no hit");
     if (weave_now() - t0 != weave_ns(10))
-      $fatal(1, "the clock advanced %0d fs over a 10ns bound", weave_now() - t0);
+      $fatal(1, "simulation time advanced %0d fs over a 10ns bound", weave_now() - t0);
     // The contrast that makes the two checks above meaningful: this module's own $time counts the
     // same interval in ns, a thousandth of the package's tick count.
     if (longint'($time) - raw_t0 != 10)
-      $fatal(1, "the local clock advanced %0d ns over a 10ns bound", longint'($time) - raw_t0);
+      $fatal(1, "the local $time advanced %0d ns over a 10ns bound", longint'($time) - raw_t0);
     idle.wait_edge_for(weave_ps(500), hit);  // 500 ps: finer than this scope can write at all
     if (hit) $fatal(1, "weave_ps(500): a bound nobody fired must report no hit");
     // A sub-tick duration is legal and waits one tick, exactly like C++ sleep(1_fs) on a 1 ps
     // backend; a bare integer here would be femtoseconds, not this scope's units.
-    idle.wait_edge_for(1, hit);  // 1 fs → one tick, i.e. 1000 fs on the clock
+    idle.wait_edge_for(1, hit);  // 1 fs → one tick, i.e. 1000 fs of simulation time
     if (hit) $fatal(1, "a 1 fs bound must report no hit");
     elapsed = weave_now() - t0;
     expected = weave_ns(10) + weave_ps(500) + weave_sv_from_ticks_(1);

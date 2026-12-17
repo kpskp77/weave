@@ -4,7 +4,7 @@
 // same-slot "already woken" race where the item/slot must not strand but be re-woken to the next
 // waiter), the join/task_done accounting (including its misuse checks), and handle copies sharing
 // the same queue.
-// Synchronisation is fully event-driven (pure delta cycles) and does not depend on a real clock.
+// Synchronisation is fully event-driven (pure delta cycles) and does not depend on host wall time.
 // Each case prints [PASS]/[FAIL] through run_case, and report summarises at the end (see
 // case_runner.hpp); it shares the assertion bodies with the other *_semantics.cpp files and is
 // regressed by both the weave_smoke_sc and weave_smoke_svdpi backends.

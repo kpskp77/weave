@@ -1,6 +1,6 @@
 // Weave C++ bookkeeping self-check: verifies TaskGroup's asyncio.TaskGroup semantics on a real
 // SystemC kernel (weave_smoke_sc). Synchronisation is fully event-driven (pure delta cycles) and
-// does not depend on a real clock.
+// does not depend on host wall time.
 // Each case prints [PASS]/[FAIL] through run_case, and report summarises at the end (see
 // case_runner.hpp).
 

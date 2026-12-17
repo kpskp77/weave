@@ -1,6 +1,6 @@
 // Wait-graph diagnostics: walk the task bookkeeping and report who is blocked where, for how long.
-// Backend-agnostic — the elapsed time comes from the simulation clock (now()), never from a wall
-// clock: simulation time is virtual, and in SVDPI a wall clock has no relation to it at all.
+// Backend-agnostic — the elapsed time comes from simulation time (now()), never from host wall
+// time: simulation time is virtual, and in SVDPI host wall time has no relation to it at all.
 //
 // dump() reports through simlog ("weave.debug", info) instead of stderr: the lines are about
 // simulation state, so they carry the same sim-time stamp as the rest of the trace and obey the
@@ -32,14 +32,14 @@ Snapshot snapshot() {
     w.task_id = id;
     w.task_name = r.name;
     w.ev_id = r.wait_ev;
-    // Negative elapsed is a clock quirk, not a fact about the wait: report "just started" instead
-    // of a negative duration.
+    // Negative elapsed is a time-query quirk, not a fact about the wait: report "just started"
+    // instead of a negative duration.
     w.blocked_for = std::max(duration{}, at - r.wait_since);
     snap.waiters.push_back(std::move(w));
   }
   // Non-task waiters: no TaskRecord, so they are collected separately rather than given a
   // fabricated task id. A wait registered before now() was read may look one tick old — the
-  // max(0, ...) clamp covers that (and a clock quirk), the same way it does for tasks.
+  // max(0, ...) clamp covers that (and a time-query quirk), the same way it does for tasks.
   for (const detail::OwnerlessWait& ow : detail::g_ownerless_waits) {
     OwnerlessWaiter w;
     w.primitive = ow.primitive != nullptr ? ow.primitive : "ownerless wait";

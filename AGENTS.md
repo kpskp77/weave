@@ -121,7 +121,7 @@ just example-all  # example regression, both backends
 - int64 femtoseconds. `to_ticks` rounds up; non-positive durations clamp to 0 ticks.
 - Out-of-range literals are compile errors. Runtime `+ - * /` overflow and division by zero throw.
   Nothing wraps.
-- The clock is clamped monotonically non-decreasing.
+- Simulation time (`now()`) is clamped monotonically non-decreasing.
 - `wait_until` returns without suspending for an expired deadline.
 - `now()` saturates when a backend reports `ticks_per_sec() == 0`.
 - `ticks_per_sec()` is queried once and cached; conversions use `__int128`.

@@ -71,7 +71,7 @@ can produce.
 - **No thread safety.** The model has one active simulation process per instant; primitives need
   no internal mutex and are not meant to be touched from OS threads.
 - **Simulation time only.** Deadlines, timeouts and `debug::snapshot` ages are simulation time, never
-  wall clock.
+  host wall time.
 - **State is published before a suspension.** Once a call suspends, another task may run and inspect
   everything the caller has written. Leave shared state consistent before the call.
 - **C++17 is the floor.** No public header requires a C++20 feature.

@@ -1,6 +1,6 @@
 // Time conversion: femtoseconds → backend ticks (rounded up, guaranteeing at least the requested
 // duration; non-positive durations stay at 0 ticks) and the backend→femtosecond direction of the
-// clock query. The tick rate comes from the port contract and is backend-agnostic.
+// time query. The tick rate comes from the port contract and is backend-agnostic.
 
 #include <cstdint>
 #include <weave/time.hpp>
@@ -33,7 +33,7 @@ duration from_ticks(std::int64_t ticks) noexcept {
     // for a far-future time point, and the intermediate must not wrap.
     constexpr __int128 kFsPerSec = static_cast<__int128>(1000000000000000LL);
     __int128 fs = static_cast<__int128>(ticks) * kFsPerSec / tps;
-    if (fs > INT64_MAX) return duration(INT64_MAX);  // saturate, never throw from a clock query
+    if (fs > INT64_MAX) return duration(INT64_MAX);  // saturate, never throw from a time query
     if (fs < INT64_MIN) return duration(INT64_MIN);
     return duration(static_cast<std::int64_t>(fs));
   } catch (...) {
@@ -45,9 +45,9 @@ duration from_ticks(std::int64_t ticks) noexcept {
 
 time_point now() noexcept {
   // Monotonic clamp: the contract only promises a query, not a perfectly monotonic one, and every
-  // consumer of the clock (deadline arithmetic, elapsed-time measurement) would misbehave on a
-  // value going backwards. A backend that fails the query leaves the clock frozen at the last
-  // value it reported.
+  // consumer of `now()` (deadline arithmetic, elapsed-time measurement) would misbehave on a
+  // value going backwards. A backend that fails the query leaves the returned time frozen at the
+  // last value it reported.
   static std::int64_t last = 0;
   try {
     const std::int64_t v = port::now_ticks();

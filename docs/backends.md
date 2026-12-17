@@ -52,7 +52,7 @@ in its own guarded fragment next to it:
 | `sv/weave_dpi.svh` | every import and export, i.e. the whole symbol table of the boundary |
 | `sv/weave_task.svh` | process → task identity, `weave_sv_spawn_` |
 | `sv/weave_event.svh` | event table, waiter registry, trigger / create / destroy |
-| `sv/weave_time.svh` | femtosecond durations, fs↔tick conversion, the clock |
+| `sv/weave_time.svh` | femtosecond durations, fs↔tick conversion, `weave_now()` |
 | `sv/weave_timer.svh` | deadline heap and the persistent timer service (the only `#delay`) |
 | `sv/weave_wait.svh` | `weave_sv_wait_`, the only blocking primitive, and the root-done chain |
 | `sv/weave_fatal.svh` | `weave_sv_fatal_`, the report that ends a run |
@@ -102,7 +102,7 @@ speaks the same unit as the C++ `duration` — a signed int64 count of femtoseco
 `weave_us` / `weave_ms` / `weave_s` build one from any scope: `10_ns` on the C++ side is
 `weave_ns(10)` here. The two units meet in exactly one place: `weave_sv_to_ticks_` (round up, a
 non-positive duration → 0 ticks) and `weave_sv_from_ticks_` (saturate at the int64 ends), which mirror
-`detail::to_ticks` / `detail::from_ticks`. `weave_now()` reports the clock in the same unit, so
+`detail::to_ticks` / `detail::from_ticks`. `weave_now()` reports simulation time in the same unit, so
 `weave_now() + weave_ns(10)` is a deadline and a difference of two is a duration. Everything
 below the DPI boundary — the `weave_sv_*` imports, the timer service — still counts ticks, and an
 out-of-range duration ends the run instead of wrapping, the verdict an out-of-range C++ literal gets

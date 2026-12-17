@@ -194,11 +194,11 @@ duration operator/(duration, T) = delete;
 // exist: consecutive statements between two blocking points observe the same `now()` (the
 // simulators' own time does not advance either until someone suspends).
 //
-// Reading the clock is one of the port's two non-suspending queries (port::now_ticks, alongside
-// owner_task). Every deadline-bearing primitive above the core (periodic scheduling, timeout
-// diagnostics, deadline arithmetic) is built on it, which is why it belongs to the port contract
-// even though nothing suspends. The tick count itself stays below this header: its unit is the
-// backend's (port::ticks_per_sec, not part of the public contract), so a raw number would be
+// Reading simulation time is one of the port's two non-suspending queries (port::now_ticks,
+// alongside owner_task). Every deadline-bearing primitive above the core (periodic scheduling,
+// timeout diagnostics, deadline arithmetic) is built on it, which is why it belongs to the port
+// contract even though nothing suspends. The tick count itself stays below this header: its unit is
+// the backend's (port::ticks_per_sec, not part of the public contract), so a raw number would be
 // unusable here — it could neither be converted to a duration nor compared with anything the
 // public API accepts.
 
@@ -259,7 +259,7 @@ constexpr bool operator>=(time_point lhs, time_point rhs) {
   return !(lhs < rhs);
 }
 
-// Current simulation time. Saturates at INT64_MAX instead of throwing — this is a clock query, not
+// Current simulation time. Saturates at INT64_MAX instead of throwing — this is a time query, not
 // arithmetic on caller-supplied values. Never decreases: a backend query failure is frozen at the
 // last observed value (0 before the first successful query), so callers may rely on monotonicity.
 // Never suspends, so it is callable from any context.

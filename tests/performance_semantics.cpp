@@ -1,14 +1,14 @@
 // Performance regression self-check: exercises the three workloads that used to be quadratic in the
 // SVDPI backend — (1) the timer service's per-wake deadline rescan, (2) the level-sensitive wait
 // whose registration re-evaluated every prior waiter, and (3) the full-registry trigger walk — each
-// under a wall-clock budget.
+// under a host wall-time budget.
 //
-// Wall-clock is used only as a *budget*, never for synchronisation: each case is fully event-driven
-// (a counter + Event rendezvous, then set()/wait()), so ordering never rests on timing. The budgets
-// sit ~10x above the fixed backend's measured cost (VCS O-2018.09-SP2: 0.42 / 0.34 / 0.15 s) and
-// ~an order of magnitude below the quadratic forms they guard against (58.7 / 47.7 / 10.7 s), so a
-// regression fails loudly instead of silently slowing the suite down (or pegging the simulator at
-// $time == 0). The measured time is printed for diagnosis.
+// Host wall time is used only as a *budget*, never for synchronisation: each case is fully
+// event-driven (a counter + Event rendezvous, then set()/wait()), so ordering never rests on
+// timing. The budgets sit ~10x above the fixed backend's measured cost (VCS O-2018.09-SP2: 0.42 /
+// 0.34 / 0.15 s) and ~an order of magnitude below the quadratic forms they guard against (58.7
+// / 47.7 / 10.7 s), so a regression fails loudly instead of silently slowing the suite down (or
+// pegging the simulator at $time == 0). The measured time is printed for diagnosis.
 
 #include <chrono>
 #include <stdexcept>

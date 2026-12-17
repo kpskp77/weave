@@ -421,11 +421,11 @@ Internally int64 femtoseconds (10⁻¹⁵ s, matching SV's maximum precision); v
 `ticks_per_sec()` when submitted to the backend — guaranteeing "sleep at least this long" rather
 than possibly too short. `now()` goes the other way: it asks the backend for its current tick count
 (`port::now_ticks`, one of the contract's two non-suspending queries) and converts with the same tick
-rate, so `wait_until(now() + d)` and `sleep(d)` land on the same tick. Reading the clock never
-advances it (a simulator does not move between two blocking points) and the core clamps the value
+rate, so `wait_until(now() + d)` and `sleep(d)` land on the same tick. Reading `now()` never
+advances simulation time (a simulator does not move between two blocking points), and the core clamps the value
 monotonically: a caller measuring an idle interval cannot observe time going backwards. `sleep(0_fs)` clamps to 0 ticks, which still passes through the single
-blocking point: the caller really suspends and hands the scheduling step over, while the simulated
-clock does not advance (≡ `asyncio.sleep(0)`). The zero-tick wait is not a no-op that skips the
+blocking point: the caller really suspends and hands the scheduling step over, while simulation time
+does not advance (≡ `asyncio.sleep(0)`). The zero-tick wait is not a no-op that skips the
 port — a sleep that returns without suspending would defeat every pure-yield loop.
 
 **Arithmetic**: `duration` supports `+ - * /` (including `k * d`, `d * k`, `d += …` and other

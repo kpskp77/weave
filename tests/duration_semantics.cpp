@@ -4,7 +4,7 @@
 // The first six cases are pure value arithmetic; the last two use event passing to confirm that a
 // computed delay is really carried by the backend (no deadlock, not mistaken for "no timeout leg"),
 // while synchronisation stays fully event-driven. Cases 9-12 cover absolute time (time_point
-// arithmetic, the now clock query and wait_until).
+// arithmetic, the now time query and wait_until).
 // Each case prints [PASS]/[FAIL] through run_case, and report summarises at the end (see
 // case_runner.hpp).
 
@@ -195,20 +195,20 @@ WEAVE_TEST(duration_semantics) {
       throw std::logic_error("case9: default time_point must be the epoch");
   });
 
-  // case 10: the clock query (now) — non-decreasing, consistent with sleep: a suspension advances
-  // it by at least the requested delay and by at most one rounding-up tick
+  // case 10: the time query (`now()`) — non-decreasing, consistent with sleep: a suspension
+  // advances it by at least the requested delay and by at most one rounding-up tick
   run_case(__func__, "case10", [&] {
     const time_point t0 = now();
-    if (now() < t0) throw std::logic_error("case10: the clock must not go backwards");
+    if (now() < t0) throw std::logic_error("case10: simulation time must not go backwards");
 
     sleep(3_ns);
     const time_point t1 = now();
     if (t1 - t0 < 3_ns)
-      throw std::logic_error("case10: sleep must advance the clock by at least the delay");
+      throw std::logic_error("case10: sleep must advance simulation time by at least the delay");
     if (t1 - t0 > 3_ns + 1_ps)
       throw std::logic_error("case10: sleep must not overshoot by more than one tick");
 
-    // A sub-tick delay is rounded up, never dropped: the clock advances by one tick at most.
+    // A sub-tick delay is rounded up, never dropped: simulation time advances by one tick at most.
     const time_point before = now();
     sleep(1_fs);
     const duration step = now() - before;
@@ -233,7 +233,7 @@ WEAVE_TEST(duration_semantics) {
   });
 
   // case 12: wait_until on a future deadline really suspends until backend time reaches it (the
-  // clock never lands before the deadline: the fs→tick conversion rounds up)
+  // simulation time never lands before the deadline: the fs→tick conversion rounds up)
   run_case(__func__, "case12", [&] {
     const time_point deadline = now() + 2_ns;
     wait_until(deadline);

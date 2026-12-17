@@ -3,8 +3,8 @@
 **头文件：** `<weave/time.hpp>`
 
 weave 的仿真时间一律用有符号 64 位整数计**飞秒**。`duration` 是一段跨度，`time_point` 是距
-仿真起点（`t = 0`）的绝对时刻，`now()` 读取后端时钟。API 里所有截止时间和超时都用这两个类型
-表达，延迟跨过接口时不会变成单位不明的裸整数。
+仿真起点（`t = 0`）的绝对时刻，`now()` 读取后端 tick，换算成仿真时间。API 里所有截止时间和
+超时都用这两个类型表达，延迟跨过接口时不会变成单位不明的裸整数。
 
 ## 概览
 
@@ -20,7 +20,7 @@ weave 的仿真时间一律用有符号 64 位整数计**飞秒**。`duration` �
 | `time_point::time_since_epoch()` | 否 | — | — |
 | `now()` | 否 | — | 不抛异常 |
 
-本页只讲时间值和时钟。挂起调用分属 [Tasks](task.md)（`sleep`、`wait_until`）和
+本页只讲时间值和 `now()`。挂起调用分属 [Tasks](task.md)（`sleep`、`wait_until`）和
 [Combinators](sync.md)（带界的等待）两页。
 
 ## `duration`
@@ -126,13 +126,13 @@ constexpr bool operator==(time_point, time_point);  // 以及 != < > <= >=
 time_point now() noexcept;
 ```
 
-按后端 tick 读时钟，两个随附后端都是 1 ps。时钟钳制为**单调不减**：后端查询失败，时钟冻在
-上一次观测值（首次成功前为 `0`）；结果超过 `INT64_MAX`，就饱和到该值。`now()` 不抛异常也不
-挂起，任何上下文都能调用，诊断代码和完成回调也一样。
+`now()` 读取后端 tick（两个随附后端都是 1 ps），换算成仿真时间。返回值钳制为**单调不减**：
+后端查询失败时停在上一次观测值（首次成功前为 `0`）；结果超过 `INT64_MAX`，就饱和到该值。
+`now()` 不抛异常也不挂起，任何上下文都能调用，诊断代码和完成回调也一样。
 
 分辨率就是后端 tick。当前进程运行期间仿真时间不前进，所以同一个进程在两次 weave 内等待之间的连续
-语句读到同一个 `now()`。在 `sleep` 两侧各读一次，读到的是流逝的 tick 时间，不是宿主花掉的
-墙上时间。
+语句读到同一个 `now()`。在 `sleep` 两侧各读一次 `now()`，读到的是流逝的仿真时间，不是
+宿主机花掉的墙上时间。
 
 ## 示例
 
@@ -156,7 +156,7 @@ WEAVE_TEST(time_demo) {
     throw std::logic_error("time_demo: deadline arithmetic drifted");
   }
   if (now() < start) {
-    throw std::logic_error("time_demo: clock moved backwards");
+    throw std::logic_error("time_demo: simulation time moved backwards");
   }
 }
 ```

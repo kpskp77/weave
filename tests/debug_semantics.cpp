@@ -68,8 +68,8 @@ WEAVE_TEST(debug_semantics) {
       throw std::logic_error("case1: a terminal task must leave the live list");
   });
 
-  // case 2: the age of a wait is simulation time — it advances with the simulation clock, not with
-  // a wall clock, while the task stays parked
+  // case 2: the age of a wait is simulation time — it advances with simulation time, not with
+  // host wall time, while the task stays parked
   run_case(__func__, "case2", [&] {
     Event gate, parked;
     auto t = create_task("aged_waiter", [&] {

@@ -50,7 +50,7 @@ DPI 边界由两半组成：`src/backend/svdpi.cpp`，以及 `sv/weave_dpi.svh`�
 | `sv/weave_dpi.svh` | 全部 import 与 export，也就是边界上的整张符号表 |
 | `sv/weave_task.svh` | 进程 → 任务的归属，`weave_sv_spawn_` |
 | `sv/weave_event.svh` | 事件表、等待者注册表、trigger / create / destroy |
-| `sv/weave_time.svh` | 飞秒时长、fs↔tick 换算、时钟 |
+| `sv/weave_time.svh` | 飞秒时长、fs↔tick 换算、`weave_now()` |
 | `sv/weave_timer.svh` | 截止时间小顶堆与常驻定时器服务（唯一的 `#delay`） |
 | `sv/weave_wait.svh` | `weave_sv_wait_`（唯一的阻塞原语）与 root-done 等待链 |
 | `sv/weave_fatal.svh` | `weave_sv_fatal_`，终止本次运行的报告 |
@@ -95,7 +95,7 @@ fire 就丢了，SystemVerilog `event` 上的 `->e` / `@e` 就是这个行为。
 用同一个单位——有符号 int64 飞秒；`weave_ns` / `weave_us` / `weave_ms` / `weave_s` 在任何作用域
 里都能按它造一个时长：C++ 侧写 `10_ns`，这边写 `weave_ns(10)`。两种单位只在一处相遇：
 `weave_sv_to_ticks_` 上取整，非正时长给 0 tick；`weave_sv_from_ticks_` 在 int64 两端饱和。二者
-与 `detail::to_ticks` / `detail::from_ticks` 逐条对应。`weave_now()` 用同一单位报时钟，于是
+与 `detail::to_ticks` / `detail::from_ticks` 逐条对应。`weave_now()` 用同一单位报告仿真时间，于是
 `weave_now() + weave_ns(10)` 是一个期限，两个相减是一段时长。DPI 边界以下仍然以 tick 计数：
 `weave_sv_*` 这组 import 如此，定时器服务也如此。超出范围的时长直接结束 run，不会回绕；C++
 字面量超范围在编译期报错，两者是同一个裁决。

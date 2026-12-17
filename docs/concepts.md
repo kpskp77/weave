@@ -103,10 +103,10 @@ All times are **simulation time**, stored as int64 femtoseconds (≈ 2.56 h ceil
 durations: `100_ns`, `1_us`, `500_ps`. The backend tick (1 ps on both shipped backends) is the
 resolution: `now()` does not advance between two blocking points of one task, because the body runs
 in zero simulation time. The exception is a task body blocked out of weave (see
-[architecture](architecture.md#out-of-weave-blocking-and-ownerless-waits)): the clock runs on while
+[architecture](architecture.md#out-of-weave-blocking-and-ownerless-waits)): simulation time advances while
 nobody is waiting on it.
 
-- `now()` — read the clock; callable from anywhere, never suspends, never decreases.
+- `now()` — return the current simulation time; callable from anywhere, never suspends, never decreases.
 - `wait_until(deadline)` — suspend until an absolute `time_point`; an expired deadline returns
   immediately, without even a yield.
 - Arithmetic on durations throws on overflow instead of wrapping (`std::overflow_error`,

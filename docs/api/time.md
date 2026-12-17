@@ -4,8 +4,9 @@
 
 Simulation time in weave is a signed 64-bit count of **femtoseconds**. `duration` is a span,
 `time_point` is an absolute instant since the simulation epoch (`t = 0`), and `now()` reads the
-backend clock. All deadlines and timeouts in the API are expressed with these two types, so a delay
-never crosses the API as a bare integer in an unknown unit.
+backend tick and converts it to simulation time. All deadlines and timeouts in the API are
+expressed with these two types, so a delay never crosses the API as a bare integer in an unknown
+unit.
 
 ## At a glance
 
@@ -21,7 +22,7 @@ never crosses the API as a bare integer in an unknown unit.
 | `time_point time_since_epoch()` | no | — | — |
 | `now()` | no | — | never throws |
 
-This page covers time values and the clock; the suspending calls that use them are documented
+This page covers time values and `now()`; the suspending calls that use them are documented
 under [Tasks](task.md) (`sleep`, `wait_until`) and [Combinators](sync.md) (bounded waits).
 
 ## `duration`
@@ -132,16 +133,15 @@ throw `std::overflow_error` if the underlying femtosecond count overflows.
 time_point now() noexcept;
 ```
 
-Reads the backend clock at the backend tick (1 ps on both shipped backends). The clock is clamped to
-be **monotonically non-decreasing**: a failed backend query is frozen at the last observed value
-(`0` before the first success), and a value that would exceed `INT64_MAX` saturates at it. `now()`
-never throws and never suspends, so it is callable from any context, including diagnostics and done
-callbacks.
+`now()` reads the backend tick (1 ps on both shipped backends) and converts it to simulation time.
+The returned value is clamped to be **monotonically non-decreasing**: a failed backend query
+freezes it at the last observed value (`0` before the first success), and a value that would
+exceed `INT64_MAX` saturates at it. `now()` never throws and never suspends, so it is callable from
+any context, including diagnostics and done callbacks.
 
 The resolution is the backend tick: consecutive statements between two blocking points observe the
 same `now()`, because the simulator's time does not advance while the current process runs. Reading
-the clock twice around a `sleep` observes the elapsed tick time, not the wall-clock time the host
-spent.
+`now()` twice around a `sleep` observes the elapsed simulation time, not the host's wall time.
 
 ## Example
 
@@ -165,7 +165,7 @@ WEAVE_TEST(time_demo) {
     throw std::logic_error("time_demo: deadline arithmetic drifted");
   }
   if (now() < start) {
-    throw std::logic_error("time_demo: clock moved backwards");
+    throw std::logic_error("time_demo: simulation time moved backwards");
   }
 }
 ```

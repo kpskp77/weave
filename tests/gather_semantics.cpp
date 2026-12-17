@@ -1,6 +1,6 @@
 // Weave C++ bookkeeping self-check: verifies gather's asyncio semantics on a real SystemC kernel
 // (weave_smoke_sc). Synchronisation is fully event-driven (pure delta cycles) and does not depend
-// on a real clock.
+// on host wall time.
 // Each case prints [PASS]/[FAIL] through run_case, and report summarises at the end (see
 // case_runner.hpp). The root task finishing normally means PASSED (the core prints the run
 // headline on the root's landing path).

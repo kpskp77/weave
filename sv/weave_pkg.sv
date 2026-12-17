@@ -51,7 +51,7 @@
 //   weave_dpi.svh    imports and exports — the whole C++<->SV symbol table
 //   weave_task.svh   process -> task identity of the calling process
 //   weave_event.svh  event table, waiter registry, trigger/create/destroy
-//   weave_time.svh   femtosecond durations, fs<->tick conversion, the clock
+//   weave_time.svh   femtosecond durations, fs<->tick conversion, weave_now
 //   weave_timer.svh  deadline heap and the persistent timer service (the only #delay)
 //   weave_wait.svh   weave_sv_wait_ — the only blocking primitive — and the root-done chain
 //   weave_fatal.svh  weave_sv_fatal_: the report that ends a run

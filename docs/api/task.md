@@ -173,7 +173,7 @@ void sleep(duration t);
 ```
 
 Suspends for simulation time `t`. A zero duration, `sleep(0_fs)`, is a real zero-time **yield**: the
-caller is suspended and another ready task may run, but the clock does not advance. It is the fair way to write a
+caller is suspended and another ready task may run, but simulation time does not advance. It is the fair way to write a
 polling loop; an implementation may not turn it into a no-op. A non-positive duration is treated as
 `0` ticks and still yields once.
 

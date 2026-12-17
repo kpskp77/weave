@@ -4,7 +4,8 @@
 
 跨语言接口。`sv::Edge` 是 C++ 侧句柄，`weave_edge` 是 SystemVerilog 侧类，两者指向同一个事件，两种
 语言都能对它 fire 与 wait。SystemVerilog 侧是包 `weave_pkg`，提供引导任务 `weave_run`、类
-`weave_edge` 与 `weave_pulse`、飞秒单位构造函数，还有时钟。testbench 只 import 这个包，别的都不碰。
+`weave_edge` 与 `weave_pulse`、飞秒单位构造函数，还有 `weave_now()`。testbench 只 import 这个包，
+别的都不碰。
 
 一个标识符是公开还是私有，由名字的拼写决定。testbench 能用的标识符不带尾下划线，也不带
 `weave_sv_` 前缀
@@ -110,7 +111,7 @@ end
 
 这是这一侧唯一没有界限的等待：跑到运行结束为止。
 
-### 时长与时钟
+### 时长与 `weave_now()`
 
 ```systemverilog
 function automatic longint weave_s(input longint n);
@@ -130,8 +131,8 @@ SV 的时长与 C++ 的 `duration` 是同一个量：有符号 int64 的**飞秒
 与 C++ 越界字面量在编译期得到的判决一样，计数一旦超出 int64 飞秒范围，运行就经 `$fatal` 结束，
 不回绕。`weave_fs(n)` 是恒等函数，给已经是飞秒的计数用。
 
-`weave_now()` 给出同一单位下的仿真时钟，所以 `weave_now() + weave_ns(10)` 是一个截止时刻，两个时刻
-之差是一个时长。它读后端 tick，不读宿主时钟，也不需要 import。
+`weave_now()` 以同一单位返回当前仿真时间，所以 `weave_now() + weave_ns(10)` 是一个截止时刻，两个
+时刻之差是一个时长。它读后端 tick，不读宿主机的实际时间，也不需要 import。
 
 ### `class weave_edge`
 

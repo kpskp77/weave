@@ -4,7 +4,7 @@
 // everyone, predicate polling (wait_for = repeated wait), waiter cancellation (unlink, re-acquire,
 // then propagate, without leaking the lock), reusing an external lock, and handle copies sharing
 // the same condition variable.
-// Synchronisation is fully event-driven (pure delta cycles) and does not depend on a real clock.
+// Synchronisation is fully event-driven (pure delta cycles) and does not depend on host wall time.
 // Each case prints [PASS]/[FAIL] through run_case, and report summarises at the end (see
 // case_runner.hpp); it shares the assertion bodies with the other *_semantics.cpp files and is
 // regressed by both the weave_smoke_sc and weave_smoke_svdpi backends.

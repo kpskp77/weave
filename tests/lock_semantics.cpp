@@ -2,7 +2,7 @@
 // hand-off, release while not held raising, waiter cancellation (including not losing the lock
 // when cancellation and hand-off share a slot), handle copies sharing the same lock, and
 // LockGuard releasing on scope exit and on cancellation unwinding.
-// Synchronisation is fully event-driven (pure delta cycles) and does not depend on a real clock.
+// Synchronisation is fully event-driven (pure delta cycles) and does not depend on host wall time.
 // Each case prints [PASS]/[FAIL] through run_case, and report summarises at the end (see
 // case_runner.hpp); it shares the assertion bodies with the other *_semantics.cpp files and is
 // regressed by both the weave_smoke_sc and weave_smoke_svdpi backends.

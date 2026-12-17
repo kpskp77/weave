@@ -5,8 +5,8 @@
 The cross-language surface. `sv::Edge` is the C++ handle and `weave_edge` the SystemVerilog class;
 both name the same event, which either language can fire and wait on. The package `weave_pkg`
 supplies the bootstrap task `weave_run`, the classes `weave_edge` and `weave_pulse`, the
-femtosecond unit constructors and the clock. A testbench imports the package and touches nothing
-else.
+femtosecond unit constructors and `weave_now()`. A testbench imports the package and touches
+nothing else.
 
 Public and private is spelled by the name: a testbench-facing identifier carries no trailing
 underscore and no `weave_sv_` prefix (`weave_run`, `weave_edge`, `weave_ns`, `weave_now`), every
@@ -120,7 +120,7 @@ end
 
 It is the only wait on this side with nothing to bound it: it ends when the run does.
 
-### Durations and the clock
+### Durations and `weave_now()`
 
 ```systemverilog
 function automatic longint weave_s(input longint n);
@@ -143,9 +143,9 @@ A count that would overflow int64 femtoseconds ends the run through `$fatal` ins
 the verdict an out-of-range C++ literal gets at compile time. `weave_fs(n)` is the identity, for a
 count already in femtoseconds.
 
-`weave_now()` is the simulation clock in that same unit, so `weave_now() + weave_ns(10)`
-is a deadline and the difference of two instants is a duration. It reads the backend tick, never the
-host clock, and needs no import.
+`weave_now()` returns the current simulation time in that same unit, so
+`weave_now() + weave_ns(10)` is a deadline and the difference of two instants is a duration. It
+reads the backend tick, never the host's wall time, and needs no import.
 
 ### `class weave_edge`
 

@@ -8,7 +8,7 @@ weave 与它依赖的每个库都发布成 xmake 包，放在同一个仓库
 | 包 | 内容 | 由谁引入 |
 |---|---|---|
 | `weave` | `include/weave/*.hpp` 与 `libweave.so` | 你 |
-| `simlog` | 每条诊断日志和可选 trace 都由它打印，时间戳取自仿真器时钟 | `weave`（公共链接，依赖它即可） |
+| `simlog` | 每条诊断日志和可选 trace 都由它打印，时间戳取自仿真时间 | `weave`（公共链接，依赖它即可） |
 | `svdpi` | SystemVerilog DPI-C 头文件 | `backend = "svdpi"` 的 `weave`（默认） |
 | `systemc` | Accellera SystemC 类库 | `backend = "systemc"` 的 `weave` |
 

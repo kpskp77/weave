@@ -5,7 +5,7 @@
 // the parties inside and for later wait() calls, reset reviving a broken barrier), cancellation of
 // a party (asyncio: the barrier is neither broken nor corrupted, the remaining parties keep
 // waiting until abort()/reset()), and handle copies sharing state.
-// Synchronisation is fully event-driven (pure delta cycles) and does not depend on a real clock.
+// Synchronisation is fully event-driven (pure delta cycles) and does not depend on host wall time.
 // Each case prints [PASS]/[FAIL] through run_case, and report summarises at the end (see
 // case_runner.hpp); it shares the assertion bodies with the other *_semantics.cpp files and is
 // regressed by both the weave_smoke_sc and weave_smoke_svdpi backends.

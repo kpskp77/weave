@@ -8,7 +8,7 @@ weave and every library it depends on are published as xmake packages in one rep
 | Package | What it provides | Pulled in by |
 |---|---|---|
 | `weave` | `include/weave/*.hpp` and `libweave.so` | you |
-| `simlog` | the logger behind every diagnostic and the optional trace, stamped with the simulator clock | `weave` — a public link, so depending on weave is enough |
+| `simlog` | the logger behind every diagnostic and the optional trace, stamped with simulation time | `weave` — a public link, so depending on weave is enough |
 | `svdpi` | the SystemVerilog DPI-C headers | `weave` with `backend = "svdpi"` (the default) |
 | `systemc` | the Accellera SystemC class library | `weave` with `backend = "systemc"` |
 
