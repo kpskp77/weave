@@ -2,10 +2,10 @@
 
 **头文件：** `<weave/sv.hpp>`、`sv/weave_pkg.sv`
 
-跨语言接口。`sv::Edge` 是 C++ 侧句柄，`weave_edge` 是 SystemVerilog 侧类，两者指向同一个事件，两种
-语言都能对它 fire 与 wait。SystemVerilog 侧是包 `weave_pkg`，提供引导任务 `weave_run`、类
-`weave_edge` 与 `weave_pulse`、飞秒单位构造函数，还有 `weave_now()`。testbench 只 import 这个包，
-别的都不碰。
+SystemVerilog 侧接口。C++ 侧的 `sv::Edge` 与 SystemVerilog 侧的 `weave_edge` 组成跨语言绑定：
+两者指向同一个事件，两种语言都能对它 fire 与 wait。`weave_pkg` 提供引导任务 `weave_run`、
+类 `weave_edge` 与 `weave_pulse`、飞秒单位构造函数，还有 `weave_now()`。testbench 只 import
+这个包，别的都不碰。`weave_pulse` 只在 SystemVerilog 侧使用，没有 C++ 句柄，也没有按名字的绑定。
 
 一个标识符是公开还是私有，由名字的拼写决定。testbench 能用的标识符不带尾下划线，也不带
 `weave_sv_` 前缀
@@ -179,30 +179,31 @@ class weave_pulse;
 endclass
 ```
 
-`weave_pulse` 是 C++ [`Pulse`](event.md#pulse) 的 SystemVerilog 版本，也是这套跨语言接口的另一半。`weave_edge` 为每个
-*名字*分配一个事件，用这个名字的人共享它，它活到整轮运行结束，跨语言绑定正需要这个，按对象分配的唤
-醒用不了它。瞬态对象一次请求只需要一个等待句柄，它要的是随自己一起消亡的私有事件。每个
-`weave_pulse` 拥有一个私有 id，`close()` 负责销毁，语义与 `Pulse` 一致。
+`weave_pulse` 是只在 SystemVerilog 侧使用的按对象脉冲。它的等待语义与 SystemVerilog 原生
+`event` 一致（`->e` / `@e`）：**什么都不锁存**，无人等待时 fire 就丢了，fire 之后才开始等的等待者
+永远看不到这次 fire。与原生事件相比，它多了有界等待 `wait_pulse_for`、fire 计数 `generation()`，
+以及销毁私有事件的 `close()`。它没有 C++ 句柄，也没有按名字的绑定：只有持有这个对象的
+SystemVerilog 代码能 fire 或 wait。每个 `weave_pulse` 拥有一个私有 id。
 
 - **`new()`** 创建这个私有事件。从不挂起。
 - **`fire()`** 推进 `generation()`，释放此刻在场的等待者。什么都不锁存：无人等待时 fire 就丢了，
   fire 之后才开始的等待也永远看不到它。从不挂起；对已关闭的 pulse 是无操作。
 - **`wait_pulse()`** 挂起，直到下一次 fire 或 pulse 关闭，哪个先到算哪个；pulse 已关闭则立即返回。
   没有界限，等待必须能自行结束时用 `wait_pulse_for`。
-- **`wait_pulse_for(timeout_fs, hit)`** 是有界形式，对应 C++ 的 `bool Pulse::wait(duration)`。一
-  次 fire 释放了这次等待，或者 `close()` 释放了它，`hit` 都是 `1`；界限先到是 `0`；非正界限立即
-  给 `0`（不锁存，就没东西可报，也没东西可等）。
-- **`generation()`** 是 fire 计数，与 `Pulse::generation()` 一样是诊断量：等待之间忙别的，比一下快
-  照就知道有没有错过一次 fire。`hit` 由这个计数决定，不看等待状态：等待状态只在时间槽上留一个粘滞
-  标志，分不清是这次等待期间的 fire 还是更早一次留下的。
+- **`wait_pulse_for(timeout_fs, hit)`** 是有界形式。一次 fire 释放了这次等待，或者 `close()`
+  释放了它，`hit` 都是 `1`；界限先到是 `0`；非正界限立即给 `0`（不锁存，就没东西可报，也没东西可等）。
+- **`generation()`** 是 fire 计数，供调用方核对有没有漏掉一次 fire：等待之间忙别的，比一下快照
+  就知道。`hit` 由这个计数决定，不看等待状态：等待状态只在时间槽上留一个粘滞标志，分不清是这次
+  等待期间的 fire 还是更早一次留下的。
 - **`is_closed()`** 报告 `close()` 设下的状态。close 会释放等待，所以一次没有 fire 能解释的 `hit`
   就是 close。
 - **`close()`** 幂等，从不挂起。它设置关闭状态并释放此刻登记在册的等待者：这些人必须醒来才能看到关
   闭。随后销毁自己拥有的 id，按对象分配的事件因此不会在整轮运行里堆积。id 不能在仍登记的等待者脚下
   消失，所以有等待者时，最后一个离开的人在撤回登记的同一步里把 id 交回。
 
-通知归属于某个对象而不是某个名字时，用 `weave_pulse`；两种语言必须就*哪一个*事件达成一致时，用
-`weave_edge`。
+通知只在 SystemVerilog 侧使用、归属于某个对象时，用 `weave_pulse`。C++ 看不到它，也不能对它
+fire；通知要跨语言边界、两种语言必须就*哪一个*事件达成一致时，用 `weave_edge`（搭配 C++ 的
+`sv::Edge`）。
 
 ## 绑定与生命周期
 
@@ -306,8 +307,8 @@ SV 侧的等待都不抛异常：边界上没有异常机制，也没有可取�
 
 ## 相关
 
-- [Event](event.md)：只在 C++ 侧使用的锁存事件，按等待者分配；`Pulse` 是按对象的原语，
-  `weave_pulse` 对应的就是它。
+- [Event](event.md)：C++ 侧的 `Event` 与 `Pulse` 原语；`weave_pulse` 只在 SystemVerilog 侧使用，
+  与它们没有绑定关系。
 - [Time](time.md)：两侧共用的飞秒时长。
 - [后端](../backends.md)：这些名字背后的 DPI 符号表与挂起模型。
 - [架构：weave 外阻塞](../architecture.md#weave-外阻塞与无主等待)。

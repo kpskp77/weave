@@ -122,27 +122,29 @@ apply here.
 ### A pulse the caller owns
 
 `weave_edge` is one event per *name*: shared by everyone who names it, alive for the run, never
-destroyed. A transient object — one wait handle per request, per call, per connection — needs the
-opposite: an event of its own that dies with it. `class weave_pulse` (sv/weave_pulse.svh) is the
-SystemVerilog twin of `weave::Pulse` for that case; C++ already had both halves (the primitive and
-the named binder), SV had only the binder.
+destroyed. A transient object — one wait handle per request, per call, per connection — needs an
+event of its own that dies with it. `class weave_pulse` (sv/weave_pulse.svh) serves that case on
+the SystemVerilog side only: it has no C++ handle and no name binding, so only SystemVerilog code
+holding the object can fire or wait on it.
 
-| C++ (`weave::Pulse`) | SystemVerilog (`class weave_pulse`) |
+Its wait semantics match a native SystemVerilog `event` (`->e` / `@e`): nothing is latched, so a
+fire with no waiter is lost and a waiter that started after a fire never sees it. On top of that it
+provides a bounded wait (`wait_pulse_for`), the `generation()` fire count, and `close()`.
+
+| SystemVerilog (`class weave_pulse`) | Behavior |
 |---|---|
-| `Pulse p;` | `weave_pulse p = new()` |
-| `p.fire()` | `p.fire()` |
-| `p.wait()` | `p.wait_pulse()` |
-| `p.wait(10_ns)` → `bool` | `p.wait_pulse_for(weave_ns(10), hit)` |
-| `p.generation()` | `p.generation()` |
-| — (the handle's last reference) | `p.close()` — release the waiters, then destroy the event, without suspending |
+| `weave_pulse p = new()` | create its private event |
+| `p.fire()` | advance `generation()`, wake every waiter present now |
+| `p.wait_pulse()` | wait for the next fire or close |
+| `p.wait_pulse_for(weave_ns(10), hit)` | bounded wait; `hit` is `1` after a fire or close |
+| `p.generation()` | fire count, for detecting missed fires |
+| `p.is_closed()` | whether `close()` ran |
+| `p.close()` | release the waiters, then destroy the private event; never suspends |
 
-Same semantics as `Pulse`, including the negative half: nothing is latched, so a fire with no waiter
-is lost and a waiter that started after a fire never sees it — `generation()` is how a caller
-reconciles the edge it missed. `hit` is decided by the fire count rather than by the wait status,
-because the status leg observes the time-slot sticky flag, which cannot tell a fire older than the
-wait from a fresh one. A fire *or* a close releases the wait, and both count as a hit; the count
-moves only on a fire, so `generation()` means the fire count here too, and a close is what
-`is_closed()` reports.
+`hit` is decided by the fire count rather than by the wait status, because the status leg observes
+the time-slot sticky flag, which cannot tell a fire older than the wait from a fresh one. A fire
+*or* a close releases the wait, and both count as a hit; the count moves only on a fire, so a close
+is what `is_closed()` reports.
 
 `close()` is the reason the class exists: it releases the waiters it finds, then destroys the id it
 owned, so a per-object event does not accumulate for the run's lifetime. The order still matters —

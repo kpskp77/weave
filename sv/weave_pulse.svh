@@ -1,19 +1,17 @@
 `ifndef WEAVE_PULSE_SVH
 `define WEAVE_PULSE_SVH
 
-  // ── caller-owned pulse (include/weave/event.hpp, weave::Pulse) ──────────
-  // `weave_edge` is one event per *name*: shared by every user of the name, alive for the whole run,
-  // never destroyed. That is what a cross-language binder needs, and exactly what a per-object
-  // wakeup cannot use — a transient object per request needs an event of its own that goes away with
-  // it. `weave_pulse` is that half: every instance owns a private event id, `close()` destroys it,
-  // and the semantics match `weave::Pulse` — nothing is latched, so a fire with no waiter is lost and
-  // a waiter that started after a fire never sees it. `generation()` lets a caller detect the fire it
-  // missed.
+  // ── SystemVerilog-only caller-owned pulse ────────────────────────────────
+  // Wait semantics match a native SystemVerilog event (`->e` / `@e`): nothing is latched, so a fire
+  // with no waiter is lost and a waiter that started after a fire never sees it. `wait_pulse_for`
+  // adds a timeout, and `generation()` lets a caller detect the fire it missed. Every instance owns
+  // a private event id and `close()` destroys it. There is no C++ handle and no name binding: only
+  // SystemVerilog code holding this object can fire or wait on it.
   //
   // `hit` is decided by the fire count, not by the wait status: the status leg uses the time-slot
   // sticky flag, which cannot tell a fire older than the wait apart from a fresh one (see the
-  // suspension model at the top of weave_pkg.sv). `fires_` moves only on a fire, so `generation()` means
-  // the same thing as in C++; a close releases the waiters and is reported by `is_closed()`.
+  // suspension model at the top of weave_pkg.sv). `fires_` moves only on a fire, so `generation()`
+  // counts fires; a close releases the waiters and is reported by `is_closed()`.
   //
   // close() never suspends, so it is a function and a caller that must not block can still use it.
   // It releases the waiters it finds and hands the id to the last one out, destroying it inline
@@ -54,7 +52,7 @@
       leave_();
     endtask
 
-    // Bounded form, the twin of the C++ `bool Pulse::wait(duration)`: the bound is a duration in
+    // Bounded form (the timeout a native event lacks): the bound is a duration in
     // femtoseconds (weave_ns/weave_us/...), and a sub-tick duration rounds up to one tick. A fire *or*
     // a close releases the wait and counts as a hit — the generation moves only on a fire, so a
     // close is recognised by is_closed(). A non-positive bound is a query, answered without

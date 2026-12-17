@@ -170,7 +170,7 @@ refuse cancellation by returning normally. Nobody ever kills a simulation proces
 | Primitive | Remembers a signal? | Use it for |
 |---|---|---|
 | `Event` | Yes — a **sticky flag**, set until `clear()` | "state became true", one-to-many notification |
-| `Pulse` | No — a fire with no waiter present is lost | pure edges, e.g. pacing a loop; `weave_pulse` is its twin on the SV side |
+| `Pulse` | No — a fire with no waiter present is lost | pure edges, e.g. pacing a loop; the SystemVerilog-only `weave_pulse` matches native `event` semantics and adds a bounded wait |
 | `sv::Edge` | No — like a SystemVerilog `event` | one edge shared by name with the testbench |
 
 `Event::set()` uses **edge semantics** on the waiters: everyone waiting at that instant counts as

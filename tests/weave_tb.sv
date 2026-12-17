@@ -176,9 +176,9 @@ module weave_tb;
         unit_start.wait_edge();
         u_ns_consumer.bounded_probe(unit_done);
       end
-      // The SV twin of weave::Pulse: a private event the caller owns, fires and destroys. Ordering
-      // is by event, never by delay — a waiter announces itself on pulse_parked and only then
-      // suspends, so C++ cannot answer before it is registered.
+      // A SystemVerilog-only per-object pulse: a private event the caller owns, fires and destroys.
+      // Ordering is by event, never by delay — a waiter announces itself on pulse_parked and only
+      // then suspends, so C++ cannot answer before it is registered.
       begin : pulse_probe
         automatic weave_pulse p;
         automatic bit hit;

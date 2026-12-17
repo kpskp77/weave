@@ -149,11 +149,12 @@ Success looks like: both sides observe the same edges. The name is the binding â
 does not matter, and `bound()` tells the C++ side whether the testbench claimed the name. Edges are
 not latched: a fire with no waiter present is lost, exactly like `->e` on an SV event.
 
-A wait handle that a transient object owns needs the other shape: an event of its own instead of a
-shared name. `weave_pulse` is that twin of `Pulse` on the SV side.
+A wait handle that a transient object owns needs the other shape: a SystemVerilog-only, per-object
+pulse instead of a shared name. `weave_pulse` has native SystemVerilog `event` wait semantics
+(nothing is latched) and adds a timeout; it has no C++ binding.
 
 ```systemverilog
-weave_pulse p = new();          // Its own event; nothing is shared by name
+weave_pulse p = new();          // SystemVerilog-only private event; nothing is shared by name
 p.fire();                       // Wakes the waiters present right now
 p.wait_pulse();                 // Returns on a fire or a close
 p.wait_pulse_for(weave_ns(10), hit);  // hit = a fire landed inside the bound

@@ -112,23 +112,26 @@ fire 就丢了，SystemVerilog `event` 上的 `->e` / `@e` 就是这个行为。
 
 `weave_edge` 是“一个名字一个事件”：谁用这个名字，谁就和它共享，活到 run 结束，永不销毁。瞬时
 对象要的恰好相反：每个请求、每次调用、每条连接一个等待句柄，它需要一件自己独占的事件，跟着
-自己一起消失。`class weave_pulse`（sv/weave_pulse.svh）就是 `weave::Pulse` 在 SystemVerilog
-这边的对应物；C++ 本来就有两半（原语与具名绑定），SV 以前只有绑定那一半。
+自己一起消失。`class weave_pulse`（sv/weave_pulse.svh）就是 SystemVerilog 侧为此提供的类。它
+没有 C++ 句柄，也没有按名字的绑定，只有持有这个对象的 SystemVerilog 代码能 fire 或 wait。
 
-| C++（`weave::Pulse`） | SystemVerilog（`class weave_pulse`） |
+它的等待语义与 SystemVerilog 原生 `event` 一致（`->e` / `@e`）：什么都不锁存，没人等待时 fire
+就丢了，fire 之后才开始等的等待者永远看不到它。它在此基础上提供有界等待 `wait_pulse_for`、
+fire 计数 `generation()`，以及销毁私有事件的 `close()`。
+
+| SystemVerilog（`class weave_pulse`） | 行为 |
 |---|---|
-| `Pulse p;` | `weave_pulse p = new()` |
-| `p.fire()` | `p.fire()` |
-| `p.wait()` | `p.wait_pulse()` |
-| `p.wait(10_ns)` → `bool` | `p.wait_pulse_for(weave_ns(10), hit)` |
-| `p.generation()` | `p.generation()` |
-| —（句柄的最后一份引用） | `p.close()`：先放走等待者，再销毁事件，全程不挂起 |
+| `weave_pulse p = new()` | 创建私有事件 |
+| `p.fire()` | 推进 `generation()`，唤醒此刻在场的等待者 |
+| `p.wait_pulse()` | 等待下一次 fire 或 close |
+| `p.wait_pulse_for(weave_ns(10), hit)` | 有界等待；fire 或 close 后 `hit` 为 `1` |
+| `p.generation()` | fire 计数，供发现错过的 fire |
+| `p.is_closed()` | `close()` 是否执行过 |
+| `p.close()` | 先放走等待者，再销毁私有事件；全程不挂起 |
 
-语义与 `Pulse` 一致，包括反面那一半：什么都不锁存，没人等待时 fire 就丢了，fire 之后才开始等
-的等待者永远看不到它。`generation()` 是调用方事后对账的手段。判定 `hit` 靠 fire 计数，不靠等待
-状态：状态那一路看的是时间片内的粘住标志，分不清“比本次等待更早的一次 fire”与刚刚的 fire。
-fire 与 close 都会放走等待者，二者都算 hit；计数只在 fire 时前进，所以 `generation()` 在这里
-同样是 fire 次数，close 则由 `is_closed()` 报告。
+判定 `hit` 靠 fire 计数，不靠等待状态：状态那一路看的是时间片内的粘住标志，分不清“比本次等待
+更早的一次 fire”与刚刚的 fire。fire 与 close 都会放走等待者，二者都算 hit；计数只在 fire 时
+前进，所以 close 由 `is_closed()` 报告。
 
 `close()` 正是这个类存在的理由。它先放走找得到的等待者，再销毁自己持有的 id，于是“每个对象
 一个事件”不会在整个 run 里堆积。顺序依然不能颠倒：还有等待者登记时，id 不能消失（端口契约第 3

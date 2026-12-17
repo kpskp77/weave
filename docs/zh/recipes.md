@@ -143,11 +143,11 @@ clk.wait_edge_for(weave_ns(10), hit);  // 时长以飞秒计：C++ 侧的 10_ns 
 testbench 有没有认领这个名字。边沿不锁存：没有等待者时 fire 就丢了，和 SV event 上的 `->e`
 一模一样。
 
-等待句柄由临时对象持有时，形态就得换一种：不共享名字，改为自带一条事件。SV 侧对应的就是
-`weave_pulse`。
+等待句柄由临时对象持有时，形态就得换一种：不按名字共享，改用只在 SystemVerilog 侧使用的按对象
+脉冲 `weave_pulse`。它的等待语义与原生 `event` 一致，不锁存，只多出超时能力；它没有 C++ 绑定。
 
 ```systemverilog
-weave_pulse p = new();          // 自己一笔事件，不按名字共享
+weave_pulse p = new();          // SystemVerilog 侧私有事件，不按名字共享
 p.fire();                       // 只唤醒此刻在场的等待者
 p.wait_pulse();                 // fire 或 close 放行
 p.wait_pulse_for(weave_ns(10), hit);  // hit：上界之内确实来了一次 fire
