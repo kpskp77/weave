@@ -247,5 +247,51 @@ WEAVE_TEST(taskgroup_semantics) {
       throw std::logic_error("case10: the DONE sibling must be settled, not cancelled");
   });
 
+  // case 11: waiter cancelled while a child fails during the drain → the child failure takes
+  // priority over cancellation and wait() throws ExceptionGroup (asyncio.TaskGroup)
+  run_case(__func__, "case11", [&] {
+    Event block, child_ready, ready;
+    TaskGroup tg;
+    auto stubborn = tg.create_task("tg11_stubborn", [&] {
+      child_ready.set();
+      try {
+        block.wait();
+      } catch (const CancelledError&) {
+        // Refuses the cascade cancellation: lands FAILED during the drain, not CANCELLED
+        throw std::runtime_error("tg11_boom");
+      }
+    });
+    bool saw_group = false;
+    bool saw_cancel = false;
+    std::string failure_what;
+    auto waiter = create_task("tg11_waiter", [&] {
+      child_ready.wait();  // Ensures the child is parked before the waiter starts waiting
+      ready.set();
+      try {
+        tg.wait();
+        throw std::logic_error("case11: unreachable");
+      } catch (const CancelledError&) {
+        saw_cancel = true;
+      } catch (const ExceptionGroup& eg) {
+        saw_group = true;
+        if (eg.exceptions().size() != 1)
+          throw std::logic_error("case11: only the child failure belongs to the group");
+        failure_what = sub_what("case11", eg, 0);
+      }
+    });
+    ready.wait();  // waiter is now blocked inside tg.wait()
+    waiter.cancel();
+    waiter.await();
+    if (saw_cancel)
+      throw std::logic_error("case11: CancelledError must not win over a child failure");
+    if (!saw_group) throw std::logic_error("case11: wait() must throw ExceptionGroup");
+    if (failure_what != "tg11_boom")
+      throw std::logic_error("case11: the child failure must be preserved");
+    if (!stubborn.done() || stubborn.cancelled())
+      throw std::logic_error("case11: the failing child must be settled as FAILED");
+    if (waiter.cancelled())
+      throw std::logic_error("case11: waiter caught ExceptionGroup and finished DONE");
+  });
+
   report(__func__);
 }

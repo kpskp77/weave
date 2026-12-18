@@ -194,9 +194,9 @@ private:
 //     landed, wait() throws ExceptionGroup aggregating EVERY child failure — including failures
 //     that landed during the drain — even a single one is wrapped (matching asyncio.TaskGroup
 //     since 3.11)
-//   · the waiter is cancelled → cascade-cancel all unfinished child tasks, wait for them to land,
-//     then throw CancelledError (failures collected meanwhile are consumed by the group machinery,
-//     as in asyncio)
+//   · the waiter is cancelled → cascade-cancel all unfinished child tasks, wait for them to land;
+//     if any child failed (including during the drain), throw ExceptionGroup, otherwise throw
+//     CancelledError (failures take priority over cancellation, matching asyncio.TaskGroup)
 // A child task cancelled externally (CANCELLED) is not a failure and does not trigger sibling
 // cancellation (matching asyncio.TaskGroup's tolerance of externally cancelled child tasks).
 // After wait(), create_task or a second wait() throws std::logic_error.

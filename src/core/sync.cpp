@@ -454,8 +454,8 @@ void TaskGroup::wait() {
     }
     // Only throw after every child task has landed: child tasks may reference objects of this
     // stack frame, and they must never keep running after wait returns. A second cancellation
-    // during the drain is swallowed too; the first cancellation/failure is what counts in the
-    // end.
+    // during the drain is swallowed too; once every child has landed, collected failures take
+    // priority over cancellation, matching asyncio.TaskGroup.
     while (st->remaining > 0) {
       st->draining = true;
       try {
@@ -467,18 +467,13 @@ void TaskGroup::wait() {
     }
   }
 
-  if (cancelled) {
-    // The TaskGroup waiter was cancelled: throw a CancelledError carrying the calling task's
-    // current cancel_msg, so that an outer layer awaiting this task sees the outer cancellation
-    // reason (matching the propagation of asyncio's CancelledError(msg)). Failures collected
-    // meanwhile are consumed by the group machinery below the cancellation, as in asyncio.
-    throw detail::cancelled_with_msg(detail::current().cancel_msg);
-  }
   if (!st->failed_ids.empty()) {
     // Aggregate every child failure, in completion order, and throw it as the group's exception —
-    // even a single failure is wrapped, matching asyncio.TaskGroup. Collecting consumes the
-    // failures (the group retrieved them, like asyncio's), so the unretrieved-failure sweep stays
-    // silent about them.
+    // even a single failure is wrapped, matching asyncio.TaskGroup. A child failure takes priority
+    // over the waiter's cancellation, including a failure that lands during the cancellation
+    // drain (matching asyncio.TaskGroup's ExceptionGroup-over-CancelledError precedence).
+    // Collecting consumes the failures (the group retrieved them, like asyncio's), so the
+    // unretrieved-failure sweep stays silent about them.
     std::vector<std::exception_ptr> failures;
     failures.reserve(st->failed_ids.size());
     for (const int id : st->failed_ids) {
@@ -489,6 +484,12 @@ void TaskGroup::wait() {
     detail::trace_sync()->debug("TaskGroup: {} child task(s) failed, throwing ExceptionGroup",
                                 failures.size());
     throw ExceptionGroup(std::move(failures));
+  }
+  if (cancelled) {
+    // The TaskGroup waiter was cancelled and no child failed: throw a CancelledError carrying the
+    // calling task's current cancel_msg, so that an outer layer awaiting this task sees the outer
+    // cancellation reason (matching the propagation of asyncio's CancelledError(msg)).
+    throw detail::cancelled_with_msg(detail::current().cancel_msg);
   }
 }
 

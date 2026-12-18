@@ -157,8 +157,8 @@ class TaskGroup {
 - 有 **FAILED**——第一个失败会取消其余所有未完成子任务；等每个子任务都落地后，`wait()` 抛一
   个 `ExceptionGroup`。每个子任务的失败都会收进这个组，收尾阶段才落地的失败也不例外。`wait()` 之前就已落地的子
   任务按创建顺序重放；
-- 等待者被取消——级联取消所有未完成子任务（消息为空），等它们落地，再抛 `CancelledError`。期间收集
-  到的失败由组自己消费掉。
+- 等待者被取消——级联取消所有未完成子任务（消息为空），等它们落地。没有子任务失败时抛
+  `CancelledError`；有子任务失败时失败优先，`wait()` 抛聚合这些失败的 `ExceptionGroup`。
 
 被**外部**取消的子任务不算失败，组也不会因此取消其他子任务。`cancel(msg)` 从组外主动取消所有未完成子任
 务，`msg` 语义与 `Task::cancel` 相同；`wait()` 看到的完成顺序与终态不受影响。
@@ -288,7 +288,7 @@ WEAVE_TEST(combinator_demo) {
 | `shield(inner)` | inner 失败 | `proxy.await()` 重抛该失败 |
 | `as_completed::next` | 没有剩余任务 | `std::logic_error` |
 | `TaskGroup::wait` | 任一子任务失败 | 聚合全部失败的 `ExceptionGroup` |
-| `TaskGroup::wait` | 等待者被取消 | 子任务已取消并落地，再抛 `CancelledError` |
+| `TaskGroup::wait` | 等待者被取消 | 子任务已取消并落地；有失败则抛 `ExceptionGroup`，否则抛 `CancelledError` |
 | `TaskGroup::create_task` / `wait` | `wait()` 之后 | `std::logic_error` |
 
 ## 相关

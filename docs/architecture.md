@@ -131,8 +131,9 @@ shaped so that no child can outlive the stack frame it captured.
   default: the first *FAILED* child (a CANCELLED one does not count) cancels the unfinished siblings,
   every failure — including those landing during the drain — is aggregated into an `ExceptionGroup`,
   and `wait()` throws only after every child has landed. Its own waiter being cancelled is not a
-  failure: the children are taken down the same way and the caller's `CancelledError` (with its msg)
-  is what propagates.
+  failure: the children are taken down the same way. If no child fails, the caller's
+  `CancelledError` (with its msg) propagates; a child failure that lands during that drain takes
+  priority and surfaces in the `ExceptionGroup`, as in asyncio.
 
 Waiting for a landing is bounded by the child actually stopping, not by the timeout, so a child
 blocked out of weave stretches `wait_for` / `TaskGroup::wait()` past their deadline — see the next
