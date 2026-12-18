@@ -109,8 +109,8 @@ SC_THREAD。任务是协作式的：任一 CPU 时刻只有一个任务在跑，
 - **级联取消**：weave 放弃一组任务时（`TaskGroup` 的子任务失败、`wait_for` 超时），
   会一次取消所有兄弟任务，通常不带 msg。于是 `await` 处浮上来的是最初那个理由。等待
   `TaskGroup::wait()` 的调用方也可能同时被取消：如果这时子任务失败，失败优先，但调用方的取消
-  不会丢失。`wait()` 抛出 `ExceptionGroup` 前会用空 msg 重新置位取消标志；调用方之后走到阻塞点会收到
-  `CancelledError`，没有走到阻塞点就直接返回时，任务以 CANCELLED 结束。
+  不会丢失。`wait()` 抛出 `ExceptionGroup` 前会带上原 msg 重新置位取消标志；调用方之后走到阻塞点，收到的
+  `CancelledError` 仍带这个 msg，没有走到阻塞点就直接返回时，任务以 CANCELLED 结束。
 
 ## 事件有三种
 

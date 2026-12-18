@@ -134,8 +134,10 @@ shaped so that no child can outlive the stack frame it captured.
   failure: the children are taken down the same way. If no child fails, the caller's
   `CancelledError` (with its msg) propagates; a child failure that lands during that drain takes
   priority and surfaces in the `ExceptionGroup`. If the waiter itself was cancelled, that
-  cancellation is re-armed with no message before the group is thrown: the waiter's next blocking
-  point raises `CancelledError`, and a normal return ends the task as CANCELLED, as in asyncio 3.14.
+  cancellation is re-armed with its original message before the group is thrown: the waiter's next
+  blocking point raises `CancelledError` with that message, and a normal return ends the task as
+  CANCELLED. Unlike asyncio 3.14, the message is preserved; see
+  [asyncio](asyncio.md#known-deviations).
 
 Waiting for a landing is bounded by the child actually stopping, not by the timeout, so a child
 blocked out of weave stretches `wait_for` / `TaskGroup::wait()` past their deadline — see the next

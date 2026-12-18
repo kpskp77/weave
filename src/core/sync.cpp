@@ -487,11 +487,12 @@ void TaskGroup::wait() {
                                 failures.size());
     if (cancelled) {
       // Child failures take priority over the waiter's cancellation, but the caller never saw the
-      // CancelledError delivered to this wait. Cancel the waiter directly with no msg so the next
-      // blocking point still throws it (and a normal return still ends CANCELLED), matching
-      // asyncio.TaskGroup's uncancel/cancel pair. Task::cancel() clears the earlier reason and
-      // keeps the task's cancellation trace.
-      detail::task_from_id(detail::current_id()).cancel();
+      // CancelledError delivered to this wait. Re-arm the flag with the original msg kept in the
+      // record so the next blocking point still throws it with the same reason (and a normal
+      // return still ends CANCELLED). The original Task::cancel() already logged the cancellation
+      // trace; reusing the flag avoids a second "armed" trace. Unlike asyncio 3.14, the message
+      // survives the re-arm.
+      detail::current().cancel_armed = true;
     }
     throw ExceptionGroup(std::move(failures));
   }

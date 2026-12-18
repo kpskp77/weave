@@ -165,8 +165,8 @@ refuse cancellation by returning normally. Nobody ever kills a simulation proces
   `wait_for` timed out — it cancels the siblings together in one pass, usually with an empty
   message, so the original reason is the one that surfaces at the `await`. If the waiter of a
   `TaskGroup::wait()` was itself cancelled and a child failure takes priority, that waiter's
-  cancellation is re-armed with no message: the next blocking point raises `CancelledError`, and a
-  normal return ends the task as CANCELLED.
+  cancellation is re-armed with its original message: the next blocking point raises
+  `CancelledError` with that message, and a normal return ends the task as CANCELLED.
 
 ## Events come in three flavours
 

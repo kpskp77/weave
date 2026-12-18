@@ -299,8 +299,8 @@ WEAVE_TEST(taskgroup_semantics) {
   });
 
   // case 12: the waiter is cancelled after a child failure has already started the drain → wait()
-  // still throws ExceptionGroup first, but re-cancels the waiter without a msg; the next blocking
-  // point receives CancelledError with no msg (asyncio 3.14)
+  // still throws ExceptionGroup first, but re-arms the waiter with its original msg; the next
+  // blocking point receives CancelledError with that msg
   run_case(__func__, "case12", [&] {
     Event block, fail_now, child_ready, waiter_ready, draining, land_gate, about_to_wait, after;
     TaskGroup tg;
@@ -322,7 +322,7 @@ WEAVE_TEST(taskgroup_semantics) {
     });
     bool saw_group = false;
     bool saw_cancel = false;
-    bool saw_msg = false;
+    std::string reported_msg;
     auto waiter = create_task("tg12_waiter", [&] {
       waiter_ready.set();
       try {
@@ -342,7 +342,7 @@ WEAVE_TEST(taskgroup_semantics) {
         throw std::logic_error("case12: re-armed cancellation was not delivered");
       } catch (const CancelledError& c) {
         saw_cancel = true;
-        if (c.msg()) saw_msg = true;
+        if (c.msg()) reported_msg = std::string(*c.msg());
       }
     });
     auto releaser = create_task("tg12_releaser", [&] {
@@ -360,8 +360,8 @@ WEAVE_TEST(taskgroup_semantics) {
     if (!saw_group) throw std::logic_error("case12: wait() must throw ExceptionGroup");
     if (!saw_cancel)
       throw std::logic_error("case12: pending cancellation must fire at the next blocking point");
-    if (saw_msg)
-      throw std::logic_error("case12: TaskGroup must re-cancel the waiter without a msg");
+    if (reported_msg != "tg12_cancel")
+      throw std::logic_error("case12: cancellation msg must be preserved across re-arm");
     if (!stubborn.done() || stubborn.cancelled())
       throw std::logic_error("case12: the failing child must be settled as FAILED");
     if (!waiter.done() || waiter.cancelled())
