@@ -52,10 +52,15 @@ registered test, awaited one after another:
   `CANCELLED`;
 - a `FAILED` or `CANCELLED` test fails the whole run — the root task never completes normally.
 
-Because tests are joined, a task created and not awaited inside a test may outlive that test and
-land during the next one. That is legal; its failure will be reported by the unretrieved-failure
-warning (see below), not by the test that created it. Design tests so every child is awaited or
-drained.
+Only the test's own task is joined; child tasks it created and never awaited are not cancelled or
+joined. A child may therefore still be running after its test task has returned, and may reach its
+terminal state while a later test is running. That is legal; its failure is reported by the
+unretrieved-failure warning (see below), not by the test that created it. With only one test there
+is no later test: a child that lands before `weave_root` completes is still seen by the final
+warning sweep, while a child still pending when the run ends never lands. Awaiting every child is
+not required: a task may outlive its creator and remain pending until the run ends. It must own or
+share the state it touches; a child still pending at run end does not unwind its frame, so its
+local destructors do not run.
 
 After every test the root sweeps unretrieved failures and logs a warning for each FAILED
 task whose exception nobody retrieved:
@@ -68,9 +73,10 @@ All report lines go through `simlog`: `[PASS]`/`[FAIL]` and the suite's summary 
 while the unretrieved-failure warning and the run headline use `weave.registry`. `SIMLOG_LEVEL`
 therefore controls them like every other diagnostic.
 
-Like asyncio's warning, this does **not** fail the run. It names the task and prints `what()`; a
-task that fails and is never awaited shows up exactly once, between the `[PASS]`/`[FAIL]` lines of
-the test that created it and the next test's output.
+The warning is diagnostic only: unlike a test's own `[FAIL]` result, it does **not** fail the run.
+Like asyncio's warning, it names the task and prints `what()`; a task that fails and is never
+awaited shows up exactly once, between the `[PASS]`/`[FAIL]` lines of the test that created it and
+the next test's output.
 
 ## Return codes
 

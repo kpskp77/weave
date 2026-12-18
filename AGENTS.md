@@ -183,8 +183,11 @@ just example-all  # example regression, both backends
   `weave_smoke_sc`; `tests/svdpi_scope_semantics.cpp` (`svdpi.h` scope switching) only into
   `weave_smoke_svdpi`.
 - A body that must die goes into `tests/fatal_semantics.cpp`, never a smoke payload.
-- A task body must not capture a stack frame that can die before it finishes: guarantee it finishes
-  via `await`/`gather`, or drain the siblings on the exception path.
+- A task need not be awaited and may outlive its creator; only captured state is constrained. A
+  task body must not capture a stack frame that can die before the task lands: capture state by
+  value or shared ownership, or join the task with `await`/`gather` before that frame returns.
+- A task still pending when the run ends is abandoned without stack unwinding: do not rely on local
+  destructors in its frame for deterministic cleanup.
 - Examples: no `run_case`, one final log line through `simlog`, event-driven, passing on both
   backends.
 

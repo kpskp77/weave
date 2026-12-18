@@ -152,9 +152,11 @@ caller reaches its next blocking point (or finishes), matching asyncio's schedul
 overload accepts any nullary callable; a callable that is not invocable with no arguments is
 rejected by a `static_assert`.
 
-A body must not capture a stack frame that can die before the task lands. Either join it with
-`await`/`gather`, or ensure the frame outlives the body by other means; the combinators'
-drain-before-return rules exist to make that safe.
+A task need not be awaited: it may outlive its creator and remain pending until the run ends. A
+body must not capture a stack frame that can die before the task lands; capture state by value or
+shared ownership, or join the task with `await`/`gather` before that frame returns. The
+combinators' drain-before-return rules exist to make joining safe. A task still pending when the
+run ends never unwinds its frame, so its local destructors do not run.
 
 ## `current_task()`
 
