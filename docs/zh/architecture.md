@@ -85,12 +85,12 @@ weave 只认一个阻塞点，即 `backend_wait` → `port::wait`。下面几个
 
 如果阻塞本身可以改造，还有两条更简单的路可以选。
 
-- **把通知改成等待。** 让 SV 侧 fire 一个共享的 `weave_edge`，即调用 `weave_edge::fire()`，不要回调一个会阻塞的导出函数。C++ 侧改成等 `sv::Edge::wait()` 或等 `Event::wait()`。这样等待本身就在 weave 里，取消和超时直接生效，连代理都不需要。
+- **SV 侧只通知，C++ 侧在 weave 内等待。** 让 SV 侧 fire 一个共享的 `weave_edge`，即调用 `weave_edge::fire()`，不要回调一个会阻塞的导出函数。C++ 侧用配对的 `sv::Edge::wait()` 等这次通知。这样等待本身就在 weave 里，取消和超时直接生效，连代理都不需要。
 - **在块与块之间协作式轮询。** 如果任务体能拆成若干步，就在每步之间调一次 `sleep(0_fs)`。这次调用经过阻塞点，已置位的取消会在这里注入，任务体按普通异常展开并退出。代价是每块多一次调度。两种写法的终态都是 CANCELLED，即使标志一直置到任务返回，取消也照样生效，见“为什么取消是协作式的”。分块真正带来的是**可以在边界处停下**，不必等整段跑完。任务结束要等多久也由它决定，所以块的大小就决定了你承诺的响应粒度。
 
-**无主等待**是同一问题的另一种情形。`backend_wait` 根据这个操作是否需要从调用方身份中取信息来区分。不需要调用方记录的等待就不给身份，包括 `sleep`、`wait_until`、`Event::wait`、`Pulse::wait`、`sv::Edge::wait`、`gather`，以及建在 `Event` 之上的原语，即 `Lock`、`Semaphore`、`Barrier`、`Queue`、`Condition`。这种等待退化成一次普通的后端等待，没有取消通道。weave 仍然能看到它。因为它不属于任何任务，所以会进入快照自己的无主列表（`debug::snapshot().ownerless_waiters`，`debug::dump` 会打印），不占任务节点，core 也不会为它编造身份。终止报告会写出原语名和这段等待的时长。它唯一缺少的是取消；无主等待本来就无法取消，因为调用方根本没有 `Task` 句柄，也无从发起取消。原语的超时形式（`Event::wait(duration)`、`Pulse::wait(duration)`、`sv::Edge::wait(duration)`）不要身份也能给等待设上限。
+**无主等待**是同一问题的另一种情形。原语自己声明允不允许无主调用：`backend_wait` 默认禁止，只有能在没有任务上下文时运行的等待才传入 `Ownerless::Allow`。允许无主调用的等待包括 `sleep`、`wait_until`、`Event::wait`、`Pulse::wait`、`sv::Edge::wait`、`gather`，以及建在 `Event` 之上的原语，即 `Lock`、`Semaphore`、`Barrier`、`Queue`、`Condition`。这种等待退化成一次普通的后端等待，没有取消通道。weave 仍然能看到它。因为它不属于任何任务，所以会进入快照自己的无主列表（`debug::snapshot().ownerless_waiters`，`debug::dump` 会打印），不占任务节点，core 也不会为它编造身份。终止报告会写出原语名和这段等待的时长。它唯一缺少的是取消；无主等待本来就无法取消，因为调用方根本没有 `Task` 句柄，也无从发起取消。原语的超时形式（`Event::wait(duration)`、`Pulse::wait(duration)`、`sv::Edge::wait(duration)`）不要身份也能给等待设上限。
 
-任务生命周期类组合等待包括 `Task::await`、`wait_for`、`timeout`、`wait`、`as_completed::next` 和 `TaskGroup::wait`。它们需要调用方的 `TaskRecord` 来登记、观察任务或等待任务结束，所以对无主调用方一律**直接终止运行**。在这里抛出异常，要么经使用方自己的 DPI export 退栈，这是未定义行为；要么被人接住，最后照样打印通过标记。done 回调运行时没有任务上下文，`weave_task_main_` 调用它们之前先把身份写成 0，同一条界线在这里也适用：叶子等待和同步类组合等待允许，任务生命周期类组合等待终止运行。身份本身由后端按仿真进程保存，见下文“死锁诊断”里的“相关的一致性规则”。因此，非任务的 `SC_THREAD` 可以在一个任务挂起期间回调进 weave，看到的是 `current_task() == nullopt`，而不是那个挂起任务的名字。
+任务生命周期类组合等待包括 `Task::await`、`wait_for`、`timeout`、`wait`、`as_completed::next` 和 `TaskGroup::wait`。它们需要调用方的 `TaskRecord` 来登记、观察任务或等待任务结束，所以不能无主运行，对无主调用方一律**直接终止运行**。在这里抛出异常，要么经使用方自己的 DPI export 退栈，这是未定义行为；要么被人接住，最后照样打印通过标记。done 回调运行时没有任务上下文，`weave_task_main_` 调用它们之前先把身份写成 0，同一条界线在这里也适用：叶子等待和同步类组合等待允许，任务生命周期类组合等待终止运行。身份本身由后端按仿真进程保存，见下文“死锁诊断”里的“相关的一致性规则”。因此，非任务的 `SC_THREAD` 可以在一个任务挂起期间回调进 weave，看到的是 `current_task() == nullopt`，而不是那个挂起任务的名字。
 
 **位于仿真器栈帧之下的 weave 内阻塞点**是第三种情况，和前两种不同。它的问题不在于取消来得晚，而在于会让整次运行直接失败。任务体调用一个 `export "DPI-C"`，在里面又经 `import "DPI-C"` 回到 C++，就可能带着使用方的 SV 栈帧阻塞在一个真正的 weave 等待上。这个等待是有主的：状态已经是 `WAITING`，`wait_ev` 已发布，取消通道也挂上了。因此 `cancel()` 会触发 abort 事件，SV 进程在同一个时间片被唤醒，`weave_sv_wait_` 算出 `status = 2` 并返回。接下来要抛出的 `CancelledError` 却无法越过边界。`backend_wait` 在回收守卫之后立刻抛异常，而它上面是 import 的 C++ 栈帧，再往上就是 DPI 边界。DPI 没有异常协议。IEEE 1800 §35.9.2 禁止 C++ 异常离开 imported subroutine，VCS 2018.09 会这样结束运行：
 

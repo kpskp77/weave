@@ -206,10 +206,10 @@ not pretend to.
 
 Two cheaper alternatives are preferred when the blocking can be reshaped at all:
 
-- **Convert the notification instead of blocking on it**: let the SV side fire a shared
+- **Let SV notify and C++ wait inside weave**: let the SV side fire a shared
   `weave_edge` (`weave_edge::fire()`) instead of calling into a blocking export; the C++ side waits
-  on `sv::Edge::wait()` (or on an `Event::wait()`). The wait is then a weave wait, so cancellation
-  and timeouts apply directly and no proxy is needed.
+  on the paired `sv::Edge::wait()`. The wait is then a weave wait, so cancellation and timeouts
+  apply directly and no proxy is needed.
 - **Poll cooperatively between chunks**: a body that can break its work into steps may call
   `sleep(0_fs)` between them. It passes through the blocking point, so an armed cancellation is
   injected there and the body stops with ordinary unwinding (at the cost of a scheduling step per
@@ -218,9 +218,10 @@ Two cheaper alternatives are preferred when the blocking can be reshaped at all:
   *at a boundary* instead of after the whole region; that is also what bounds the landing leg, so
   the chunk size is the responsiveness you are promising.
 
-**Ownerless waits** are the second tier of the same problem, and `backend_wait` splits them by what
-the operation needs from the identity. A wait that needs no caller record is allowed without one:
-`sleep`, `wait_until`, `Event::wait`, `Pulse::wait`, `sv::Edge::wait`, `gather`, and the primitives built on
+**Ownerless waits** are the second tier of the same problem. Each primitive declares whether an
+ownerless call is allowed: `backend_wait` rejects it by default, and only a wait that can proceed
+without a task context passes `Ownerless::Allow`. The permitted waits are `sleep`, `wait_until`,
+`Event::wait`, `Pulse::wait`, `sv::Edge::wait`, `gather`, and the primitives built on
 `Event` (`Lock`, `Semaphore`, `Barrier`, `Queue`, `Condition`). It becomes a plain backend wait with
 no abort leg, and it stays visible to the diagnostics — in the snapshot's own ownerless list
 (`debug::snapshot().ownerless_waiters`, printed by `debug::dump`) rather than as a task node, since
@@ -229,8 +230,9 @@ loses is cancellation, which at an ownerless site is not a loss: there is no `Ta
 could cancel through. The timeout form of the primitive (`Event::wait(duration)`,
 `Pulse::wait(duration)`, `sv::Edge::wait(duration)`) still bounds the wait without an identity. The
 task-lifecycle composite waits — `Task::await`, `wait_for`, `timeout`, `wait`, `as_completed::next`,
-`TaskGroup::wait` — need the caller's `TaskRecord` to register, observe or land the task, and reject
-an ownerless caller with a **fatal**: at such a site an exception would unwind into the consumer's own
+`TaskGroup::wait` — need the caller's `TaskRecord` to register, observe or land the task, so they
+cannot run ownerless and reject an ownerless caller with a **fatal**: at such a site an exception
+would unwind into the consumer's own
 DPI export (undefined behaviour) or be caught, leaving a run that still prints its pass marker.
 Done callbacks run with no task context (`weave_task_main_` publishes 0 before invoking them), so
 the same split applies there: leaf waits and synchronization composite waits are allowed;
