@@ -107,7 +107,7 @@ C++ exceptions shall not propagate out of any imported subroutine.
 
 没有任何 `TaskRecord` 会走到 CANCELLED。异常无法越过 DPI 边界，任务也就没有进入终态，所以对这个任务 `await()` 永远不返回，import 之后的 SV 代码一行也不会执行。`wait_for` / `timeout` 抛出的 `TimeoutError` 遇到的是同一个限制。使用方自己在 import 里抛出的任何异常也受同一限制。
 
-因此这个约束要由使用方来遵守：**异常绝不能离开 import。** 有两种写法可以满足它。第一种是干脆不让 weave 内阻塞点出现在 import 里，可以采用上面那两条建议，即 fire 一个 edge / `Event`，或者只在纯 C++ 栈帧之间用 `sleep(0_fs)` 分块。第二种是在 import 自己的边界上接住、正常返回，再让 SV 侧自己退出。这样 SV 看到的是一次取消状态，不是异常。这个异常 weave 替使用方接不住。要拦住退栈，只能靠使用方自己的栈帧；要回到 SV 栈帧，只能靠 SV 代码。
+因此这个约束要由使用方来遵守：**异常绝不能离开 import。** 有两种写法可以满足它。第一种是干脆不让 weave 内阻塞点出现在 import 里，可以采用上面那两条建议，即 fire 一个 `weave_edge` 并由 C++ 侧等 `sv::Edge::wait()`，或者只在纯 C++ 栈帧之间用 `sleep(0_fs)` 分块。第二种是在 import 自己的边界上接住、正常返回，再让 SV 侧自己退出。这样 SV 看到的是一次取消状态，不是异常。这个异常 weave 替使用方接不住。要拦住退栈，只能靠使用方自己的栈帧；要回到 SV 栈帧，只能靠 SV 代码。
 
 ### 死锁诊断：只诊断 core 看得见的边
 

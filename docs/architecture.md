@@ -255,8 +255,8 @@ on such a task never returns and the SV code after the import never runs. A `Tim
 import.
 
 So the obligation sits with the consumer: **an exception must never leave an import.** Two shapes
-honour it — keep in-weave blocking points out of imports (the two recommendations above: fire an
-edge / `Event`, or chunk with `sleep(0_fs)` between pure-C++ frames), or catch at the import's own
+honour it — keep in-weave blocking points out of imports (the two recommendations above: fire a
+`weave_edge` for `sv::Edge::wait()`, or chunk with `sleep(0_fs)` between pure-C++ frames), or catch at the import's own
 boundary, return normally, and have the SV side return on its own (SV then sees the cancellation as
 a status, not as an exception). Weave cannot convert the throw for the consumer: only a frame of
 the consumer's own can stop an unwind, and only SV code can return the SV frames above it.
