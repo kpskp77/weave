@@ -133,7 +133,7 @@ C++ exceptions shall not propagate out of any imported subroutine.
 [           0 ps][weave.debug][critical] weave: fatal: a task cannot await itself (site src/core/task.cpp:222, task 2 'worker')
 ```
 
-这样诊断才进得了仿真器自己的记录。SVDPI 的 sink 走 `vpi_printf`，所以 `simv -l run.log` 里能看到；使用方的文件 sink 也能看到。直接写 `stderr` 的话，两边都不会有。接着 `debug::dump("fatal")` 打印等待图，`detail::flush_trace()` 刷新 sink，最后调用 `port::fatal`。各后端把它映射到自己的失败通道：SVDPI 调 `sv/weave_fatal.svh` 里的 `weave_sv_fatal_`，即 `$fatal(1, …)`，走既有的 DPI scope guard；SystemC 报 `SC_REPORT_FATAL("weave", …)`。第二条通道会再打印一遍同一行诊断，所以就算 `SIMLOG_LEVEL` 把所有 weave sink 都静音，诊断依然在。两条路都不会让一次运行被误当成通过。全程不展开调用栈，仿真以非零状态结束。以这种方式结束的运行由 `tests/expect_fatal.sh` 和 `tests/run-eda.sh --expect-fatal` 按**反向**预期判定：诊断行必须出现，通过标记必须不出现。
+随后用 `debug::dump("fatal")` 打印等待图，再调用 `port::fatal`。各后端把它映射到自己的失败通道：SVDPI 调 `sv/weave_fatal.svh` 里的 `weave_sv_fatal_`，即 `$fatal(1, …)`，并走既有的 DPI scope guard；SystemC 报 `SC_REPORT_FATAL("weave", …)`。失败通道会再打印一遍同一行诊断，所以即便 simlog 输出被静音，诊断仍然可见，运行也不会被误判为通过。全程不展开调用栈，仿真以非零状态结束。以这种方式结束的运行由 `tests/expect_fatal.sh` 和 `tests/run-eda.sh --expect-fatal` 按**反向**预期判定：诊断行必须出现，通过标记必须不出现。
 
 会触发致命终止的情形包括三个可诊断的等待环，即 `Task::await()` 等待自己、组内子任务里的 `TaskGroup::wait()`、任务体里对自己调用 `shield()`。此外还包括没有任务上下文时发起的任务生命周期类组合等待，以及一处防御性检查，检查任务身份仍指向已进入终态任务的阻塞点。派发入口在 done 回调之前清空身份，所以回调里的叶子等待和同步类组合等待属于普通无主等待；在那里发起任务生命周期类组合等待则会终止运行。其余误用都可以由调用方恢复，比如 `Lock` / `Semaphore` 协议错误、`as_completed` / `TaskGroup` 误用和无效任务句柄。它们都在改动任何状态之前抛出，仍然是普通的 `std::logic_error`。
 

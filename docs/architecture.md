@@ -313,17 +313,14 @@ trace (`WEAVE_SITE` supplies `file:line`):
 [           0 ps][weave.debug][critical] weave: fatal: a task cannot await itself (site src/core/task.cpp:222, task 2 'worker')
 ```
 
-which is what puts it into the simulator's own transcript (SVDPI's sink prints through `vpi_printf`,
-so `simv -l run.log` carries it) and into a consumer's file sinks — a bare `stderr` write would be
-missing from either. It then logs the wait graph through `debug::dump("fatal")`, flushes the simlog
-sinks (`detail::flush_trace()`) and calls `port::fatal`, which each backend maps onto its own failure
-channel: SVDPI calls `weave_sv_fatal_` in `sv/weave_fatal.svh` (`$fatal(1, …)`, under the usual DPI scope
-guard), SystemC reports `SC_REPORT_FATAL("weave", …)`. That second channel carries the same headline
-again, so the diagnosis survives even a `SIMLOG_LEVEL` that silences every weave sink — and it is why
-a run cannot be mistaken for a pass either way. Nothing unwinds; the simulation ends with a non-zero
-status. A run that ends this way is judged with **inverted** expectation by
-`tests/expect_fatal.sh` and `tests/run-eda.sh --expect-fatal`: the headline must be present, the
-pass marker must be absent.
+It then logs the wait graph through `debug::dump("fatal")` and calls `port::fatal`, which each
+backend maps onto its own failure channel: SVDPI calls `weave_sv_fatal_` in `sv/weave_fatal.svh`
+(`$fatal(1, …)`, under the usual DPI scope guard), SystemC reports `SC_REPORT_FATAL("weave", …)`.
+The backend failure channel repeats the same headline, so the diagnosis remains visible even when
+simlog output is suppressed and a run cannot be mistaken for a pass. Nothing unwinds; the
+simulation ends with a non-zero status. A run that ends this way is judged with **inverted**
+expectation by `tests/expect_fatal.sh` and `tests/run-eda.sh --expect-fatal`: the headline must be
+present, the pass marker must be absent.
 
 The fatal sites: the three diagnosed wait cycles (`Task::await()` on itself, `TaskGroup::wait()` from
 one of the group's own children, `shield()` on the running task), a task-lifecycle composite wait with
