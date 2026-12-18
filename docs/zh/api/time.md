@@ -99,6 +99,10 @@ class time_point {
 };
 ```
 
+`time_since_epoch()` 返回该时刻距仿真起点（`t = 0`）的 `duration`，与转换构造函数互为逆操作。
+对任意 `duration d`，`time_point(d).time_since_epoch() == d`；对起点本身，
+`time_point{}.time_since_epoch() == duration{}`。
+
 转换构造函数是**显式**的。`duration` 是一段延迟；如果悄悄把 `5_ms` 当成“t = 5 ms”，这两个
 类型分开的意义就没了。写清楚想要哪一个：
 

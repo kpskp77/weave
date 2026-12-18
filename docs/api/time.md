@@ -105,6 +105,10 @@ class time_point {
 };
 ```
 
+`time_since_epoch()` returns the stored instant as a `duration` since the simulation epoch (`t = 0`).
+It is the inverse of the converting constructor: `time_point(d).time_since_epoch() == d`, and
+`time_point{}.time_since_epoch() == duration{}` for the epoch itself.
+
 The converting constructor is **explicit**: a duration is a delay, and turning `5_ms` into "t = 5 ms"
 silently would invert the meaning the two types exist to keep apart. Write:
 
