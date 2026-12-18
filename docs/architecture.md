@@ -346,46 +346,35 @@ caller's text is truncated into the fixed report buffer instead of allocating on
 kernel. The same inverted judgement applies here as at the core sites: headline with the caller's
 wording and identity, no pass marker, non-zero exit.
 
-### Why Event is edge-triggered, not level-triggered
+### Why each Event waiter owns its own wake event
 
-`set()` snapshots the current waiters and triggers each one-shot wake event; being snapshotted means
-you are released, even if a `clear()` follows immediately. The flag is still consulted on **entry**
-(`wait()` on an already-set event returns without suspending); what is edge-only is the decision
-*after* enqueueing. The rejected alternative — remember that `set()` happened and re-check the flag
-once the waiter resumes — loses the wakeup whenever set/clear land in the same scheduling step: the
-waiter resumes, reads `false` and blocks again. asyncio.Event settles it the same way (it sets the
-result of the futures that are in `_waiters` at `set()` time), so the snapshot itself is borrowed
-rather than invented; the weave-specific part is its price.
+`Event` has a sticky flag, but only the wake-up is edge-triggered. A `wait()` that starts while the
+flag is set returns without suspending. Otherwise it creates a one-shot backend event id of its own,
+links that id into `wake_evs`, and blocks on it. `set()` raises the flag, exchanges `wake_evs` for an
+empty list, and triggers every id in the snapshot. Membership in the snapshot — not the flag — is what
+releases a waiter. A later `clear()` only clears the flag; it cannot recall a trigger already issued.
+If a waiter instead re-checked the flag after waking, a set and a clear before it ran would lose the
+wake-up: it would see `false` and block again. asyncio.Event hands the result to the futures that are
+in `_waiters` at `set()` time for the same reason.
 
-The price cannot be avoided: each waiter blocks on its own one-shot backend event id, so on **both**
-return paths (success and cancellation) it must first unlink and then destroy that id, otherwise a
-later `set()` triggers an already destroyed id. That ordering is the invariant (one
-`detail::scope_exit` carries it, with the order written inside the lambda body); its per-code
-reasoning stays in the header comment of `src/core/event.cpp`.
+Each waiter has its own event id because the port has no operation for waiting on or detaching one
+waiter from a shared id. The only primitives are create, trigger and destroy; an id is a one-shot
+wake-up, and after it is triggered it cannot be handed to a later waiter. One id shared by an `Event`
+would also have to outlive the first waiter that returns: a waiter can leave by success, timeout or
+cancellation while the others are still blocked. Destroying it on the first return would strand them;
+keeping it would require a waiter count, a generation for every `set()`, and different cleanup for
+whichever path returns last. A fresh per-waiter id reduces all of that to a local invariant: the waiter
+unlinks its id from `wake_evs` and then destroys it, whichever path leaves the wait (success,
+timeout, cancellation or exception), so the list
+contains only live ids and `set()` can never trigger a destroyed one. It also means a waiter that
+times out or is cancelled removes only its own wake-up and leaves the others queued.
 
-Cancelling one queued wait removes and destroys only that waiter's wake id, while other waiters on
-the same `Event` or `Pulse` remain queued for the next `set()`/`fire()`. That is a consequence of
-the per-waiter wake id, not a cancellation feature unique to these primitives: every weave wait
-inside a task carries its own private abort leg, so cancelling a C++ waiter on `sv::Edge` is
-isolated in the same way; only a SystemVerilog-side wait has no cancellation leg.
-
-That cleanup is held by `detail::on_scope_exit`, a guard whose destructors neither throw nor suspend
-— a guard that could suspend would turn cleanup into a second blocking point, i.e. a second place to
-be cancelled inside an unwind. How much the guard covers depends on whether a `CancelledError` can
-escape the frame: `Event::wait()` / `Pulse::wait()` throw out of the function, so the unlink-and-destroy
-cleanup is one guard; the asyncio.wait combinator in `src/core/sync.cpp` (and `AsCompleted::next`)
-has an extra `waiting` flag that must be cleared before destroying, so its guard carries both, while
-`TaskGroup::wait()` catches the cancellation in place
-and rethrows only after its children have drained — nothing can escape between those steps, so only
-the event destruction needs guarding.
-
-**`Pulse` is the pure-edge variant of the same carrier** — identical wake-event bookkeeping, no
-flag. It exists because a SystemVerilog `-> ev` has exactly those semantics, and feeding it into the
-sticky `Event` produces a silent false positive: a waiter that starts after the pulse consumes an
-edge that was never meant for it. `Pulse::generation()` is the escape hatch for a caller that must
-know whether an edge went by while it was not waiting; the primitive cannot tell it, and buffering one
-edge for it would be a different primitive. Both share the unlink-before-destroy invariant above —
-`src/core/event.cpp` states it once and `Pulse::wait()` repeats it in the same shape.
+`Pulse` uses the same per-waiter ids and unlink-then-destroy cleanup, but has no flag: every waiter
+present at `fire()` is woken, and a waiter arriving afterwards waits for the next fire. Feeding a pulse
+id into the sticky `Event` would let a later waiter consume an edge that predates it.
+`Pulse::generation()` exists for a caller that needs to know whether an edge passed while it was not
+waiting; buffering an edge for it would be a different primitive. The cleanup order is stated in the
+header comment of `src/core/event.cpp`.
 
 ### Why Lock hands the lock off inside release()
 
