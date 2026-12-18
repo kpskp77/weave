@@ -84,8 +84,8 @@ Call families and their task-context requirement:
 
 Leaf versus composite is a semantic layer, independent of task context and of in-weave versus
 out-of-weave blocking: both kinds suspend at the same blocking point when the wait stays inside
-weave. Ownerless eligibility is not the same axis: it depends on whether the wait needs a task (see
-the table above), and a composite wait can fall on either side.
+weave. Ownerless eligibility is not the same axis: it depends on whether the wait can run without a
+task context (see the table above), and a composite wait can fall on either side.
 
 Task context and in-weave versus out-of-weave blocking are independent axes:
 
@@ -103,7 +103,7 @@ All times are **simulation time**, stored as int64 femtoseconds (≈ 2.56 h ceil
 durations: `100_ns`, `1_us`, `500_ps`. The backend tick (1 ps on both shipped backends) is the
 resolution: `now()` does not advance between two blocking points of one task, because the body runs
 in zero simulation time. The exception is a task body blocked out of weave (see
-[architecture](architecture.md#out-of-weave-blocking-and-ownerless-waits)): simulation time advances while
+[architecture](architecture.md#blocking-outside-the-task-wait-graph-and-under-simulator-frames)): simulation time advances while
 nobody is waiting on it.
 
 - `now()` — return the current simulation time; callable from anywhere, never suspends, never decreases.

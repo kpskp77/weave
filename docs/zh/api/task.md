@@ -282,7 +282,7 @@ try {
 
 在 `import "DPI-C"` 里发起 weave 等待时，weave 内阻塞点落在仿真器栈帧里。这次等待仍有归属，也仍可
 取消，但必须在 import 返回前接住 `CancelledError`：异常不许穿过 import。参见
-[架构](../architecture.md#weave-外阻塞与无主等待)。
+[架构](../architecture.md#任务等待图之外与仿真器栈帧之下的阻塞)。
 
 ## 相关
 

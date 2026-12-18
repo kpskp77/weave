@@ -324,4 +324,4 @@ WEAVE_TEST(combinator_demo) {
 - [Task](task.md) — the handle every combinator operates on.
 - [Event](event.md) — the wake signal the combinators are built from.
 - [Concepts: a simulation process is a coroutine](../concepts.md#a-task-is-a-simulation-process).
-- [Architecture: out-of-weave blocking](../architecture.md#out-of-weave-blocking-and-ownerless-waits).
+- [Architecture: out-of-weave blocking](../architecture.md#blocking-outside-the-task-wait-graph-and-under-simulator-frames).

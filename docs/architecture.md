@@ -143,33 +143,24 @@ Waiting for a landing is bounded by the child actually stopping, not by the time
 blocked out of weave stretches `wait_for` / `TaskGroup::wait()` past their deadline — see the next
 section for why that is the accepted price.
 
-### Out-of-weave blocking and ownerless waits
+### Blocking outside the task wait graph and under simulator frames
 
-Weave owns one blocking point, `backend_wait` → `port::wait`; the terms below are fixed in
-[concepts](concepts.md#wait-kinds-and-where-a-suspension-sits). Two shapes sit outside the task wait
-graph, but only one is invisible to weave:
+Terminology and the call-family table are fixed in
+[concepts](concepts.md#wait-kinds-and-where-a-suspension-sits). Three cases break the normal owned
+in-weave wait contract: the first two sit outside the task wait graph; the third is owned and
+recorded, but its exception cannot cross the simulator boundary.
 
-- **Out-of-weave blocking**: a task body blocked in something weave does not drive — an SV wait
-  reached through another `export "DPI-C"`, a `#delay` inside a consumer's import, a third-party or
-  HLS call that blocks. The body is simply not running: `TaskRecord::state` stays `RUNNING`,
-  `wait_ev` stays -1, and `debug::snapshot()` shows no wait node. It does not lie; it cannot see the
-  wait.
-- **An ownerless wait**: the calling process runs no task body at all — a testbench process calling
-  a weave wait through a library export, `sc_main`, an `SC_THREAD` that is not a task, or a done
-  callback. This is still
-  in-weave blocking: it reaches `backend_wait` and is recorded in `ownerless_waiters`; it just has
-  no `TaskRecord`, no cancellation leg and no cancellation.
+#### Out-of-weave blocking
 
-**What out-of-weave blocking costs.** Cancellation is delivered only at an in-weave blocking point, so
-`cancel()` on a task blocked out of weave is armed and stays armed: it lands when the body reaches
-its next in-weave wait after returning. If the body returns without one, the terminal state is still
-CANCELLED — the dispatch entry honours a still-armed flag when the body ends normally (asyncio's
-`StopIteration` branch; an exception from the body still wins and leaves it FAILED), so the
-bookkeeping at least stops reporting a requested cancellation as a clean finish. What no flag can
-shorten is promptness: the body keeps running until it returns on its own, and a
-`wait_for` / `TaskGroup::wait()` landing leg attached to it waits exactly that long. Nothing
-shortens that without a preemptive kill, which this design bans (see "Why cancellation is
-cooperative").
+Cancellation is delivered only at an in-weave blocking point, so `cancel()` on a task blocked out of
+weave is armed and stays armed: it lands when the body reaches its next in-weave wait after
+returning. If the body returns without one, the terminal state is still CANCELLED — the dispatch
+entry honours a still-armed flag when the body ends normally (asyncio's `StopIteration` branch; an
+exception from the body still wins and leaves it FAILED), so the bookkeeping at least stops
+reporting a requested cancellation as a clean finish. What no flag can shorten is promptness: the
+body keeps running until it returns on its own, and a `wait_for` / `TaskGroup::wait()` landing leg
+attached to it waits exactly that long. Nothing shortens that without a preemptive kill, which this
+design bans (see "Why cancellation is cooperative").
 
 The consequence is narrower than it sounds, and it is worth stating precisely, because the promise
 it strains is the *landing* one, not the timeout one — provided the out-of-weave blocking still lets
@@ -218,39 +209,39 @@ Two cheaper alternatives are preferred when the blocking can be reshaped at all:
   *at a boundary* instead of after the whole region; that is also what bounds the landing leg, so
   the chunk size is the responsiveness you are promising.
 
-**Ownerless waits** are the second tier of the same problem. Each primitive declares whether an
-ownerless call is allowed: `backend_wait` rejects it by default, and only a wait that can proceed
-without a task context passes `Ownerless::Allow`. The permitted waits are `sleep`, `wait_until`,
-`Event::wait`, `Pulse::wait`, `sv::Edge::wait`, `gather`, and the primitives built on
-`Event` (`Lock`, `Semaphore`, `Barrier`, `Queue`, `Condition`). It becomes a plain backend wait with
-no abort leg, and it stays visible to the diagnostics — in the snapshot's own ownerless list
-(`debug::snapshot().ownerless_waiters`, printed by `debug::dump`) rather than as a task node, since
-no identity is invented for it; the fatal report then names the primitive and the wait age. What it
-loses is cancellation, which at an ownerless site is not a loss: there is no `Task` handle anyone
-could cancel through. The timeout form of the primitive (`Event::wait(duration)`,
-`Pulse::wait(duration)`, `sv::Edge::wait(duration)`) still bounds the wait without an identity. The
-task-lifecycle composite waits — `Task::await`, `wait_for`, `timeout`, `wait`, `as_completed::next`,
-`TaskGroup::wait` — need the caller's `TaskRecord` to register, observe or land the task, so they
-cannot run ownerless and reject an ownerless caller with a **fatal**: at such a site an exception
-would unwind into the consumer's own
-DPI export (undefined behaviour) or be caught, leaving a run that still prints its pass marker.
-Done callbacks run with no task context (`weave_task_main_` publishes 0 before invoking them), so
-the same split applies there: leaf waits and synchronization composite waits are allowed;
-  task-lifecycle composite waits are fatal. Identity
-itself is per process
-(see "Related hygiene" under "Deadlock diagnostics"), which is what lets a non-task `SC_THREAD` call
-into weave while a task is parked and see `current_task() == nullopt` instead of the parked task's
-name.
+Finally, while a cancelled task is blocked out of weave it is indistinguishable from a busy one —
+`RUNNING`, with no wait node — so the public API cannot tell the two apart; `cancelled()` has an
+answer only once the body ends.
 
-**An in-weave blocking point under simulator frames** is the third shape, and unlike the two above it is fatal
-rather than merely late. A task body that calls an `export "DPI-C"` and, from inside it, an
-`import "DPI-C"` back into C++ can reach a real weave wait with the consumer's SV frames *above*
-the import. That wait is owned — `WAITING`, `wait_ev` published, abort leg attached — so `cancel()`
-triggers the abort event and the SV process wakes in the same time slot (`weave_sv_wait_` computes
-`status = 2` and returns); what cannot follow is the throw. `backend_wait` raises `CancelledError`
-right after the retraction guard, and the frames above it are the import's C++ frames and then the
-DPI transition. DPI has no exception protocol: IEEE 1800 §35.9.2 forbids a C++ exception leaving an
-imported subroutine, and VCS 2018.09 ends the run with
+#### Ownerless waits
+
+An ownerless wait is an explicit opt-in, not a fallback: `backend_wait` rejects a call with no task
+context by default, and only a call that can proceed without one passes `Ownerless::Allow`. The
+eligible calls are exactly leaf waits and synchronization composite waits (see the concepts table);
+no enumeration is repeated here. An allowed wait becomes a plain backend wait with no abort leg and
+is recorded in the snapshot's own ownerless list (`debug::snapshot().ownerless_waiters`, printed by
+`debug::dump`) rather than as a task node; no identity is invented for it, and the fatal report names
+the primitive and the wait age. The primitive's timeout form still bounds the wait without an
+identity. What it loses is cancellation, which at an ownerless site is not a loss: there is no
+`Task` handle anyone could cancel through.
+
+The task-lifecycle composite waits need the caller's `TaskRecord` to register, observe or land the
+task, so they cannot run ownerless and reject an ownerless caller with a **fatal**: at such a site
+an exception would unwind into the consumer's own DPI export (undefined behaviour) or be caught,
+leaving a run that still prints its pass marker. Done callbacks run with no task context
+(`weave_task_main_` publishes 0 before invoking them), so the same rule applies there: leaf and
+synchronization composite waits are allowed; task-lifecycle composite waits are fatal.
+
+#### In-weave blocking under simulator frames
+
+This case is owned and recorded, and still fatal rather than merely late. A task body that calls an
+`export "DPI-C"` and, from inside it, an `import "DPI-C"` back into C++ can reach a real weave wait
+with the consumer's SV frames *above* the import. That wait is owned — `WAITING`, `wait_ev`
+published, abort leg attached — so `cancel()` triggers the abort event and the SV process wakes in
+the same time slot (`weave_sv_wait_` computes `status = 2` and returns); what cannot follow is the
+throw. `backend_wait` raises `CancelledError` right after the retraction guard, and the frames above
+it are the import's C++ frames and then the DPI transition. DPI has no exception protocol: IEEE 1800
+§35.9.2 forbids a C++ exception leaving an imported subroutine, and VCS 2018.09 ends the run with
 
 ```
 terminate called after throwing an instance of 'weave::CancelledError'
@@ -269,11 +260,6 @@ edge / `Event`, or chunk with `sleep(0_fs)` between pure-C++ frames), or catch a
 boundary, return normally, and have the SV side return on its own (SV then sees the cancellation as
 a status, not as an exception). Weave cannot convert the throw for the consumer: only a frame of
 the consumer's own can stop an unwind, and only SV code can return the SV frames above it.
-
-Honest diagnostics limitation: while a cancelled task is blocked out of weave it is indistinguishable
-from a busy one — `RUNNING`, no wait node — so nothing in the public API tells the two apart;
-`cancelled()` has an answer only once the body ends, and then it is CANCELLED because the armed flag
-is honoured at completion (see "Out-of-weave blocking").
 
 ### Deadlock diagnostics: only the edges the core can see
 
@@ -304,11 +290,8 @@ disturb the identity of a process that called into C++ from simulation code — 
 library export while another task is frozen used to see whatever task suspended last. The dispatch
 entry publishes the identity around the body in the task's own freshly spawned process
 (`port::set_owner_task`) and clears it before done callbacks run, so `current_task()` means "the task
-executing right now" and returns `nullopt` outside a body. Leaf waits and synchronization composite waits
-(`sleep`, `wait_until`, `Event`/`Pulse`/`sv::Edge` waits, `gather`, `Lock`, `Semaphore`, `Barrier`,
-`Queue`, `Condition`) are allowed to run with no identity at all: it becomes a plain
-backend wait with no cancel leg, and it appears in the snapshot's ownerless list instead of the
-task wait graph. The task-lifecycle composite waits listed above are fatal there.
+executing right now" and returns `nullopt` outside a body. Leaf and synchronization composite waits
+may run with no identity at all; task-lifecycle composite waits are fatal there.
 
 ### Why contract violations are fatal
 

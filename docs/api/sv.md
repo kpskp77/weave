@@ -296,4 +296,4 @@ to cancel, so every failure on this side is a returned flag, a swallowed no-op, 
   SystemVerilog-only and has no binding to them.
 - [Time](time.md) — the femtosecond durations both sides use.
 - [Backends](../backends.md) — the DPI symbol table and the suspension model behind these names.
-- [Architecture: out-of-weave blocking](../architecture.md#out-of-weave-blocking-and-ownerless-waits).
+- [Architecture: out-of-weave blocking](../architecture.md#blocking-outside-the-task-wait-graph-and-under-simulator-frames).

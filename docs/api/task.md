@@ -302,7 +302,7 @@ slow.await();             // throws CancelledError("shutdown")
 
 At an in-weave blocking point under simulator frames — a weave wait entered from inside an
 `import "DPI-C"` — the wait is still owned and cancellable, but the `CancelledError` must be caught
-before the import returns: no exception may leave an import. See [architecture](../architecture.md#out-of-weave-blocking-and-ownerless-waits).
+before the import returns: no exception may leave an import. See [architecture](../architecture.md#blocking-outside-the-task-wait-graph-and-under-simulator-frames).
 
 ## Related
 

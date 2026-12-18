@@ -300,4 +300,4 @@ WEAVE_TEST(combinator_demo) {
 - [Task](task.md)：每个组合子操作的句柄。
 - [Event](event.md)：组合子赖以唤醒的信号。
 - [概念：仿真进程是协程](../concepts.md#任务就是仿真进程)。
-- [架构：weave 外阻塞](../architecture.md#weave-外阻塞与无主等待)。
+- [架构：weave 外阻塞](../architecture.md#任务等待图之外与仿真器栈帧之下的阻塞)。
