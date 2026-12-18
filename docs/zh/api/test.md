@@ -1,4 +1,4 @@
-# 测试注册
+# 测试
 
 **头文件：** `<weave/test.hpp>`
 
@@ -110,7 +110,11 @@ WEAVE_TEST(my_first_test) {
 测试体本身就是任务上下文，`create_task`、`Event::wait`、`Task::await` 在这里都合法。
 失败就是抛异常，没有别的断言宏要学。
 
-## `weave::sc::run()`
+## 后端引导入口
+
+两个后端驱动同一个测试注册表，返回的都是根任务的状态。在 harness 里调用对应后端的入口：
+
+### `weave::sc::run()`
 
 ```cpp
 // <weave/sc.hpp>
@@ -126,8 +130,28 @@ SystemC 侧的引导入口：建根任务，跑已注册测试，驱动仿真直
 int sc_main(int, char**) { return weave::sc::run(); }
 ```
 
-`sc_main` 必须带 C 链接。SVDPI 侧没有 `main`：那里的引导入口由包里的 `weave_run` 任务进入，
-两条路径跑的是同一个注册表。
+`sc_main` 必须带 C 链接。
+
+### `weave_run`
+
+SVDPI 侧的引导入口。testbench import `weave_pkg`，在 `initial` 进程里调用它；这一侧没有 `main`：
+
+```systemverilog
+task automatic weave_run(output int status);
+```
+
+它先引导 C++：创建根任务并 spawn，由根任务跑已注册的测试。随后挂起 testbench 进程，直到根任务
+进入终态，再交回落地状态：`0` 通过、`1` 失败、`2` 被取消。testbench 只检查 `status`：
+
+```systemverilog
+initial begin
+  automatic int status;
+  weave_run(status);
+  if (status != 0) $fatal(1);
+end
+```
+
+这是这一侧唯一没有界限的等待：跑到运行结束为止。
 
 ## 运行测试
 
@@ -161,4 +185,4 @@ xmake run weave_smoke_svdpi_vcs
 
 - [Task](task.md)：测试体所在的生命周期。
 - [Debug](debug.md)：[未取走异常告警](debug.md#未取走异常的告警)。
-- [SystemVerilog API](./sv.md)：SVDPI 侧的 `weave_run` 引导。
+- [SystemVerilog API](./sv.md)：跨语言边沿、通知和时间辅助函数。

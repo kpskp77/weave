@@ -1,4 +1,4 @@
-# Test registration
+# Tests
 
 **Header:** `<weave/test.hpp>`
 
@@ -118,7 +118,12 @@ WEAVE_TEST(my_first_test) {
 The test body is a task context, so `create_task`, `Event::wait` and `Task::await` are all legal.
 A failure is a thrown exception; there is no assertion macro to learn.
 
-## `weave::sc::run()`
+## Backend bootstrap
+
+Both backends drive the same test registry and return the root task's status. Call the backend's
+entry point from the harness:
+
+### `weave::sc::run()`
 
 ```cpp
 // <weave/sc.hpp>
@@ -135,8 +140,30 @@ from `sc_main` and return its value:
 int sc_main(int, char**) { return weave::sc::run(); }
 ```
 
-`sc_main` must have C linkage. The SVDPI side has no `main`: its bootstrap is
-reached from the package's `weave_run` task, and both paths run the same registry.
+`sc_main` must have C linkage.
+
+### `weave_run`
+
+The SVDPI bootstrap. A testbench imports `weave_pkg` and calls it from an `initial` process; there
+is no `main` on this side:
+
+```systemverilog
+task automatic weave_run(output int status);
+```
+
+It bootstraps C++ — creating and spawning the root task that runs the registered tests — then
+suspends the testbench process until that root task is terminal and hands back its landing status:
+`0` passed, `1` failed, `2` cancelled. The testbench only checks `status`:
+
+```systemverilog
+initial begin
+  automatic int status;
+  weave_run(status);
+  if (status != 0) $fatal(1);
+end
+```
+
+It is the only wait on this side with nothing to bound it: it ends when the run does.
 
 ## Running tests
 
@@ -171,4 +198,4 @@ when the root task lands, identically on both backends.
 
 - [Task](task.md) — the lifecycle a test body runs in.
 - [Debug](debug.md) — the [unretrieved-failure warning](debug.md#unretrieved-failure-warnings).
-- [SystemVerilog API](./sv.md) — the `weave_run` bootstrap on the SVDPI side.
+- [SystemVerilog API](./sv.md) — cross-language edges, notifications, and time helpers.

@@ -6,8 +6,9 @@ The SystemVerilog surface. `sv::Edge` on the C++ side and `weave_edge` on the Sy
 are the cross-language binding: both name the same event, which either language can fire and wait
 on. The package `weave_pkg` supplies the bootstrap task `weave_run`, the classes `weave_edge` and
 `weave_notify`, the femtosecond unit constructors and `weave_now()`. A testbench imports the package
-and touches nothing else. `weave_notify` is SystemVerilog-only; it has no C++ handle and no name
-binding.
+and touches nothing else. The `weave_run` reference lives with the other backend's bootstrap entry
+under [Tests](test.md#weave_run). `weave_notify` is SystemVerilog-only; it has no C++ handle
+and no name binding.
 
 `sv::Edge` and `weave_edge` share one backend event by name: one name is one edge for the whole
 run, both C++ and SystemVerilog can fire and wait on it, and every handle with the same name refers
@@ -50,7 +51,6 @@ SystemVerilog-only symbols:
 
 | Symbol | Suspends | Cancellable | Failures |
 |---|---|---|---|
-| `weave_run(status)` | yes, until the root task lands | no | none; `status` reports the landing |
 | `weave_s/ms/us/ns/ps/fs(n)` | no | — | out-of-range count ends the run (`$fatal`) |
 | `weave_now()` | no | — | never fails |
 | `weave_notify p = new()` | no | — | — |
@@ -102,30 +102,7 @@ class Edge {
 ## SystemVerilog side
 
 `import weave_pkg::*;` brings in everything below. The package is split into fragments under `sv/`,
-one subject each; the names listed here are the whole testbench-facing contract.
-
-### `weave_run`
-
-```systemverilog
-task automatic weave_run(output int status);
-```
-
-The one entry point a testbench calls. It bootstraps C++ — creating and spawning the root task that
-runs the registered tests — then suspends this process until that root task is terminal and hands
-back its landing status: `0` passed, `1` failed, `2` cancelled, the same three values
-`weave::sc::run()` returns. The result line (`WEAVE TEST PASSED` / `WEAVE TEST FAILED (status=N)`) is
-printed by the library itself when the root task lands, identically on both backends; the testbench
-only checks `status`.
-
-```systemverilog
-initial begin
-  automatic int status;
-  weave_run(status);
-  if (status != 0) $fatal(1);
-end
-```
-
-It is the only wait on this side with nothing to bound it: it ends when the run does.
+one subject each; the names listed here cover the rest of the testbench-facing contract.
 
 ### Durations and `weave_now`
 

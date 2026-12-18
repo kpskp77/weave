@@ -34,7 +34,8 @@ section below the table.
 | `<weave/sync.hpp>` | `gather`, `wait_for`, `timeout`, `wait`, `shield`, `as_completed`, `TaskGroup`, `TimeoutError`, `ExceptionGroup` | [Combinators](sync.md) |
 | `<weave/debug.hpp>` | `debug::snapshot`, `debug::dump`, `weave::fatal` | [Diagnostics](debug.md) |
 | `<weave/sv.hpp>` | `sv::Edge` | [SystemVerilog](sv.md) |
-| `sv/weave_pkg.sv` | `weave_run`, `weave_edge`, `weave_notify`, `weave_s` … `weave_fs`, `weave_now` | [SystemVerilog](sv.md) |
+| `sv/weave_pkg.sv` | `weave_edge`, `weave_notify`, `weave_s` … `weave_fs`, `weave_now` | [SystemVerilog](sv.md) |
+| `sv/weave_pkg.sv` | `weave_run` | [Tests](test.md#weave_run) |
 | `<weave/test.hpp>` | `WEAVE_TEST`, `register_test` | [Tests](test.md) |
 | `<weave/sc.hpp>` | `weave::sc::run` | [Tests](test.md#weavescrun) |
 

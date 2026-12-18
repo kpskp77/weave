@@ -5,7 +5,8 @@
 这一节记录 SystemVerilog 侧的公开接口。C++ 侧的 `sv::Edge` 与 SystemVerilog 侧的 `weave_edge`
 指同一个事件，C++ 和 SystemVerilog 都能对它 fire 和 wait。`weave_pkg` 提供引导任务 `weave_run`、
 类 `weave_edge` 与 `weave_notify`、飞秒单位构造函数，还有 `weave_now()`。testbench 只 import
-这个包，别的都不碰。`weave_notify` 只在 SystemVerilog 侧使用，没有 C++ 句柄，也没有按名字的绑定。
+这个包，别的都不碰。`weave_run` 的文档与另一个后端的引导入口一起放在[测试](test.md#weave_run)页。
+`weave_notify` 只在 SystemVerilog 侧使用，没有 C++ 句柄，也没有按名字的绑定。
 
 `sv::Edge` 与 `weave_edge` 按名字共享同一个后端事件：一个名字在整轮运行期间只对应一条边沿，
 C++ 和 SystemVerilog 都能对它 fire 和 wait，同名句柄也指向它。边沿不归某个对象所有，整轮运行
@@ -45,7 +46,6 @@ SystemVerilog 独有的符号：
 
 | 符号 | 挂起 | 可取消 | 失败 |
 |---|---|---|---|
-| `weave_run(status)` | 是，直到根任务落地 | 否 | 无；`status` 报告落地 |
 | `weave_s/ms/us/ns/ps/fs(n)` | 否 | — | 计数越界时 `$fatal` 结束运行 |
 | `weave_now()` | 否 | — | 从不失败 |
 | `weave_notify p = new()` | 否 | — | — |
@@ -93,28 +93,7 @@ class Edge {
 ## SystemVerilog 侧
 
 `import weave_pkg::*;` 引入下面全部内容。包在 `sv/` 下按主题拆成片段，一个主题一个片段；本节列出的
-名字就是 testbench 能用的全部契约。
-
-### `weave_run`
-
-```systemverilog
-task automatic weave_run(output int status);
-```
-
-testbench 唯一要调的入口。它先引导 C++：创建根任务并 spawn，由根任务跑已注册的测试。随后挂起本进
-程，直到根任务进入终态，再交回落地状态：`0` 通过、`1` 失败、`2` 被取消，与 `weave::sc::run()` 返回
-的三个值一致。结果行（`WEAVE TEST PASSED` / `WEAVE TEST FAILED (status=N)`）由库在根任务落地时
-自己打印，两个后端输出相同；testbench 只检查 `status`。
-
-```systemverilog
-initial begin
-  automatic int status;
-  weave_run(status);
-  if (status != 0) $fatal(1);
-end
-```
-
-这是这一侧唯一没有界限的等待：跑到运行结束为止。
+名字覆盖 testbench 契约中除引导任务以外的全部符号。
 
 ### 时长与 `weave_now`
 
