@@ -3,8 +3,9 @@
 **头文件：** `<weave/sync.hpp>`
 
 任务层面的组合子：`gather`、`wait_for`、`timeout`、`wait`、`shield`、`as_completed`、`TaskGroup`
-与 `ExceptionGroup`。语义与同名 asyncio 原语一一对应（`wait_for` 按 asyncio 3.12+，`TaskGroup`
-按 3.11+）。它们都建立在任务簿记与唯一的阻塞点之上，不新增任何后端依赖。
+与 `ExceptionGroup`。语义与同名 asyncio 原语一一对应，对照基准是 Python 3.14（`wait_for` 按
+asyncio 3.12+，`TaskGroup` 按 3.11+，`TaskGroup::cancel` 按 3.15+）。它们都建立在任务簿记与唯一
+的阻塞点之上，不新增任何后端依赖。
 
 ## 速览
 
@@ -160,8 +161,9 @@ class TaskGroup {
 - 等待者被取消——级联取消所有未完成子任务（消息为空），等它们落地。没有子任务失败时抛
   `CancelledError`；有子任务失败时失败优先，`wait()` 抛聚合这些失败的 `ExceptionGroup`。
 
-被**外部**取消的子任务不算失败，组也不会因此取消其他子任务。`cancel(msg)` 从组外主动取消所有未完成子任
-务，`msg` 语义与 `Task::cancel` 相同；`wait()` 看到的完成顺序与终态不受影响。
+被**外部**取消的子任务不算失败，组也不会因此取消其他子任务。`cancel(msg)` 从组外主动取消所有未
+完成子任务，`msg` 语义与 `Task::cancel` 相同；`wait()` 看到的完成顺序与终态不受影响。它对应
+Python 3.15 的 `TaskGroup.cancel()`，是 3.14 基准之外的扩展。
 
 `wait()` 之后再调用 `create_task` 或 `wait()` 抛 `std::logic_error`。在组的某个子任务里调用
 `wait()` 会结束运行（诊断出的等待环）。没有 `async with` 对应物：C++ 的组是普通对象，`wait()` 就是

@@ -1,6 +1,8 @@
 # C++ ↔ asyncio
 
-Weave's API semantics **follow asyncio**.
+Weave's API semantics **follow asyncio**, with **Python 3.14** as the semantic baseline. The minimum
+versions in the table (`asyncio 3.9+`, `asyncio 3.12+`) record when an API or behavior was
+introduced; they do not change the baseline.
 
 ## Mapping
 
@@ -33,7 +35,7 @@ Weave's API semantics **follow asyncio**.
 | `wait({t1, ...}, return_when, timeout)` | `await asyncio.wait(fs, ...)` | Returns `{done, pending}`; does not cancel child tasks |
 | `shield(t)` | `asyncio.shield(aw)` | Returns a proxy task; cancellation/timeout stops at the proxy |
 | `as_completed({t1, ...})` | `asyncio.as_completed(fs)` | `next()` blocks and yields in completion order |
-| `TaskGroup` + `tg.create_task` / `tg.wait()` | `asyncio.TaskGroup` | Structured concurrency; a child failure cancels siblings and is thrown as `ExceptionGroup` after all have landed |
+| `TaskGroup` + `tg.create_task` / `tg.wait()` / `tg.cancel(msg)` | `asyncio.TaskGroup` | Structured concurrency; a child failure cancels siblings and is thrown as `ExceptionGroup` after all have landed; `cancel(msg)` follows Python 3.15's `TaskGroup.cancel()`, an extension beyond the 3.14 baseline |
 | `CancelledError` | `asyncio.CancelledError` | Cancel signal; does NOT derive from `std::exception`, check more details in [architecture](architecture.md) |
 | `ExceptionGroup` | `ExceptionGroup` (raised by `asyncio.TaskGroup`) | Aggregates a `TaskGroup`'s child failures, in completion order; even a single failure is wrapped |
 | `TimeoutError` | `TimeoutError` | Timeout signal; derives from `std::exception` |
@@ -72,9 +74,23 @@ the task, `CancelledError` is injected at the in-weave blocking point, and the s
 ordinary exception propagation, so RAII runs. What weave bans is a hard kill (`process::kill()`, SV
 `disable`), which the simulator environment offers and this design refuses.
 
+## Python version differences
+
+Everything this page says about asyncio refers to Python 3.14 unless stated otherwise.
+
+- **Python 3.15** adds `TaskGroup.cancel()` and a `GeneratorExit` special case. Weave implements
+  `TaskGroup::cancel(msg)` ahead of the 3.14 baseline; `GeneratorExit` has no C++ counterpart.
+- Features below the baseline use these minimum versions: `task.cancel(msg)` is asyncio 3.9+,
+  `TaskGroup` / `timeout` / `Barrier` / `ExceptionGroup` are 3.11+, `wait_for` uses the 3.12+
+  timeout semantics, and `Queue.shutdown()` / `QueueShutDown` are 3.13+.
+
 ## Known deviations
 
 - `Barrier` has no `async with` form: a guard cannot hand `wait()`'s index back to the body, which
   Python's `async with barrier` can (it returns `wait()`'s index), so call `wait()` explicitly;
   `abort()`/`reset()` are plain non-suspending member functions even though asyncio spells them
   `async def`.
+- `TaskGroup` does not re-arm a cancelled parent after throwing `ExceptionGroup`: asyncio 3.14
+  cancels the parent before re-raising the group, so the parent's next await raises
+  `CancelledError` again, whereas weave's cancellation is one-shot and the next wait proceeds.
+  Child failures still take priority over the parent's `CancelledError`.

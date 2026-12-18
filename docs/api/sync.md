@@ -4,7 +4,8 @@
 
 The task-level combinators: `gather`, `wait_for`, `timeout`, `wait`, `shield`, `as_completed`,
 `TaskGroup` and `ExceptionGroup`. Their semantics are one-to-one with the asyncio primitives of the
-same names (asyncio 3.12+ for `wait_for`, 3.11+ for `TaskGroup`). Every one of them is built on task
+same names, with Python 3.14 as the baseline (asyncio 3.12+ for `wait_for`, 3.11+ for `TaskGroup`,
+and 3.15+ for `TaskGroup::cancel`). Every one of them is built on task
 bookkeeping plus the single blocking point; none adds a backend dependency.
 
 ## At a glance
@@ -183,7 +184,8 @@ all of them finish:
 
 A child cancelled **externally** is not a failure and does not trigger sibling cancellation.
 `cancel(msg)` actively cancels all unfinished children from outside, with the same `msg` semantics
-as `Task::cancel`; the completion order and terminal states seen by `wait()` are unaffected.
+as `Task::cancel`; the completion order and terminal states seen by `wait()` are unaffected. It
+matches Python 3.15's `TaskGroup.cancel()`, an extension beyond the 3.14 baseline.
 
 After `wait()`, calling `create_task` or `wait()` again throws `std::logic_error`. Calling `wait()`
 from one of the group's own children ends the run (a diagnosed wait cycle). There is no
