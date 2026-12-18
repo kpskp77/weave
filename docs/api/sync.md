@@ -180,9 +180,10 @@ all of them finish:
   order;
 - the waiter is cancelled — cascade-cancel all unfinished children (with an empty message), wait for
   them to land; if no child failed, throw `CancelledError`, otherwise child failures take priority
-  and `wait()` throws an `ExceptionGroup` while keeping the waiter's cancellation armed. The next
-  blocking point throws `CancelledError`, and returning without another blocking point ends the task
-  as cancelled, matching asyncio 3.14's `TaskGroup`.
+  and `wait()` throws an `ExceptionGroup` while keeping the waiter's cancellation armed. The group
+  re-arms it with no message, matching asyncio's `uncancel()`/`cancel()` pair. The next blocking
+  point throws `CancelledError`, and returning without another blocking point ends the task as
+  cancelled, matching asyncio 3.14's `TaskGroup`.
 
 A child cancelled **externally** is not a failure and does not trigger sibling cancellation.
 `cancel(msg)` actively cancels all unfinished children from outside, with the same `msg` semantics

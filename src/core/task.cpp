@@ -237,8 +237,7 @@ bool Task::cancelled() const {
 void Task::cancel(std::string msg) const {
   auto& r = detail::record(id_);
   if (!r.cancel_armed)
-    r.cancel_msg = std::move(msg);  // The first canceller's msg wins (as in
-                                    // asyncio)
+    r.cancel_msg = std::move(msg);  // The first canceller's msg wins (as in asyncio)
   switch (r.state) {
     case detail::TaskState::PENDING:  // The body never runs (intercepted at the task entry)
     case detail::TaskState::RUNNING:  // Injected at the next blocking point

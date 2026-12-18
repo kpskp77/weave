@@ -160,8 +160,9 @@ class TaskGroup {
   任务按创建顺序重放；
 - 等待者被取消——级联取消所有未完成子任务（消息为空），等它们落地。没有子任务失败时抛
   `CancelledError`；有子任务失败时失败优先，`wait()` 抛聚合这些失败的 `ExceptionGroup`，并把等待者的
-  取消重新置位。调用方之后走到阻塞点会收到 `CancelledError`；没走到阻塞点就直接返回时，任务以已取消
-  状态结束。行为与 asyncio 3.14 的 `TaskGroup` 一致。
+  取消重新置位。重新置位时不带 msg，与 asyncio 重新调用 `cancel()` 的做法一致。调用方之后走到阻塞点会
+  收到 `CancelledError`；没走到阻塞点就直接返回时，任务以已取消状态结束。行为与 asyncio 3.14 的
+  `TaskGroup` 一致。
 
 被**外部**取消的子任务不算失败，组也不会因此取消其他子任务。`cancel(msg)` 从组外主动取消所有未
 完成子任务，`msg` 语义与 `Task::cancel` 相同；`wait()` 看到的完成顺序与终态不受影响。它对应

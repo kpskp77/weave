@@ -34,7 +34,7 @@ weave 的 API 语义**跟随 asyncio**，以 **Python 3.14** 为对照基准。�
 | `wait({t1, ...}, return_when, timeout)` | `await asyncio.wait(fs, ...)` | 返回 `{done, pending}`；不取消子任务 |
 | `shield(t)` | `asyncio.shield(aw)` | 返回代理任务；取消/超时止步于代理 |
 | `as_completed({t1, ...})` | `asyncio.as_completed(fs)` | `next()` 阻塞，按完成顺序产出 |
-| `TaskGroup` + `tg.create_task` / `tg.wait()` / `tg.cancel(msg)` | `asyncio.TaskGroup` | 结构化并发；子任务失败会取消同组其他子任务，等全部结束才抛 `ExceptionGroup`；等待者的取消在抛出 `ExceptionGroup` 后仍然保留；`cancel(msg)` 对应 Python 3.15 的 `TaskGroup.cancel()`，属于 3.14 基准之外的扩展 |
+| `TaskGroup` + `tg.create_task` / `tg.wait()` / `tg.cancel(msg)` | `asyncio.TaskGroup` | 结构化并发；子任务失败会取消同组其他子任务，等全部结束才抛 `ExceptionGroup`；等待者的取消在以空 msg 重新置位后仍然保留；`cancel(msg)` 对应 Python 3.15 的 `TaskGroup.cancel()`，属于 3.14 基准之外的扩展 |
 | `CancelledError` | `asyncio.CancelledError` | 取消信号；**不**派生自 `std::exception`，详见 [架构](architecture.md) |
 | `ExceptionGroup` | `ExceptionGroup`（由 `asyncio.TaskGroup` 抛出） | 聚合 `TaskGroup` 的子任务失败，按完成顺序排列；只有一个失败时也会打包成组 |
 | `TimeoutError` | `TimeoutError` | 超时信号；派生自 `std::exception` |

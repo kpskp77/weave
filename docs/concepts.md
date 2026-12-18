@@ -163,7 +163,10 @@ refuse cancellation by returning normally. Nobody ever kills a simulation proces
   combinator; the proxy contract is on the [combinators](api/sync.md#shield) page.
 - **Cascade cancellation**: when weave gives up on a group — a `TaskGroup` child failed, a
   `wait_for` timed out — it cancels the siblings together in one pass, usually with an empty
-  message, so the original reason is the one that surfaces at the `await`.
+  message, so the original reason is the one that surfaces at the `await`. If the waiter of a
+  `TaskGroup::wait()` was itself cancelled and a child failure takes priority, that waiter's
+  cancellation is re-armed with no message: the next blocking point raises `CancelledError`, and a
+  normal return ends the task as CANCELLED.
 
 ## Events come in three flavours
 

@@ -107,7 +107,10 @@ SC_THREAD。任务是协作式的：任一 CPU 时刻只有一个任务在跑，
 - 取消落在 weave 内阻塞点（`backend_wait` → `port::wait`），以抛出 `CancelledError` 的方式送达。weave 内阻塞点也可能落在仿真器栈帧之下：C++ 任务体调用 SV export，export 的 import 又进入 C++ 后在那里挂起。此时异常必须穿过使用方的 `import "DPI-C"` 边界，而 IEEE 1800 禁止这样做。这样的阻塞点不能作为取消落地点：在 import 内部接住并正常返回，或者把等待改成 `Event` / `sv::Edge` 通知。
 - 任务阻塞在 weave 外时（另一个 DPI export、SV 等待、第三方阻塞调用），weave 看不见这次等待：`cancel()` 只置标志，任务体继续运行，所以那里不会抛出异常，这次取消本身也不会跨 DPI 边界。取消要等任务下次到达 weave 内阻塞点才送达，或者在任务体正常结束、取消标志仍置着时由派发入口兑现：终态记 CANCELLED 而不是 DONE（任务体自己抛了异常时异常优先，终态记 FAILED）。等它的组合子也要等到这次落地才能返回；若那个阻塞点位于 import 栈帧之下，仍按上一条处理。若不想让组合子等这次落地，可以在任务和组合子之间放一个 `shield` 代理；代理契约见[组合子](api/sync.md#shield)。
 - **级联取消**：weave 放弃一组任务时（`TaskGroup` 的子任务失败、`wait_for` 超时），
-  会一次取消所有兄弟任务，通常不带 msg。于是 `await` 处浮上来的是最初那个理由。
+  会一次取消所有兄弟任务，通常不带 msg。于是 `await` 处浮上来的是最初那个理由。等待
+  `TaskGroup::wait()` 的调用方也可能同时被取消：如果这时子任务失败，失败优先，但调用方的取消
+  不会丢失。`wait()` 抛出 `ExceptionGroup` 前会用空 msg 重新置位取消标志；调用方之后走到阻塞点会收到
+  `CancelledError`，没有走到阻塞点就直接返回时，任务以 CANCELLED 结束。
 
 ## 事件有三种
 
