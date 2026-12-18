@@ -72,90 +72,18 @@ that buys is that the boundary has one spelling and no `c_name` mapping: the C++
 the SV import are the same word, so a mismatch is a link error rather than a silently unresolved
 import.
 
-### Named edges shared with SystemVerilog
+### Cross-language binding
 
-A `weave::Event` allocates a fresh wake event per waiter (that is what makes it safe for many
-waiters), so it has no stable id to show a testbench. `weave::sv::Edge` (include/weave/sv.hpp) is
-the stable-id counterpart: one name is one backend event for the whole run, and both languages fire
-and wait on it with native SystemVerilog `event` semantics — nothing is latched, so a fire nobody
-waits for is lost, exactly like `->e` / `@e`. Unlike `Pulse`, an edge is shared by name and
-persists for the whole run: it has no per-object lifecycle or generation counter.
+The testbench-facing semantics of `sv::Edge`, `weave_edge` and `weave_notify` belong to the
+[SystemVerilog](api/sv.md) page; the backend supplies only their binding and storage:
 
-| C++ | SystemVerilog (`class weave_edge`) |
-|---|---|
-| `sv::Edge e{"clk"}` | `weave_edge e = new("clk")` |
-| `e.name()` | `e.name()` |
-| — | `e.valid()` (the registration answered an id) |
-| `e.fire()` | `e.fire()` |
-| `e.wait()` | `e.wait_edge()` |
-| `e.wait(10_ns)` → `bool` | `e.wait_edge_for(weave_ns(10), hit)` |
-
-The bound exists on both sides because the need does: an ownerless waiter has no `Task` handle to
-cancel through, so a deadline is the only way out of a wait nobody fires, and a testbench process is
-the archetypal ownerless caller. Both forms answer the same two ways — released, or the bound ran
-out first — and both answer a non-positive bound without suspending, since an edge latches nothing.
-
-A bound is a duration on both sides, and SystemVerilog has to be told the unit another way: a
-`time` argument crosses a scope boundary as a bare integer in the *caller's* timeunit —
-SystemVerilog converts nothing, so a `10ns` literal written in a module with `timeunit 1ns` arrives
-in the 1 ps package as `10`, a thousand times short (verified on VCS). The SV surface therefore
-speaks the same unit as the C++ `duration` — a signed int64 count of femtoseconds — and `weave_ns` /
-`weave_us` / `weave_ms` / `weave_s` build one from any scope: C++ writes `10_ns`, SystemVerilog
-writes `weave_ns(10)`. The two units meet in exactly one place: `weave_sv_to_ticks_` (round up, a
-non-positive duration → 0 ticks) and `weave_sv_from_ticks_` (saturate at the int64 ends), which mirror
-`detail::to_ticks` / `detail::from_ticks`. `weave_now()` reports simulation time in the same unit, so
-`weave_now() + weave_ns(10)` is a deadline and a difference of two is a duration. Everything
-below the DPI boundary — the `weave_sv_*` imports, the timer service — still counts ticks, and an
-out-of-range duration ends the run instead of wrapping, the verdict an out-of-range C++ literal gets
-at compile time.
-
-Only one direction of id exchange is cheap — a testbench cannot read a C++ variable, and C++ holds
-no symbol for a testbench function — so the *name* carries the binding and the id follows: a C++
-`sv::Edge` constructor registers an id under its name, creating one only when C++ is the first side;
-`weave_edge::new` asks for it by name (`weave_sv_edge_id_`) and publishes its own only when C++ has
-not created one yet (`weave_sv_edge_bind_`).
-Either creation order therefore works, and `bound()` reports whether the testbench has claimed the
-name — always false under the SystemC backend, where an `Edge` is a plain `sc_event`, which is how a
-backend-agnostic payload decides whether to take its cross-language branch. Nothing is destroyed: the
-lifetime is the run's, so the "no waiter may outlive its event" rule of the raw primitive does not
-apply here.
-
-### A notification the caller owns
-
-`weave_edge` is one event per *name*: shared by everyone who names it, alive for the run, never
-destroyed. A transient object — one wait handle per request, per call, per connection — needs an
-event of its own that dies with it. `class weave_notify` (sv/weave_notify.svh) serves that case on
-the SystemVerilog side only: it has no C++ handle and no name binding, so only SystemVerilog code
-holding the object can notify or wait on it.
-
-Its wait semantics match a native SystemVerilog `event` (`->e` / `@e`): nothing is latched, so a
-notification with no waiter is lost and a waiter that started after one never sees it. On top of
-that it provides a bounded wait (`wait_notify_for`), the `generation()` notification count, and
-`close()`.
-
-| SystemVerilog (`class weave_notify`) | Behavior |
-|---|---|
-| `weave_notify p = new()` | create its private event |
-| `p.notify()` | advance `generation()`, wake every waiter present now |
-| `p.wait_notify()` | wait for the next notify or close |
-| `p.wait_notify_for(weave_ns(10), hit)` | bounded wait; `hit` is `1` after a notify or close |
-| `p.generation()` | notification count, for detecting missed notifications |
-| `p.is_closed()` | whether `close()` ran |
-| `p.close()` | release the waiters, then destroy the private event; never suspends |
-
-`hit` is decided by the notification count rather than by the wait status, because the status leg
-observes the time-slot sticky flag, which cannot tell a notification older than the wait from a
-fresh one. A notification *or* a close releases the wait, and both count as a hit; the count moves
-only on `notify()`, so a close is what `is_closed()` reports.
-
-`close()` is the reason the class exists: it releases the waiters it finds, then destroys the id it
-owned, so a per-object event does not accumulate for the run's lifetime. The order still matters —
-an id must never disappear under a registered waiter (port guarantee 3) — but `waiters_ == 0` is
-exactly "nobody is registered", so the last waiter out returns the id in the same non-suspending
-step that retracts its registration. `close()` therefore never suspends: it is a `function`, callable
-from a `final` block or any other context that must not block, and a teardown path cannot park on a
-waiter that never gets scheduled. A closed notification answers a late wait without suspending, and
-a late `notify()` is a no-op rather than a write to a destroyed id.
+- `sv::Edge` maps a name to one persistent backend event. A C++ constructor registers an id under
+  the name, creating the event if the testbench has not done so; `weave_edge::new` asks for it
+  through `weave_sv_edge_id_` and publishes its own through `weave_sv_edge_bind_` when C++ has not
+  created one yet. Either creation order works, and `bound()` reports whether the testbench claimed
+  the name — always false under SystemC, where an `Edge` is a plain `sc_event`.
+- `weave_notify` owns a private event per object, with no C++ handle and no name binding. `close()`
+  releases the waiters it finds and then destroys that private id without suspending.
 
 How to run it by hand (for manual debugging; `just example-all` / `just test-all` perform the same
 steps automatically):

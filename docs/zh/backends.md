@@ -69,77 +69,12 @@ testbench 需要 `+incdir+<weave>/sv`，两个回归入口都会带上。
 不需要 `c_name` 映射：C++ 声明与 SV 的 import 是同一个词，写错就是链接错误，
 不会悄悄留下一个没解析的 import。
 
-### 与 SystemVerilog 共享的具名边沿
+### 跨语言绑定
 
-`weave::Event` 给每个等待者新建一条唤醒事件，多等待者因此安全，代价是没有稳定 id 可以交给
-testbench。`weave::sv::Edge`（include/weave/sv.hpp）正是稳定 id 的那一半：一个名字在整个 run
-内就是一个后端事件，两种语言都能 fire、能 wait，行为遵循 SystemVerilog 原生 `event` 语义：
-边沿不锁存，没人等待时 fire 就丢了，`->e` / `@e` 正是如此。与 `Pulse` 不同，边沿按名字共享并
-存活于整轮运行，没有按对象的生命周期，也没有 `generation()` 计数。
+`sv::Edge`、`weave_edge` 与 `weave_notify` 面向 testbench 的语义写在 [SystemVerilog](api/sv.md) 页；后端只负责它们的绑定与存储：
 
-| C++ | SystemVerilog（`class weave_edge`） |
-|---|---|
-| `sv::Edge e{"clk"}` | `weave_edge e = new("clk")` |
-| `e.name()` | `e.name()` |
-| — | `e.valid()`（登记时拿到了 id） |
-| `e.fire()` | `e.fire()` |
-| `e.wait()` | `e.wait_edge()` |
-| `e.wait(10_ns)` → `bool` | `e.wait_edge_for(weave_ns(10), hit)` |
-
-两侧都提供上界，因为两侧都有这个需要。无主等待者手上没有 `Task` 句柄，取消无从谈起，没人 fire
-时唯一的退路就是期限；而 testbench 进程正是无主调用者的典型。两种形式给出同样两种答案：得到
-释放，或者先到时限。上界非正时，两种形式都不挂起就作答，因为边沿不锁存。
-
-上界在两侧都是时长。SystemVerilog 只是得换个办法把单位交代清楚：`time` 实参跨作用域传递时，
-就是按**调用方**时间单位计的裸整数，SystemVerilog 不做任何换算。`timeunit 1ns` 的模块里写下
-`10ns`，到了 ps 包里就是 `10`，小了一千倍（VCS 上实测过）。SV 这一侧因此与 C++ `duration`
-用同一个单位——有符号 int64 飞秒；`weave_ns` / `weave_us` / `weave_ms` / `weave_s` 在任何作用域
-里都能按它造一个时长：C++ 侧写 `10_ns`，SystemVerilog 侧写 `weave_ns(10)`。两种单位只在一处相遇：
-`weave_sv_to_ticks_` 上取整，非正时长给 0 tick；`weave_sv_from_ticks_` 在 int64 两端饱和。二者
-与 `detail::to_ticks` / `detail::from_ticks` 逐条对应。`weave_now()` 用同一单位报告仿真时间，于是
-`weave_now() + weave_ns(10)` 是一个期限，两个相减是一段时长。DPI 边界以下仍然以 tick 计数：
-`weave_sv_*` 这组 import 如此，定时器服务也如此。超出范围的时长直接结束 run，不会回绕；C++
-字面量超范围在编译期报错，两者是同一个裁决。
-
-交换 id 只有一个方向是便宜的：testbench 读不到 C++ 变量，C++ 手里也没有 testbench 函数的符号。
-于是让名字承担绑定，id 跟着走。C++ 的 `sv::Edge` 构造时按名字登记一个 id，只有 C++ 先动手时
-才新建；`weave_edge::new` 按名字来问（`weave_sv_edge_id_`），只有 C++ 还没建时才自己创建并发布
-（`weave_sv_edge_bind_`）。两种创建顺序因此都成立。`bound()` 报告 testbench 是否已经认领这个
-名字；SystemC 后端下 `Edge` 只是普通的 `sc_event`，它恒为 false，后端无关的 payload 就靠它决定
-要不要走跨语言分支。这里的边沿建立后永不销毁，生命周期就是整个 run，裸句柄那套“等待者不得活过
-事件”的纪律不适用。
-
-### 调用方自己持有的通知
-
-`weave_edge` 是“一个名字一个事件”：谁用这个名字，谁就和它共享，活到 run 结束，永不销毁。瞬时
-对象要的恰好相反：每个请求、每次调用、每条连接一个等待句柄，它需要一件自己独占的事件，跟着
-自己一起消失。`class weave_notify`（sv/weave_notify.svh）就是 SystemVerilog 侧为此提供的类。它
-没有 C++ 句柄，也没有按名字的绑定，只有持有这个对象的 SystemVerilog 代码能调用 `notify()` 或等待。
-
-它的等待语义与 SystemVerilog 原生 `event` 一致（`->e` / `@e`）：什么都不锁存，没人等待时
-`notify()` 就丢了，调用之后才开始等的等待者永远看不到它。它在此基础上提供有界等待
-`wait_notify_for`、通知计数 `generation()`，以及销毁私有事件的 `close()`。
-
-| SystemVerilog（`class weave_notify`） | 行为 |
-|---|---|
-| `weave_notify p = new()` | 创建私有事件 |
-| `p.notify()` | 推进 `generation()`，唤醒此刻在场的等待者 |
-| `p.wait_notify()` | 等待下一次通知或 close |
-| `p.wait_notify_for(weave_ns(10), hit)` | 有界等待；通知或 close 后 `hit` 为 `1` |
-| `p.generation()` | 通知计数，供发现漏掉的通知 |
-| `p.is_closed()` | `close()` 是否执行过 |
-| `p.close()` | 先放走等待者，再销毁私有事件；全程不挂起 |
-
-判定 `hit` 靠通知计数，不靠等待状态：状态那一路看的是时间片内的粘住标志，分不清“比本次等待
-更早的一次通知”与刚刚的通知。`notify()` 与 `close()` 都会放走等待者，二者都算 hit；计数只在
-`notify()` 时前进，所以 close 由 `is_closed()` 报告。
-
-`close()` 正是这个类存在的理由。它先放走找得到的等待者，再销毁自己持有的 id，于是“每个对象
-一个事件”不会在整个 run 里堆积。顺序依然不能颠倒：还有等待者登记时，id 不能消失（端口契约第 3
-条）。但 `waiters_ == 0` 本身就等于“已经没人登记”，所以最后一个离开的等待者撤掉登记、交还 id，
-两件事在同一个不挂起的步骤里完成。`close()` 因此不挂起：它是 `function`，`final` 块或任何不能
-阻塞的上下文都能调用，收尾路径也不会卡在一个永远排不上队的等待者上。已关闭的通知对迟到的等待
-不挂起就作答，迟到的 `notify()` 是空操作，不会写到已销毁的 id 上。
+- `sv::Edge` 把一个名字映射到一条贯穿整轮运行的后端事件。C++ 构造函数按名字登记事件 id，testbench 还没创建事件时由它创建；`weave_edge::new` 通过 `weave_sv_edge_id_` 按名字查询，C++ 还没创建时再用 `weave_sv_edge_bind_` 发布自己这一侧。两种创建顺序都成立。`bound()` 报告 testbench 是否已经认领这个名字；SystemC 后端下 `Edge` 就是普通的 `sc_event`，所以它恒为 false。
+- `weave_notify` 每个对象持有自己私有的后端事件，没有 C++ 句柄，也没有按名字的绑定。`close()` 先放走找得到的等待者，再销毁这个私有 id，全程不挂起。
 
 手动运行方式（调试用；`just example-all` / `just test-all` 会自动执行同样的步骤）：
 
