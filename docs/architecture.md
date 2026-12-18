@@ -263,14 +263,16 @@ the consumer's own can stop an unwind, and only SV code can return the SV frames
 
 ### Deadlock diagnostics: only the edges the core can see
 
-A wait cycle the bookkeeping can actually see **ends the run** instead of raising: `Task::await()` on
-itself (the executing task id is compared with the handle's id), `TaskGroup::wait()` called from
-one of the group's own children (the group waits for every child, itself included), and `shield()`
-on the running task (the proxy would wait for its caller) go through
-`detail::fatal_report` → `port::fatal`, after printing the diagnosis and dumping the wait graph
-(see "Why contract violations are fatal" below). All three are cheap single comparisons on data the
-core already holds; the `TaskGroup` check runs before the group is sealed and `shield`'s before the
-proxy task is created.
+A wait cycle the bookkeeping can actually see **ends the run** instead of raising:
+
+- `Task::await()` on itself (the executing task id is compared with the handle's id);
+- `TaskGroup::wait()` called from one of the group's own children (the group waits for every child, itself included); and
+- `shield()` on the running task (the proxy would wait for its caller).
+
+All three scenarios go through `detail::fatal_report` → `port::fatal`, after printing the diagnosis and
+dumping the wait graph (see "Why contract violations are fatal" below). All three are cheap single comparisons
+on data the core already holds; the `TaskGroup` check runs before the group is sealed and `shield`'s before
+the proxy task is created.
 
 What is deliberately **not** diagnosed is a cycle through `Event`: "who will set the event I am
 blocked on" is not expressible in the API surface — `Event` is a value object and any party may call

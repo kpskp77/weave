@@ -204,7 +204,7 @@ if (!retry_converged) {
 ## 相关
 
 - [概念：仿真进程是协程](../concepts.md#任务就是仿真进程)。
-- [架构：死锁](../architecture.md#死锁诊断只诊断-core-看得见的边)。
+- [架构：死锁](../architecture.md#死锁诊断只判定-core-能识别的等待环)。
 - [Task](task.md)：快照报告的就是它的生命周期。
 - [Tests](test.md)：执行未取走异常扫描的测试驱动。
 - [架构：契约违例为何直接终止运行](../architecture.md#契约违例为何直接终止运行)：`weave::fatal`
