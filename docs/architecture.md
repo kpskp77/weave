@@ -353,9 +353,12 @@ flag is set returns without suspending. Otherwise it creates a one-shot backend 
 links that id into `wake_evs`, and blocks on it. `set()` raises the flag, exchanges `wake_evs` for an
 empty list, and triggers every id in the snapshot. Membership in the snapshot — not the flag — is what
 releases a waiter. A later `clear()` only clears the flag; it cannot recall a trigger already issued.
-If a waiter instead re-checked the flag after waking, a set and a clear before it ran would lose the
-wake-up: it would see `false` and block again. asyncio.Event hands the result to the futures that are
-in `_waiters` at `set()` time for the same reason.
+This is why a waiter never re-reads the flag after waking: membership in the snapshot, not a flag
+test, decides the result. The rejected alternative is a level-triggered design in which `set()` only
+raises the flag and wakes waiters through a shared channel, and each resumed `wait()` re-reads the
+flag to decide whether its wake was real. There, a set followed by a clear before the waiter runs
+loses the wake-up: the waiter wakes, sees `false`, and blocks again. asyncio.Event hands the result
+to the futures that are in `_waiters` at `set()` time for the same reason.
 
 Each waiter has its own event id because the port has no operation for waiting on or detaching one
 waiter from a shared id. The only primitives are create, trigger and destroy; an id is a one-shot
@@ -412,7 +415,7 @@ blocking point: the caller really suspends and hands the scheduling step over, w
 does not advance (≡ `asyncio.sleep(0)`). The zero-tick wait is not a no-op that skips the
 port — a sleep that returns without suspending would defeat every pure-yield loop.
 
-**Arithmetic**: `duration` supports `+ - * /` (including `k * d`, `d * k`, `d += …` and other
+`duration` supports `+ - * /` (including `k * d`, `d * k`, `d += …` and other
 compound assignments, plus `duration / duration` yielding an integer multiple), so that delays can
 be computed from runtime variables (`rounds * 100_ns`). Three constraints:
 
