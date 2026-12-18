@@ -100,8 +100,8 @@ A bound is a duration on both sides, and SystemVerilog has to be told the unit a
 SystemVerilog converts nothing, so a `10ns` literal written in a module with `timeunit 1ns` arrives
 in the 1 ps package as `10`, a thousand times short (verified on VCS). The SV surface therefore
 speaks the same unit as the C++ `duration` — a signed int64 count of femtoseconds — and `weave_ns` /
-`weave_us` / `weave_ms` / `weave_s` build one from any scope: `10_ns` on the C++ side is
-`weave_ns(10)` here. The two units meet in exactly one place: `weave_sv_to_ticks_` (round up, a
+`weave_us` / `weave_ms` / `weave_s` build one from any scope: C++ writes `10_ns`, SystemVerilog
+writes `weave_ns(10)`. The two units meet in exactly one place: `weave_sv_to_ticks_` (round up, a
 non-positive duration → 0 ticks) and `weave_sv_from_ticks_` (saturate at the int64 ends), which mirror
 `detail::to_ticks` / `detail::from_ticks`. `weave_now()` reports simulation time in the same unit, so
 `weave_now() + weave_ns(10)` is a deadline and a difference of two is a duration. Everything

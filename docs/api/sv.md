@@ -11,7 +11,9 @@ binding.
 
 `sv::Edge` and `weave_edge` share one backend event by name: one name is one edge for the whole
 run, both C++ and SystemVerilog can fire and wait on it, and every handle with the same name refers
-to that edge. The edge is not owned by an object, is never destroyed, and has no `close()`.
+to that edge. The edge is not owned by an object, is never destroyed, and has no `close()`. `sv::Edge`
+is a cheap handle to that per-name entry: copies refer to the same edge, so copying one into a task
+body is the natural gesture.
 
 ## Edge semantics
 
@@ -139,7 +141,8 @@ function automatic longint weave_now();
 ```
 
 An SV duration is the same quantity as a C++ `duration`: a signed int64 count of **femtoseconds**. A
-unit constructor is the SV spelling of a literal — `10_ns` on the C++ side is `weave_ns(10)` here —
+unit constructor is the SV spelling of a literal — `10_ns` on the C++ side is `weave_ns(10)` on the
+SystemVerilog side —
 and it is the only unit-safe way to write one. A bare `time` value is not: it crosses a scope
 boundary as an integer in the *caller's* timeunit with nothing converted, so a `10ns` literal
 written in a 1 ns module arrives as `10`.
@@ -171,8 +174,8 @@ whose registration failed is distinguishable from a live one. `wait_edge_for` an
 ways as the C++ bounded form through `hit`, and for the same reason: a testbench process has no
 task identity to cancel, so timeout is its only way out of a wait nobody fires.
 
-The bound is a **duration in femtoseconds** on both sides — `10_ns` here, `weave_ns(10)` there —
-and each side converts it to ticks at the backend boundary. Never pass a bare `time` value: it
+The bound is a **duration in femtoseconds** on both sides: C++ writes `10_ns`, SystemVerilog
+writes `weave_ns(10)`, and each side converts it to ticks at the backend boundary. Never pass a bare `time` value: it
 crosses into SystemVerilog as an integer in the caller's timeunit, with nothing converted.
 A sub-tick duration rounds up to one tick, so a positive bound always waits, and a non-positive
 bound is a query answered without suspending.
@@ -220,19 +223,6 @@ handle and no name binding: only SystemVerilog code holding the object can notif
 Use `weave_notify` for a SystemVerilog-only notification owned by an object. It cannot be seen or
 triggered from C++; use `weave_edge` (paired with C++ `sv::Edge`) whenever the notification crosses
 the language boundary and both sides must agree on *which* event they mean.
-
-## Binding and lifetime
-
-A name refers to one edge for the whole run. C++ binds it in `sv::Edge`'s constructor; SystemVerilog
-binds it in `weave_edge::new`. Whichever side constructs first creates the event; the other uses
-the same event, and both handles remain valid. `bound()` reports the moment both sides have done so.
-
-The edge is not destroyed. Its lifetime is the run's, so the "no waiter may outlive its event"
-discipline of a raw handle does not apply here; `bound()` is the only probe.
-
-`sv::Edge` is a handle, not the event: copies are cheap, and two `sv::Edge`s built from one name
-refer to the same edge — copying an `Edge` into a task body is the natural gesture. Ownership is
-per **name**, because sharing the backend event is the documented semantics.
 
 ## Timing contract
 

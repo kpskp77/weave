@@ -94,7 +94,7 @@ testbench。`weave::sv::Edge`（include/weave/sv.hpp）正是稳定 id 的那一
 就是按**调用方**时间单位计的裸整数，SystemVerilog 不做任何换算。`timeunit 1ns` 的模块里写下
 `10ns`，到了 ps 包里就是 `10`，小了一千倍（VCS 上实测过）。SV 这一侧因此与 C++ `duration`
 用同一个单位——有符号 int64 飞秒；`weave_ns` / `weave_us` / `weave_ms` / `weave_s` 在任何作用域
-里都能按它造一个时长：C++ 侧写 `10_ns`，这边写 `weave_ns(10)`。两种单位只在一处相遇：
+里都能按它造一个时长：C++ 侧写 `10_ns`，SystemVerilog 侧写 `weave_ns(10)`。两种单位只在一处相遇：
 `weave_sv_to_ticks_` 上取整，非正时长给 0 tick；`weave_sv_from_ticks_` 在 int64 两端饱和。二者
 与 `detail::to_ticks` / `detail::from_ticks` 逐条对应。`weave_now()` 用同一单位报告仿真时间，于是
 `weave_now() + weave_ns(10)` 是一个期限，两个相减是一段时长。DPI 边界以下仍然以 tick 计数：

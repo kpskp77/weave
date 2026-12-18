@@ -14,10 +14,10 @@
 //   e.wait()                           e.wait_edge()
 //   e.wait(10_ns) -> bool              e.wait_edge_for(weave_ns(10), hit)
 //
-// A bound is a duration in femtoseconds on both sides — 10_ns here, weave_ns(10) there
-// (include/weave/time.hpp, sv/weave_time.svh) — and each side converts it to ticks at the backend
-// boundary. Never a `time` argument: that crosses into SystemVerilog as a bare integer in the
-// caller's timeunit, with nothing converted.
+// A bound is a duration in femtoseconds on both sides — 10_ns in C++, weave_ns(10) in
+// SystemVerilog (include/weave/time.hpp, sv/weave_time.svh) — and each side converts it to ticks at
+// the backend boundary. Never a `time` argument: that crosses into SystemVerilog as a bare integer
+// in the caller's timeunit, with nothing converted.
 //
 // The name is the binding: one name is one backend event for the whole run, whichever side creates
 // it first. C++ registers the id in its constructor; SystemVerilog asks for it by name
