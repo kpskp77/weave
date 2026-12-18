@@ -35,7 +35,7 @@ introduced; they do not change the baseline.
 | `wait({t1, ...}, return_when, timeout)` | `await asyncio.wait(fs, ...)` | Returns `{done, pending}`; does not cancel child tasks |
 | `shield(t)` | `asyncio.shield(aw)` | Returns a proxy task; cancellation/timeout stops at the proxy |
 | `as_completed({t1, ...})` | `asyncio.as_completed(fs)` | `next()` blocks and yields in completion order |
-| `TaskGroup` + `tg.create_task` / `tg.wait()` / `tg.cancel(msg)` | `asyncio.TaskGroup` | Structured concurrency; a child failure cancels siblings and is thrown as `ExceptionGroup` after all have landed; `cancel(msg)` follows Python 3.15's `TaskGroup.cancel()`, an extension beyond the 3.14 baseline |
+| `TaskGroup` + `tg.create_task` / `tg.wait()` / `tg.cancel(msg)` | `asyncio.TaskGroup` | Structured concurrency; a child failure cancels siblings and is thrown as `ExceptionGroup` after all have landed; a waiter's cancellation stays armed across that group; `cancel(msg)` follows Python 3.15's `TaskGroup.cancel()`, an extension beyond the 3.14 baseline |
 | `CancelledError` | `asyncio.CancelledError` | Cancel signal; does NOT derive from `std::exception`, check more details in [architecture](architecture.md) |
 | `ExceptionGroup` | `ExceptionGroup` (raised by `asyncio.TaskGroup`) | Aggregates a `TaskGroup`'s child failures, in completion order; even a single failure is wrapped |
 | `TimeoutError` | `TimeoutError` | Timeout signal; derives from `std::exception` |
@@ -90,7 +90,3 @@ Everything this page says about asyncio refers to Python 3.14 unless stated othe
   Python's `async with barrier` can (it returns `wait()`'s index), so call `wait()` explicitly;
   `abort()`/`reset()` are plain non-suspending member functions even though asyncio spells them
   `async def`.
-- `TaskGroup` does not re-arm a cancelled parent after throwing `ExceptionGroup`: asyncio 3.14
-  cancels the parent before re-raising the group, so the parent's next await raises
-  `CancelledError` again, whereas weave's cancellation is one-shot and the next wait proceeds.
-  Child failures still take priority over the parent's `CancelledError`.

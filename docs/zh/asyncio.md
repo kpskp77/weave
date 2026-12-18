@@ -1,6 +1,6 @@
 # C++ ↔ asyncio
 
-weave 的 API 语义**跟随 asyncio，以 Python 3.14 为对照基准**。表里的最低版本标注（如
+weave 的 API 语义**跟随 asyncio**，以 **Python 3.14** 为对照基准。表里的最低版本标注（如
 `asyncio 3.9+`、`asyncio 3.12+`）只说明该接口或行为从哪个版本开始出现，不改变对照基准。
 
 ## 映射
@@ -34,7 +34,7 @@ weave 的 API 语义**跟随 asyncio，以 Python 3.14 为对照基准**。表�
 | `wait({t1, ...}, return_when, timeout)` | `await asyncio.wait(fs, ...)` | 返回 `{done, pending}`；不取消子任务 |
 | `shield(t)` | `asyncio.shield(aw)` | 返回代理任务；取消/超时止步于代理 |
 | `as_completed({t1, ...})` | `asyncio.as_completed(fs)` | `next()` 阻塞，按完成顺序产出 |
-| `TaskGroup` + `tg.create_task` / `tg.wait()` / `tg.cancel(msg)` | `asyncio.TaskGroup` | 结构化并发；子任务失败会取消同组其他子任务，等全部结束才抛 `ExceptionGroup`；`cancel(msg)` 对应 Python 3.15 的 `TaskGroup.cancel()`，属于 3.14 基准之外的扩展 |
+| `TaskGroup` + `tg.create_task` / `tg.wait()` / `tg.cancel(msg)` | `asyncio.TaskGroup` | 结构化并发；子任务失败会取消同组其他子任务，等全部结束才抛 `ExceptionGroup`；等待者的取消在抛出 `ExceptionGroup` 后仍然保留；`cancel(msg)` 对应 Python 3.15 的 `TaskGroup.cancel()`，属于 3.14 基准之外的扩展 |
 | `CancelledError` | `asyncio.CancelledError` | 取消信号；**不**派生自 `std::exception`，详见 [架构](architecture.md) |
 | `ExceptionGroup` | `ExceptionGroup`（由 `asyncio.TaskGroup` 抛出） | 聚合 `TaskGroup` 的子任务失败，按完成顺序排列；只有一个失败时也会打包成组 |
 | `TimeoutError` | `TimeoutError` | 超时信号；派生自 `std::exception` |
@@ -83,6 +83,3 @@ weave 的 API 语义**跟随 asyncio，以 Python 3.14 为对照基准**。表�
 - `Barrier` 没有 `async with` 形式：守卫没法把 `wait()` 的索引交还给函数体，而 Python 的
   `async with barrier` 就能做到：它返回的正是 `wait()` 的索引，所以请显式调用 `wait()`。`abort()` /
   `reset()` 在 asyncio 里写作 `async def`，在 weave 里是普通的非挂起成员函数。
-- `TaskGroup` 抛出 `ExceptionGroup` 后，weave 不会再取消父任务。asyncio 3.14 会在重抛前调用父任务的
-  `cancel()`，所以父任务的下一个 `await` 还会收到一次 `CancelledError`；weave 的取消只生效一次，
-  父任务的下一个等待点照常继续。失败优先于父任务的取消，这一点两边一致。

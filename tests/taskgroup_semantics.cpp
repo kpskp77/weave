@@ -281,7 +281,12 @@ WEAVE_TEST(taskgroup_semantics) {
     });
     ready.wait();  // waiter is now blocked inside tg.wait()
     waiter.cancel();
-    waiter.await();
+    try {
+      waiter.await();
+      throw std::logic_error("case11: awaiting a cancelled waiter must throw CancelledError");
+    } catch (const CancelledError&) {
+      // The re-armed cancellation is observed by whoever awaits the cancelled waiter.
+    }
     if (saw_cancel)
       throw std::logic_error("case11: CancelledError must not win over a child failure");
     if (!saw_group) throw std::logic_error("case11: wait() must throw ExceptionGroup");
@@ -289,8 +294,78 @@ WEAVE_TEST(taskgroup_semantics) {
       throw std::logic_error("case11: the child failure must be preserved");
     if (!stubborn.done() || stubborn.cancelled())
       throw std::logic_error("case11: the failing child must be settled as FAILED");
-    if (waiter.cancelled())
-      throw std::logic_error("case11: waiter caught ExceptionGroup and finished DONE");
+    if (!waiter.cancelled())
+      throw std::logic_error("case11: waiter must end CANCELLED after catching ExceptionGroup");
+  });
+
+  // case 12: the waiter is cancelled after a child failure has already started the drain → wait()
+  // still throws ExceptionGroup first, but keeps the cancellation armed; the next blocking point
+  // receives CancelledError with the original msg
+  run_case(__func__, "case12", [&] {
+    Event block, fail_now, child_ready, waiter_ready, draining, land_gate, about_to_wait, after;
+    TaskGroup tg;
+    auto stubborn = tg.create_task("tg12_stubborn", [&] {
+      child_ready.set();
+      try {
+        block.wait();
+      } catch (const CancelledError&) {
+        // Refuse the cascade cancellation for now: report that wait() is draining, then fail after
+        // the external cancellation has arrived.
+        draining.set();
+        land_gate.wait();
+        throw std::runtime_error("tg12_boom");
+      }
+    });
+    [[maybe_unused]] auto failer = tg.create_task("tg12_failer", [&] {
+      fail_now.wait();
+      throw std::runtime_error("tg12_fail");
+    });
+    bool saw_group = false;
+    bool saw_cancel = false;
+    std::string reported_msg;
+    auto waiter = create_task("tg12_waiter", [&] {
+      waiter_ready.set();
+      try {
+        tg.wait();
+        throw std::logic_error("case12: unreachable");
+      } catch (const ExceptionGroup& eg) {
+        saw_group = true;
+        if (eg.exceptions().size() != 2 || sub_what("case12", eg, 0) != "tg12_fail" ||
+            sub_what("case12", eg, 1) != "tg12_boom")
+          throw std::logic_error(
+              "case12: both child failures must be in the group in completion "
+              "order");
+      }
+      try {
+        about_to_wait.set();
+        after.wait();
+        throw std::logic_error("case12: re-armed cancellation was not delivered");
+      } catch (const CancelledError& c) {
+        saw_cancel = true;
+        if (c.msg()) reported_msg = std::string(*c.msg());
+      }
+    });
+    auto releaser = create_task("tg12_releaser", [&] {
+      about_to_wait.wait();
+      after.set();
+    });
+    child_ready.wait();   // stubborn is parked on block
+    waiter_ready.wait();  // waiter has entered tg.wait()
+    fail_now.set();       // failer fails and wait() starts draining stubborn
+    draining.wait();      // stubborn has caught the cascade cancel and parked on land_gate
+    waiter.cancel("tg12_cancel");
+    land_gate.set();
+    waiter.await();
+    releaser.await();
+    if (!saw_group) throw std::logic_error("case12: wait() must throw ExceptionGroup");
+    if (!saw_cancel)
+      throw std::logic_error("case12: pending cancellation must fire at the next blocking point");
+    if (reported_msg != "tg12_cancel")
+      throw std::logic_error("case12: cancellation msg must be preserved");
+    if (!stubborn.done() || stubborn.cancelled())
+      throw std::logic_error("case12: the failing child must be settled as FAILED");
+    if (!waiter.done() || waiter.cancelled())
+      throw std::logic_error("case12: waiter caught CancelledError and must end DONE");
   });
 
   report(__func__);

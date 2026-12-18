@@ -461,7 +461,9 @@ void TaskGroup::wait() {
       try {
         detail::backend_wait(st->drain_ev, -1);
       } catch (const CancelledError&) {
-        // Second cancellation: keep waiting for landing
+        // Second cancellation: keep waiting for landing, and remember that cancellation was
+        // consumed so it can be re-armed if collected failures take priority.
+        cancelled = true;
       }
       st->draining = false;
     }
@@ -483,6 +485,13 @@ void TaskGroup::wait() {
     }
     detail::trace_sync()->debug("TaskGroup: {} child task(s) failed, throwing ExceptionGroup",
                                 failures.size());
+    if (cancelled) {
+      // Child failures take priority over the waiter's cancellation, but the caller never saw the
+      // CancelledError delivered to this wait. Re-arm it so the next blocking point still throws
+      // it (and a normal return still ends CANCELLED), matching asyncio.TaskGroup's uncancel/cancel
+      // pair.
+      detail::current().cancel_armed = true;
+    }
     throw ExceptionGroup(std::move(failures));
   }
   if (cancelled) {

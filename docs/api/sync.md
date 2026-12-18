@@ -180,7 +180,9 @@ all of them finish:
   order;
 - the waiter is cancelled — cascade-cancel all unfinished children (with an empty message), wait for
   them to land; if no child failed, throw `CancelledError`, otherwise child failures take priority
-  and `wait()` throws an `ExceptionGroup`.
+  and `wait()` throws an `ExceptionGroup` while keeping the waiter's cancellation armed. The next
+  blocking point throws `CancelledError`, and returning without another blocking point ends the task
+  as cancelled, matching asyncio 3.14's `TaskGroup`.
 
 A child cancelled **externally** is not a failure and does not trigger sibling cancellation.
 `cancel(msg)` actively cancels all unfinished children from outside, with the same `msg` semantics
@@ -312,7 +314,7 @@ WEAVE_TEST(combinator_demo) {
 | `shield(inner)` | inner fails | failure rethrown by `proxy.await()` |
 | `as_completed::next` | no tasks left | `std::logic_error` |
 | `TaskGroup::wait` | any child failure | `ExceptionGroup` with all failures |
-| `TaskGroup::wait` | waiter cancelled | children cancelled and landed, then `ExceptionGroup` if any failed, otherwise `CancelledError` |
+| `TaskGroup::wait` | waiter cancelled | children cancelled and landed, then `ExceptionGroup` if any failed (cancellation stays armed), otherwise `CancelledError` |
 | `TaskGroup::create_task` / `wait` | after `wait()` | `std::logic_error` |
 
 ## Related
