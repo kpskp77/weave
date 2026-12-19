@@ -1,7 +1,7 @@
 # Adding a backend
 
 A backend is one implementation of the port contract (see
-[architecture](../architecture.md#the-port-contract)).
+[the port contract](../backends.md#the-port-contract)).
 
 ## Steps
 

@@ -31,33 +31,26 @@ simulation kernel (VCS/IES driven automatically, SystemC locally; another DPI si
   to the library build; xmake's `--backend=` only picks that macro (and, as a
   consequence, which of the two packages is linked).
 
-## The port contract
+## Consequences of the port contract
 
-The header comment of `src/core/port.hpp` is the complete description of the contract; the five
-guarantees in summary:
+The declarations and per-call contract live in [The port contract](backends.md#the-port-contract);
+`src/core/port.hpp` is canonical. Three design consequences follow from the contract's shape:
 
-1. **Process model**: `spawn(id)` creates a simulation process that executes `weave_task_main_(id)`;
-   the child runs only after the parent hits its next blocking point (or finishes) — ≡ asyncio's
-   `create_task` "scheduled, not run immediately".
-2. **Single active process**: at any instant at most one process executes C++ bookkeeping, and it is
-   never preempted — a task body runs to its next blocking point without interference. Everything a
-   body does between two blocking points is therefore atomic with respect to every other task:
-   mutating the registry, unlinking a waiter, handing a lock to the queue head or clearing a flag
-   needs no `std::mutex` / `std::atomic` / spinlock / `std::thread` (all of which would be
-   meaningless inside the simulator and across DPI). The corollary is a publication rule: state that
-   must outlive a blocking point has to be consistent and published *before* entering `port::wait`,
-   because from that instant another process may inspect or mutate it. (The identity of the
-   executing task is per process and is kept by the backend, see [adding a
-   backend](contributing/backends.md).)
-3. **One-shot events**: `create/trigger/destroy`; `trigger` must never target an already destroyed
-   id.
-4. **Single blocking point** `wait(ev, timeout, abort, status)`: a three-legged race
-   (event/timeout/cancel), with the **cancel leg winning** same-slot conflicts. `ev_id < 0` drops
-   the event leg, `timeout_ticks < 0` drops the timeout leg, and `abort_id < 0` drops the cancel leg
-   (status then never reports 2) — the shape an ownerless wait uses. A wait with all three legs
-   off is rejected.
-5. **Fatal termination**: `fatal(msg)` reports an unrecoverable violation through the backend's own
-   failure channel and never returns; it is the last port call of a run.
+- **One active process, never preempted.** A task body runs to its next blocking point without
+  interference. Bookkeeping between two blocking points is therefore atomic with respect to every
+  other task: mutating the registry, unlinking a waiter, handing a lock to the queue head or
+  clearing a flag needs no `std::mutex` / `std::atomic` / spinlock / `std::thread` (all of which
+  would be meaningless inside the simulator and across DPI). The corollary is a publication rule:
+  state that must outlive a blocking point has to be consistent and published *before* entering
+  `port::wait`, because from that instant another process may inspect or mutate it. The executing
+  task's identity is per process and is kept by the backend, see [adding a
+  backend](contributing/backends.md).
+- **An ownerless wait reuses the same wait shape.** `wait` is always a race among event, timeout
+  and cancellation, with cancellation winning same-slot conflicts. A wait can omit the cancellation
+  leg; that omission is what lets a wait outside a task context run without inventing an identity.
+- **A contract violation is not a catchable exception.** `fatal(msg)` reports through the backend's
+  failure channel and never returns. The run therefore stops at the violation instead of unwinding
+  into a caller that could swallow it and report a pass.
 
 ## Key design decisions
 

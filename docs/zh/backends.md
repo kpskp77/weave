@@ -1,6 +1,47 @@
 # Weave 后端
 
-每个后端都是端口契约的一份实现（见[架构](architecture.md)）。
+每个后端都是端口契约的一份实现（见[架构](architecture.md)）。完整步骤见[新增后端](contributing/backends.md)。
+
+## 端口契约
+
+`src/core/port.hpp` 是权威契约，也是 `src/core` 唯一依赖的接口。后端要实现下面每个调用：
+
+```cpp
+namespace weave::port {
+void spawn(int task_id);
+void trigger(int ev_id);
+int create_event();
+void destroy_event(int ev_id);
+std::int64_t ticks_per_sec();
+std::int64_t now_ticks();
+int owner_task();
+void set_owner_task(int task_id);
+void wait(int ev_id, std::int64_t timeout_ticks, int abort_id, int* status);
+[[noreturn]] void fatal(const char* msg);
+}  // namespace weave::port
+
+extern "C" void weave_task_main_(int task_id);
+```
+
+| 调用 | 契约 |
+|---|---|
+| `spawn(task_id)` | 创建一个执行 `weave_task_main_(task_id)` 的仿真进程。子进程要等父进程下一次挂起或结束后才运行，与 `create_task` 一致。 |
+| `create_event()` / `trigger(ev_id)` / `destroy_event(ev_id)` | 一次性唤醒。`create_event()` 返回的 id 要保存，并最终交给 `destroy_event()`；丢了会泄漏后端事件对象。不要 trigger 已经销毁的 id。 |
+| `wait(ev_id, timeout_ticks, abort_id, status)` | 唯一的阻塞点，等待事件、超时、取消三路竞争。`ev_id < 0` 关掉事件一路，`timeout_ticks < 0` 关掉超时一路，`abort_id < 0` 关掉取消一路。`status` 回报 `0` 事件命中、`1` 超时、`2` 取消。同一时刻有多个结果时取消优先。三路全部关闭的等待会被拒绝；`abort_id < 0` 时 `status` 绝不报 `2`。 |
+| `ticks_per_sec()` / `now_ticks()` | 后端 tick 基数和同一单位下的当前时间。两者都不挂起。`now_ticks()` 在任务外也必须能调用，且不能推进时间；core 会把结果钳成单调不减，也容忍实现抛异常。 |
+| `owner_task()` / `set_owner_task(task_id)` | 按仿真进程记录的任务身份；进程没有执行任务体时为 `0`。两者都不挂起，也不抛异常；仿真开始前 `owner_task()` 必须返回 `0`。只有 `weave_task_main_` 在每个任务体前后调用 `set_owner_task()`，写 `0` 即清掉身份。 |
+| `fatal(msg)` | 通过后端自己的失败通道报告契约违例，并终止仿真。`msg` 以 NUL 结尾，调用期间一直有效。它是整次运行中最后一次 port 调用。它不返回，也不向调用方退栈，运行不能越过违例继续，也不能被误判为通过。 |
+
+后端还要维持这些调用依赖的进程模型：
+
+- 任意时刻至多一个进程执行 weave 的簿记工作，而且它不会被打断；任务体会一路运行到下一个阻塞点，中途没有别的任务插进来。因此阻塞点之间的簿记工作是原子的，不需要 `std::mutex`、`std::atomic`、自旋锁或 `std::thread`；
+- 挂起就是交出调度权；
+- 状态若要延续到阻塞点之后，就必须在进入 `wait` 之前写成一致，并对其他进程可见；
+- `spawn` 只安排子进程，不会当场执行它；
+- 事件 id 是一次性唤醒，每条等待路径都会销毁它；
+- `wait` 是唯一可能挂起的调用；查询都不挂起。
+
+`weave_task_main_(int task_id)` 由 core 实现，不由后端实现。引导入口不属于端口契约，各后端自选形式（`weave::sc::run()` 或 `weave_run`）。
 
 ## 后端概览
 

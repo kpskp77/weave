@@ -1,6 +1,52 @@
 # Weave backends
 
-A backend is one implementation of the port contract (see [architecture.md](architecture.md)).
+A backend is one implementation of the port contract (see [architecture.md](architecture.md)). For the implementation checklist, see [Adding a backend](contributing/backends.md).
+
+## The port contract
+
+`src/core/port.hpp` is the authoritative contract and the only interface `src/core` depends on.
+A backend implements every call below:
+
+```cpp
+namespace weave::port {
+void spawn(int task_id);
+void trigger(int ev_id);
+int create_event();
+void destroy_event(int ev_id);
+std::int64_t ticks_per_sec();
+std::int64_t now_ticks();
+int owner_task();
+void set_owner_task(int task_id);
+void wait(int ev_id, std::int64_t timeout_ticks, int abort_id, int* status);
+[[noreturn]] void fatal(const char* msg);
+}  // namespace weave::port
+
+extern "C" void weave_task_main_(int task_id);
+```
+
+| Call | Contract |
+|---|---|
+| `spawn(task_id)` | Creates a simulation process that executes `weave_task_main_(task_id)`. The child runs only after the parent suspends or finishes, consistent with `create_task`. |
+| `create_event()` / `trigger(ev_id)` / `destroy_event(ev_id)` | One-shot wakeup. Keep the id returned by `create_event()` and eventually pass it to `destroy_event()`; dropping it leaks a backend event object. Never trigger a destroyed id. |
+| `wait(ev_id, timeout_ticks, abort_id, status)` | The single blocking point: a race among the event, timeout and cancellation legs. `ev_id < 0` disables the event leg, `timeout_ticks < 0` the timeout leg, and `abort_id < 0` the cancel leg. `status` reports `0` event hit, `1` timeout, `2` cancelled. Cancellation wins a same-slot tie. A wait with all three legs disabled is rejected; with `abort_id < 0`, `status` never reports `2`. |
+| `ticks_per_sec()` / `now_ticks()` | The backend tick base and current time in that same unit. Both are non-suspending. `now_ticks()` must be callable outside a task and must not advance time; the core clamps it monotonically and tolerates a throwing implementation. |
+| `owner_task()` / `set_owner_task(task_id)` | Task identity per simulation process, `0` when the process runs no task body. Both are non-suspending, never throw, and `owner_task()` must answer `0` before simulation starts. `set_owner_task()` is called only by `weave_task_main_` around each task body; `0` clears the entry. |
+| `fatal(msg)` | Reports a contract violation through the backend's own failure channel and terminates the simulation. `msg` is NUL-terminated and outlives the call. It is the last port call of a run. It never returns and never unwinds into the caller, so the run cannot continue past the violation or be mistaken for a pass. |
+
+Every backend must also preserve the process model these calls assume:
+
+- at any instant at most one process executes weave bookkeeping, and it is never preempted; a task
+  body runs to its next blocking point without interference, so bookkeeping between blocking points
+  is atomic and needs no `std::mutex` / `std::atomic` / spinlock / `std::thread`;
+- suspension is the process handing over the scheduling right;
+- state that must outlive a blocking point is consistent and published before entering `wait`;
+- `spawn` schedules a child, it never runs it inline;
+- an event id is a one-shot wakeup and is destroyed on every wait path;
+- `wait` is the only call that may suspend; the queries never suspend.
+
+`weave_task_main_(int task_id)` is implemented by the core, not by the backend. Bootstrap entry
+points are outside the port contract; each backend picks its own form (`weave::sc::run()` or
+`weave_run`).
 
 ## Backend overview
 
