@@ -6,8 +6,8 @@
 
 | 宏 | 后端 | 引导入口 | 状态 |
 |---|---|---|---|
-| `WEAVE_BACKEND_SVDPI`（默认） | SystemVerilog DPI（VCS/IES/Xcelium） | `extern "C" void weave_start_()`，由 sv/weave_run.svh 中的 `weave_run` 任务调用 | 已在真实 VCS 内核上验证（weave_smoke_svdpi_vcs；没有 VCS 时自动 SKIP） |
-| `WEAVE_BACKEND_SYSTEMC` | SystemC（xmake-repo 3.0.2） | `int weave::sc::run()`，由 sc_main 调用 | 已在真实内核上验证（weave_smoke_sc） |
+| `WEAVE_BACKEND_SVDPI`（默认） | SystemVerilog DPI（VCS/IES/Xcelium） | `extern "C" void weave_start_()`，由 sv/weave_run.svh 中的 `weave_run` 任务调用 | 已在 VCS 上验证 |
+| `WEAVE_BACKEND_SYSTEMC` | SystemC（xmake-repo 3.0.2） | `int weave::sc::run()`，由 sc_main 调用 | 已在 SystemC 上验证 |
 
 切换方式：
 
@@ -19,8 +19,7 @@ xmake f --backend=systemc && xmake   # 默认是 svdpi
 
 ## SVDPI 后端
 
-DPI 边界由两半组成：`src/backend/svdpi.cpp`，以及 `sv/weave_dpi.svh`。后者是 `sv/weave_pkg.sv`
-里集中放全部 import 与 export 的那个片段。
+DPI 边界由两半组成：`src/backend/svdpi.cpp` 与 `sv/weave_dpi.svh`。
 
 - **import（由 SV 提供）**：`weave_sv_spawn_` 用 fork...join_none 创建进程；
   `weave_sv_trigger_` 做一次性唤醒，触发事件，同时给注册在该 id 上的等待者做记号；
@@ -40,34 +39,8 @@ DPI 边界由两半组成：`src/backend/svdpi.cpp`，以及 `sv/weave_dpi.svh`�
   同一个 id 上会合，见下文。反方向的 import 一律套在后端自己持有的 DPI 作用域守卫里，见下文
   “跨 DPI 边界的任务身份”。
 
-### SV 侧对外暴露的东西：一个包，十个片段
-
-`sv/weave_pkg.sv` 只做聚合：包声明加 include 列表，别的不放。每个主题各占一个带守卫的片段，
-就放在它旁边：
-
-| 片段 | 内容 |
-|---|---|
-| `sv/weave_dpi.svh` | 全部 import 与 export，也就是边界上的整张符号表 |
-| `sv/weave_task.svh` | 进程 → 任务的归属，`weave_sv_spawn_` |
-| `sv/weave_event.svh` | 事件表、等待者注册表、trigger / create / destroy |
-| `sv/weave_time.svh` | 飞秒时长、fs↔tick 换算、`weave_now()` |
-| `sv/weave_timer.svh` | 截止时间小顶堆与常驻定时器服务（唯一的 `#delay`） |
-| `sv/weave_wait.svh` | `weave_sv_wait_`（唯一的阻塞原语）与 root-done 等待链 |
-| `sv/weave_fatal.svh` | `weave_sv_fatal_`，终止本次运行的报告 |
-| `sv/weave_run.svh` | `weave_run`，testbench 唯一要调用的入口 |
-| `sv/weave_edge.svh` | `class weave_edge` |
-| `sv/weave_notify.svh` | `class weave_notify` |
-
-testbench 需要 `+incdir+<weave>/sv`，两个回归入口都会带上。
-
-公开还是私有，看名字就知道。testbench 可以用的一律不带尾下划线，也不带 `weave_sv_` 前缀：
-`weave_run`、`weave_edge`、`weave_notify`、
-`weave_s`/`weave_ms`/`weave_us`/`weave_ns`/`weave_ps`/`weave_fs`、`weave_now()`。其余标识符全部
-以一条下划线结尾，包级变量与函数如此，DPI 符号也如此。
-`src/backend/svdpi.cpp` 用的是同一套带后缀的名字。类成员再多一项 `local`：
-`weave_edge::name_`/`id_`，以及 `weave_notify` 的全部状态。好处是边界上只有一种拼法，
-不需要 `c_name` 映射：C++ 声明与 SV 的 import 是同一个词，写错就是链接错误，
-不会悄悄留下一个没解析的 import。
+testbench 需要 `+incdir+<weave>/sv`。testbench 可用的名字列在
+[SystemVerilog](api/sv.md) 页。
 
 ### 跨语言绑定
 
@@ -79,33 +52,6 @@ testbench 需要 `+incdir+<weave>/sv`，两个回归入口都会带上。
 ### DPI import 边界
 
 共享 RTTI 只保证跨 DSO 的 `catch` 能匹配，并不让“穿出去”合法。SVDPI 的边界就是使用方的 `import "DPI-C"`：只要这个 import 的栈帧还在栈上，抛出的 `CancelledError`（或 `TimeoutError`，或使用方自己的任何异常）就会从里面穿出去。IEEE 1800 §35.9.2 不允许这样，VCS 2018.09 以 `Error-[DPI-UED] Uncaught C++ Exception detected` 结束运行。仿真器栈帧之下的 weave 内阻塞点正好是这种情况（见[架构](architecture.md) 的“weave 外阻塞与无主等待”），那里的取消落不了地。后端也接不住：`port::wait` 正常返回（`status = 2`），抛出发生在它上面一层。这个保证落在使用方身上：在 import 内部接住并正常返回，或者干脆别让 weave 内阻塞点出现在 import 里。
-
-手动运行方式（调试用；`just example-all` / `just test-all` 会自动执行同样的步骤）：
-
-```bash
-vcs -full64 -sverilog -LDFLAGS "-Wl,--export-dynamic" \
-    +incdir+sv sv/weave_pkg.sv tests/weave_tb.sv
-# payload 依赖 libweave.so，动态加载器要能找到构建目录
-LD_LIBRARY_PATH=build/linux/x86_64/release ./simv -sv_root build/linux/x86_64/release \
-    -sv_lib libweave -sv_lib libweave_examples_svdpi
-# 预期输出："WEAVE TEST PASSED"
-```
-
-自动化回归只走一个 VCS 运行脚本，即 `tests/run-eda.sh`（沿用 simlog 项目的做法）。四个 phony
-xmake 目标都调它，彼此只有 payload 与判定方向不同：
-
-| 目标 | `-sv_lib` payload | 内容 | 入口 |
-|---|---|---|---|
-| `weave_smoke_svdpi_vcs` | `libweave_smoke_svdpi` | `tests/` 断言体 | `just test-all` |
-| `weave_smoke_fatal_svdpi_vcs` | `libweave_fatal_svdpi` | core 契约违例（反向判定） | `just test-all` |
-| `weave_smoke_fatal_user_svdpi_vcs` | `libweave_fatal_user_svdpi` | 调用方的 `weave::fatal`（反向判定） | `just test-all` |
-| `weave_examples_svdpi_vcs` | `libweave_examples_svdpi` | `examples/` 程序 | `just example-all` |
-
-目标是 phony，没有链接步骤，所以各自用普通的 `add_deps` 声明对 payload 的依赖。旧的 C++ 驱动
-二进制则链接不了 payload，因为其中的 DPI 符号没有定义。脚本自己定位 vcs（`VCS_HOME` / `PATH`），
-编译 `sv/weave_pkg.sv`（它会 include 各片段）与 `tests/weave_tb.sv`，带上 payload 运行 simv，
-按输出里有没有 `WEAVE TEST PASSED` 判定通过。找不到 vcs 时脚本打印
-`[svdpi-test] skipped: no vcs on PATH` 并以 0 退出；它只探测 `vcs`，不探测 IES。
 
 ## SystemC 后端
 

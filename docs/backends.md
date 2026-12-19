@@ -6,8 +6,8 @@ A backend is one implementation of the port contract (see [architecture.md](arch
 
 | Macro | Backend | Bootstrap entry | Status |
 |---|---|---|---|
-| `WEAVE_BACKEND_SVDPI` (default) | SystemVerilog DPI (VCS/IES/Xcelium) | `extern "C" void weave_start_()`, called from the `weave_run` task in sv/weave_run.svh | Verified on a real VCS kernel (weave_smoke_svdpi_vcs; auto-SKIPs without VCS) |
-| `WEAVE_BACKEND_SYSTEMC` | SystemC (xmake-repo 3.0.2) | `int weave::sc::run()`, called from sc_main | Verified on a real kernel (weave_smoke_sc) |
+| `WEAVE_BACKEND_SVDPI` (default) | SystemVerilog DPI (VCS/IES/Xcelium) | `extern "C" void weave_start_()`, called from the `weave_run` task in sv/weave_run.svh | Verified on VCS |
+| `WEAVE_BACKEND_SYSTEMC` | SystemC (xmake-repo 3.0.2) | `int weave::sc::run()`, called from sc_main | Verified on SystemC |
 
 Switching:
 
@@ -20,8 +20,7 @@ Manual builds: just define the corresponding macro; with no macro defined,
 
 ## The SVDPI backend
 
-The DPI boundary (`src/backend/svdpi.cpp` + `sv/weave_dpi.svh`, the fragment of `sv/weave_pkg.sv`
-that holds every import and export):
+The DPI boundary (`src/backend/svdpi.cpp` + `sv/weave_dpi.svh`):
 
 - **imports (provided by SV)**: `weave_sv_spawn_` (creates a process via fork...join_none),
   `weave_sv_trigger_` (one-shot wakeup: fires the event and marks the waiters registered on that id),
@@ -42,35 +41,8 @@ that holds every import and export):
   `weave_edge` meet on one id, see below). The imports in the opposite direction are made under a
   DPI-scope guard the backend owns — see "Task identity across the DPI boundary" below.
 
-### The SV surface: one package, ten fragments
-
-`sv/weave_pkg.sv` is an aggregator — package header, include list, nothing else. Each subject lives
-in its own guarded fragment next to it:
-
-| Fragment | Contents |
-|---|---|
-| `sv/weave_dpi.svh` | every import and export, i.e. the whole symbol table of the boundary |
-| `sv/weave_task.svh` | process → task identity, `weave_sv_spawn_` |
-| `sv/weave_event.svh` | event table, waiter registry, trigger / create / destroy |
-| `sv/weave_time.svh` | femtosecond durations, fs↔tick conversion, `weave_now()` |
-| `sv/weave_timer.svh` | deadline heap and the persistent timer service (the only `#delay`) |
-| `sv/weave_wait.svh` | `weave_sv_wait_`, the only blocking primitive, and the root-done chain |
-| `sv/weave_fatal.svh` | `weave_sv_fatal_`, the report that ends a run |
-| `sv/weave_run.svh` | `weave_run`, the one entry point a testbench calls |
-| `sv/weave_edge.svh` | `class weave_edge` |
-| `sv/weave_notify.svh` | `class weave_notify` |
-
-A testbench needs `+incdir+<weave>/sv` (both recipe runners pass it).
-
-Public and private are spelled by the name: everything a testbench may use has no trailing
-underscore and no `weave_sv_` prefix — `weave_run`, `weave_edge`, `weave_notify`, `weave_s`/
-`weave_ms`/`weave_us`/`weave_ns`/`weave_ps`/`weave_fs`, `weave_now()` — and everything else ends in
-one, package variables and functions as well as the DPI symbols, which carry the same suffix in
-`src/backend/svdpi.cpp`. A
-class member is additionally `local`: `weave_edge::name_`/`id_`, `weave_notify`'s whole state. What
-that buys is that the boundary has one spelling and no `c_name` mapping: the C++ declaration and
-the SV import are the same word, so a mismatch is a link error rather than a silently unresolved
-import.
+A testbench needs `+incdir+<weave>/sv`. The names a testbench may use
+are listed on the [SystemVerilog](api/sv.md) page.
 
 ### Cross-language binding
 
@@ -96,35 +68,6 @@ frames is exactly such a case (see "Out-of-weave blocking" in [architecture](arc
 cancellation there cannot land. The backend cannot convert it: `port::wait` returns normally with
 `status = 2`, and the throw happens one frame above it. The consumer owns the guarantee — catch
 inside the import and return normally, or keep in-weave blocking points out of imports.
-
-How to run it by hand (for manual debugging; `just example-all` / `just test-all` perform the same
-steps automatically):
-
-```bash
-vcs -full64 -sverilog -LDFLAGS "-Wl,--export-dynamic" \
-    +incdir+sv sv/weave_pkg.sv tests/weave_tb.sv
-# the payload links libweave.so, so the loader needs the build directory
-LD_LIBRARY_PATH=build/linux/x86_64/release ./simv -sv_root build/linux/x86_64/release \
-    -sv_lib libweave -sv_lib libweave_examples_svdpi
-# expected output: "WEAVE TEST PASSED"
-```
-
-Automated regression: `tests/run-eda.sh` is the only VCS runner (a bash script in the simlog
-arrangement), executed by four phony xmake targets that differ only in payload and judgement:
-
-| Target | `-sv_lib` payload | Contents | Entry |
-|---|---|---|---|
-| `weave_smoke_svdpi_vcs` | `libweave_smoke_svdpi` | `tests/` assertion bodies | `just test-all` |
-| `weave_smoke_fatal_svdpi_vcs` | `libweave_fatal_svdpi` | a core contract violation (inverted judgement) | `just test-all` |
-| `weave_smoke_fatal_user_svdpi_vcs` | `libweave_fatal_user_svdpi` | a caller's `weave::fatal` verdict (inverted) | `just test-all` |
-| `weave_examples_svdpi_vcs` | `libweave_examples_svdpi` | `examples/` programs | `just example-all` |
-
-Being phony, the targets carry no link step, so each declares its payload as a normal
-`add_deps` (unlike the former C++ driver binary, which could not link the payload because of its
-undefined DPI symbols). The script locates vcs (`VCS_HOME`/`PATH`), compiles `sv/weave_pkg.sv` (which pulls in its fragments) plus
-`tests/weave_tb.sv`, runs simv with the payload, and judges Pass by the output marker
-`WEAVE TEST PASSED`; when vcs cannot be found it prints
-`[svdpi-test] skipped: no vcs on PATH` and exits with 0 (it probes `vcs` only, not IES).
 
 ## The SystemC backend
 

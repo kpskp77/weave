@@ -33,9 +33,9 @@ weave 的公开符号全部声明在 `include/weave/` 下，一个领域一个�
 | `<weave/debug.hpp>` | `debug::snapshot`、`debug::dump`、`weave::fatal` | [Diagnostics](debug.md) |
 | `<weave/sv.hpp>` | `sv::Edge` | [SystemVerilog](sv.md) |
 | `sv/weave_pkg.sv` | `weave_edge`、`weave_notify`、`weave_s` … `weave_fs`、`weave_now` | [SystemVerilog](sv.md) |
-| `sv/weave_pkg.sv` | `weave_run` | [Tests](test.md#weave_run) |
-| `<weave/test.hpp>` | `WEAVE_TEST`、`register_test` | [Tests](test.md) |
-| `<weave/sc.hpp>` | `weave::sc::run` | [Tests](test.md#weavescrun) |
+| `sv/weave_pkg.sv` | `weave_run` | [Test bootstrap](test.md#weave_run) |
+| `<weave/test.hpp>` | `WEAVE_TEST`、`register_test` | [Test bootstrap](test.md) |
+| `<weave/sc.hpp>` | `weave::sc::run` | [Test bootstrap](test.md#weavescrun) |
 
 头文件按 `time → task/event → sync → test` 分层，每个头文件只包含它下层的内容。
 包含 `<weave/weave.hpp>` 在任何位置都成立，这也是推荐的默认做法。

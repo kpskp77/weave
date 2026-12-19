@@ -29,7 +29,7 @@ const api = [
   ['/api/sync', 'Combinators', '/zh/api/sync'],
   ['/api/debug', 'Diagnostics', '/zh/api/debug'],
   ['/api/sv', 'SystemVerilog', '/zh/api/sv'],
-  ['/api/test', 'Tests', '/zh/api/test'],
+  ['/api/test', 'Test bootstrap', '/zh/api/test'],
 ]
 
 const enSidebar = [

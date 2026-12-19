@@ -35,9 +35,9 @@ section below the table.
 | `<weave/debug.hpp>` | `debug::snapshot`, `debug::dump`, `weave::fatal` | [Diagnostics](debug.md) |
 | `<weave/sv.hpp>` | `sv::Edge` | [SystemVerilog](sv.md) |
 | `sv/weave_pkg.sv` | `weave_edge`, `weave_notify`, `weave_s` … `weave_fs`, `weave_now` | [SystemVerilog](sv.md) |
-| `sv/weave_pkg.sv` | `weave_run` | [Tests](test.md#weave_run) |
-| `<weave/test.hpp>` | `WEAVE_TEST`, `register_test` | [Tests](test.md) |
-| `<weave/sc.hpp>` | `weave::sc::run` | [Tests](test.md#weavescrun) |
+| `sv/weave_pkg.sv` | `weave_run` | [Test bootstrap](test.md#weave_run) |
+| `<weave/test.hpp>` | `WEAVE_TEST`, `register_test` | [Test bootstrap](test.md) |
+| `<weave/sc.hpp>` | `weave::sc::run` | [Test bootstrap](test.md#weavescrun) |
 
 The header layering is `time → task/event → sync → test`; a header includes only what sits below it.
 Including `<weave/weave.hpp>` is always valid and is the recommended default.

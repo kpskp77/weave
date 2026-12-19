@@ -1,4 +1,4 @@
-# 测试
+# 测试引导
 
 **头文件：** `<weave/test.hpp>`
 
@@ -153,24 +153,6 @@ end
 
 这是这一侧唯一没有界限的等待：跑到运行结束为止。
 
-## 运行测试
-
-测试由后端引导入口来跑，`main` 不参与：
-
-```bash
-# SystemC 后端
-xmake f --backend=systemc
-xmake run weave_smoke_sc
-
-# SVDPI 后端（需要仿真器；支持 VCS）
-xmake f --backend=svdpi
-xmake run weave_smoke_svdpi_vcs
-```
-
-协议层面的结果就是上面的进程退出码。`[PASS]`/`[FAIL]` 两行由套件自己的 case 写进日志，`WEAVE_TEST`
-本身不输出。整轮的结论行——`WEAVE TEST PASSED`，或带上根状态的 `WEAVE TEST FAILED (status=N)`
-——由库在根任务落地时经 `simlog` 写出，两个后端输出相同。
-
 ## 失败
 
 | 情况 | 结果 |
@@ -183,6 +165,7 @@ xmake run weave_smoke_svdpi_vcs
 
 ## 相关
 
+- [安装与构建](../getting-started.md)：构建并运行测试套件。
 - [Task](task.md)：测试体所在的生命周期。
 - [Debug](debug.md)：[未取走异常告警](debug.md#未取走异常的告警)。
 - [SystemVerilog API](./sv.md)：跨语言边沿、通知和时间辅助函数。

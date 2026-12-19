@@ -1,4 +1,4 @@
-# Tests
+# Test bootstrap
 
 **Header:** `<weave/test.hpp>`
 
@@ -165,25 +165,6 @@ end
 
 It is the only wait on this side with nothing to bound it: it ends when the run does.
 
-## Running tests
-
-Tests are run by the backend bootstrap, not by `main`:
-
-```bash
-# SystemC backend
-xmake f --backend=systemc
-xmake run weave_smoke_sc
-
-# SVDPI backend (needs a simulator; VCS is the supported one)
-xmake f --backend=svdpi
-xmake run weave_smoke_svdpi_vcs
-```
-
-The protocol-level outcome is the process exit code above; the `[PASS]`/`[FAIL]` lines are logged
-by the suite's own cases, not by `WEAVE_TEST` itself. The run's headline — `WEAVE TEST PASSED`, or
-`WEAVE TEST FAILED (status=N)` carrying the root status — is logged by the library through `simlog`
-when the root task lands, identically on both backends.
-
 ## Failures
 
 | Situation | Result |
@@ -196,6 +177,7 @@ when the root task lands, identically on both backends.
 
 ## Related
 
+- [Install and build](../getting-started.md) — building and running the test suites.
 - [Task](task.md) — the lifecycle a test body runs in.
 - [Debug](debug.md) — the [unretrieved-failure warning](debug.md#unretrieved-failure-warnings).
 - [SystemVerilog API](./sv.md) — cross-language edges, notifications, and time helpers.

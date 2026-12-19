@@ -5,7 +5,7 @@
 这一节记录 SystemVerilog 侧的公开接口。C++ 侧的 `sv::Edge` 与 SystemVerilog 侧的 `weave_edge`
 指同一个事件，C++ 和 SystemVerilog 都能对它 fire 和 wait。`weave_pkg` 提供引导任务 `weave_run`、
 类 `weave_edge` 与 `weave_notify`、飞秒单位构造函数，还有 `weave_now()`。testbench 只 import
-这个包，别的都不碰。`weave_run` 的文档与另一个后端的引导入口一起放在[测试](test.md#weave_run)页。
+这个包，别的都不碰。`weave_run` 的文档与另一个后端的引导入口一起放在[测试引导](test.md#weave_run)页。
 `weave_notify` 只在 SystemVerilog 侧使用，没有 C++ 句柄，也没有按名字的绑定。
 
 `sv::Edge` 与 `weave_edge` 按名字共享同一个后端事件：一个名字在整轮运行期间只对应一条边沿，
@@ -92,8 +92,7 @@ class Edge {
 
 ## SystemVerilog 侧
 
-`import weave_pkg::*;` 引入下面全部内容。包在 `sv/` 下按主题拆成片段，一个主题一个片段；本节列出的
-名字覆盖 testbench 契约中除引导任务以外的全部符号。
+`import weave_pkg::*;` 引入下面全部内容。本节列出的名字覆盖 testbench 契约中除引导任务以外的全部符号。
 
 ### 时长与 `weave_now`
 

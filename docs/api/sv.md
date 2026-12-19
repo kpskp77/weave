@@ -7,7 +7,7 @@ are the cross-language binding: both name the same event, which either language 
 on. The package `weave_pkg` supplies the bootstrap task `weave_run`, the classes `weave_edge` and
 `weave_notify`, the femtosecond unit constructors and `weave_now()`. A testbench imports the package
 and touches nothing else. The `weave_run` reference lives with the other backend's bootstrap entry
-under [Tests](test.md#weave_run). `weave_notify` is SystemVerilog-only; it has no C++ handle
+under [Test bootstrap](test.md#weave_run). `weave_notify` is SystemVerilog-only; it has no C++ handle
 and no name binding.
 
 `sv::Edge` and `weave_edge` share one backend event by name: one name is one edge for the whole
@@ -101,8 +101,8 @@ class Edge {
 
 ## SystemVerilog side
 
-`import weave_pkg::*;` brings in everything below. The package is split into fragments under `sv/`,
-one subject each; the names listed here cover the rest of the testbench-facing contract.
+`import weave_pkg::*;` brings in everything below. The names listed here cover the rest of the
+testbench-facing contract.
 
 ### Durations and `weave_now`
 

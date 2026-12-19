@@ -238,5 +238,5 @@ if (!retry_converged) {
 - [Concepts: a simulation process is a coroutine](../concepts.md#a-task-is-a-simulation-process).
 - [Architecture: deadlocks](../architecture.md#deadlock-diagnostics-only-the-edges-the-core-can-see).
 - [Task](task.md) — the lifecycle the snapshot reports.
-- [Tests](test.md) — the driver that performs the unretrieved-failure sweep.
+- [Test bootstrap](test.md) — the driver that performs the unretrieved-failure sweep.
 - [Architecture: why contract violations are fatal](../architecture.md#why-contract-violations-are-fatal) — the contract of `weave::fatal`.
