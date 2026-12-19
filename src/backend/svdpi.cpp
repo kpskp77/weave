@@ -3,7 +3,7 @@
 #if defined(WEAVE_BACKEND_SVDPI)
 
 // SVDPI backend (default): maps the port contract onto the DPI primitives exported by
-// sv/weave_pkg.sv, and provides the bootstrap entries the testbench top needs.
+// sv/weave/weave_pkg.sv, and provides the bootstrap entries the testbench top needs.
 //
 // DPI boundary:
 //   imports (provided by SV): weave_sv_* — event table, three-legged wait, spawn, task identity
@@ -22,7 +22,7 @@
 #include "../core/sv_internal.hpp"
 
 extern "C" {
-// DPI imports (implemented in the sv/weave_*.svh fragments, provided by the SV side)
+// DPI imports (implemented in the sv/weave/*.svh fragments, provided by the SV side)
 void weave_sv_spawn_(int task_id);
 void weave_sv_trigger_(int ev_id);
 int weave_sv_create_event_();
@@ -37,7 +37,7 @@ void weave_sv_set_root_done_ev_(int ev_id);
 int weave_sv_edge_id_(const char* name);
 void weave_sv_edge_bind_(const char* name, int ev_id);
 void weave_sv_wait_(int ev_id, long long timeout_ticks, int abort_id, int* status);
-// Terminates the simulation through $fatal (see weave_sv_fatal_ in sv/weave_fatal.svh): the only
+// Terminates the simulation through $fatal (see weave_sv_fatal_ in sv/weave/fatal.svh): the only
 // way the core can end a run it cannot continue, and the only one that keeps the report inside the
 // simulator's own failure channel.
 void weave_sv_fatal_(const char* msg);
@@ -54,7 +54,7 @@ namespace weave {
 namespace port {
 
 // ── DPI scope fixing ────────────────────────────────────────────────────────────────────────────
-// The engine resolves a C++→SV call (an `export "DPI-C"` in sv/weave_dpi.svh) through the DPI scope
+// The engine resolves a C++→SV call (an `export "DPI-C"` in sv/weave/dpi.svh) through the DPI scope
 // of the calling process. A consumer's testbench process imports its own package, not weave_pkg, so
 // when C++ is reached through the consumer's own DPI import that scope has no `weave_sv_*` in it
 // and VCS 2018.09 aborts the whole run with
@@ -158,7 +158,7 @@ extern "C" int weave_test_status_() {
 
 // Named cross-language edges (include/weave/sv.hpp): the testbench asks for the id C++ registered
 // under a name, and publishes the id it created itself. Declared to SystemVerilog in
-// sv/weave_dpi.svh as imports, so they must keep C linkage and a trivially convertible signature (a
+// sv/weave/dpi.svh as imports, so they must keep C linkage and a trivially convertible signature (a
 // DPI `string` argument arrives as a NUL-terminated const char*).
 extern "C" int weave_sv_edge_id_(const char* name) {
   return weave::sv::detail::lookup_edge(name);

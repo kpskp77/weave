@@ -22,7 +22,7 @@ core 不动：一个后端就是一个宏保护的文件，加一个引导入口
 另一个任务正冻结在某个 export 窗口里，testbench（或 harness）这时回调进 C++，栈属于**调用方**；
 “最内层的 `weave_task_main_` 帧”于是回答的是错误的问题。能分辨这两方的只有后端。
 
-- SVDPI：`sv/weave_task.svh` 里的 `int p_owner_ [process]`。读它走 `weave_sv_current_task_()`，
+- SVDPI：`sv/weave/task.svh` 里的 `int p_owner_ [process]`。读它走 `weave_sv_current_task_()`，
   必须是 `function automatic`，因为 `process::self()` 在静态函数上下文里非法；写它走
   `weave_sv_set_owner_()`，写 0 即删除条目，表因此保持有界：`weave_task_main_` 在任务体返回时
   清空。

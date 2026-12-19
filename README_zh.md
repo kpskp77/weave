@@ -92,7 +92,7 @@ include/weave/    公共 API：weave.hpp（伞头）+ time/task/event/locks/sema
                   sync/debug/sv/test[/sc]
 src/core/         与后端无关的核心 + port.hpp 后端契约 + config.hpp（内部宏）
 src/backend/      后端适配器（恰好一个，由宏选择）：svdpi.cpp（默认）/ systemc.cpp
-sv/               SVDPI 后端协议的 SV 侧（事件表、三路 wait、spawn）
+sv/weave/         SVDPI 后端协议的 SV 侧（package + 片段）
 examples/         按领域划分的演示（任务/时间/事件/锁/信号量/屏障/队列/组合子）+ 一个端到端用例
                   （just example-all 回归）
 tests/            语义自检断言体 + VCS 运行脚本（tests/run-eda.sh）及其 SV 测试顶层（just test-all 回归）

@@ -52,7 +52,7 @@ points are outside the port contract; each backend picks its own form (`weave::s
 
 | Macro | Backend | Bootstrap entry | Status |
 |---|---|---|---|
-| `WEAVE_BACKEND_SVDPI` (default) | SystemVerilog DPI (VCS/IES/Xcelium) | `extern "C" void weave_start_()`, called from the `weave_run` task in sv/weave_run.svh | Verified on VCS |
+| `WEAVE_BACKEND_SVDPI` (default) | SystemVerilog DPI (VCS/IES/Xcelium) | `extern "C" void weave_start_()`, called from the `weave_run` task in sv/weave/run.svh | Verified on VCS |
 | `WEAVE_BACKEND_SYSTEMC` | SystemC (xmake-repo 3.0.2) | `int weave::sc::run()`, called from sc_main | Verified on SystemC |
 
 Switching:
@@ -66,7 +66,7 @@ Manual builds: just define the corresponding macro; with no macro defined,
 
 ## The SVDPI backend
 
-The DPI boundary (`src/backend/svdpi.cpp` + `sv/weave_dpi.svh`):
+The DPI boundary (`src/backend/svdpi.cpp` + `sv/weave/dpi.svh`):
 
 - **imports (provided by SV)**: `weave_sv_spawn_` (creates a process via fork...join_none),
   `weave_sv_trigger_` (one-shot wakeup: fires the event and marks the waiters registered on that id),
@@ -76,7 +76,7 @@ The DPI boundary (`src/backend/svdpi.cpp` + `sv/weave_dpi.svh`):
   below), `weave_sv_set_root_done_ev_`, `weave_sv_wait_` (three-legged wait, the only blocking primitive:
   register in the package's waiter registry, suspend on the waiter's own wakeup event
   `if (w_state_[wd] == 0) @(w_evt_[wd])` — a durable flag plus a per-waiter edge, because a
-  level-sensitive `wait` on the registry array costs O(N²) on VCS (see the `sv/weave_pkg.sv`
+  level-sensitive `wait` on the registry array costs O(N²) on VCS (see the `sv/weave/weave_pkg.sv`
   header); the timeout leg is covered by the persistent timer service, whose deadlines sit in a
   min-heap so "find the earliest" and "drain the expired" are O(log N) each rather than the
   O(armed) two-scan — never `fork … join_any`, see the "Pitfalls" section of
@@ -173,7 +173,7 @@ the single copy of RTTI inside the library is shared through the dynamic linker.
 **Fatal report across the ABI**: the unrecoverable path (see the "Why contract violations are fatal"
 section of [architecture](architecture.md)) never throws, so it has no typeinfo to share. It leaves
 through `port::fatal`, which is backend-specific and therefore lives in the backend DSO: SVDPI calls
-`weave_sv_fatal_` (declared `export "DPI-C"` in `sv/weave_dpi.svh`, defined in `sv/weave_fatal.svh`,
+`weave_sv_fatal_` (declared `export "DPI-C"` in `sv/weave/dpi.svh`, defined in `sv/weave/fatal.svh`,
 `$fatal(1, …)` — a function and
 not a task, so an SV function can call it too), SystemC calls
 `SC_REPORT_FATAL`. Both terminate the process, so no frame of the consumer's ever unwinds — which is

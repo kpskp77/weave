@@ -1,6 +1,6 @@
 # SystemVerilog
 
-**头文件：** `<weave/sv.hpp>`、`sv/weave_pkg.sv`
+**头文件：** `<weave/sv.hpp>`、`sv/weave/weave_pkg.sv`
 
 这一节记录 SystemVerilog 侧的公开接口。C++ 侧的 `sv::Edge` 与 SystemVerilog 侧的 `weave_edge`
 指同一个事件，C++ 和 SystemVerilog 都能对它 fire 和 wait。`weave_pkg` 提供引导任务 `weave_run`、

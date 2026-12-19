@@ -22,7 +22,7 @@
 //   // becomes the exit code
 //
 // Verified on xmake-repo SystemC 3.0.2 on a real kernel; interface behaviour mirrors
-// sv/weave_pkg.sv.
+// sv/weave/weave_pkg.sv.
 
 #if defined(__has_include)
 #if !__has_include(<systemc>)
@@ -158,7 +158,7 @@ void wait(int ev_id, std::int64_t timeout_ticks, int abort_id, int* status) {
     fatal("weave: fatal: port::wait with no leg (systemc backend)");
   }
   // On a same-slot conflict the cancel leg wins (consistent with weave_sv_wait_ in
-  // sv/weave_wait.svh)
+  // sv/weave/wait.svh)
   if (ab != nullptr && ab->triggered())
     *status = 2;
   else if (e != nullptr && e->triggered())

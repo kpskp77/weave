@@ -1,7 +1,7 @@
 # API 参考
 
 weave 的公开符号全部声明在 `include/weave/` 下，一个领域一个头文件，总头文件 `<weave/weave.hpp>`
-把它们一次包含进来。公开面里还有 SystemVerilog 的那一半，即包 `sv/weave_pkg.sv`；
+把它们一次包含进来。公开面里还有 SystemVerilog 的那一半，即包 `sv/weave/weave_pkg.sv`；
 两半写在同一个页面里。本参考逐个符号写明契约：它做什么、会不会挂起、能不能被取消、抛哪些异常、
 能从哪些上下文调用，再配一个示例把预期用法钉住。
 
@@ -32,8 +32,8 @@ weave 的公开符号全部声明在 `include/weave/` 下，一个领域一个�
 | `<weave/sync.hpp>` | `gather`、`wait_for`、`timeout`、`wait`、`shield`、`as_completed`、`TaskGroup`、`TimeoutError`、`ExceptionGroup` | [Combinators](sync.md) |
 | `<weave/debug.hpp>` | `debug::snapshot`、`debug::dump`、`weave::fatal` | [Diagnostics](debug.md) |
 | `<weave/sv.hpp>` | `sv::Edge` | [SystemVerilog](sv.md) |
-| `sv/weave_pkg.sv` | `weave_edge`、`weave_notify`、`weave_s` … `weave_fs`、`weave_now` | [SystemVerilog](sv.md) |
-| `sv/weave_pkg.sv` | `weave_run` | [Test bootstrap](test.md#weave_run) |
+| `sv/weave/weave_pkg.sv` | `weave_edge`、`weave_notify`、`weave_s` … `weave_fs`、`weave_now` | [SystemVerilog](sv.md) |
+| `sv/weave/weave_pkg.sv` | `weave_run` | [Test bootstrap](test.md#weave_run) |
 | `<weave/test.hpp>` | `WEAVE_TEST`、`register_test` | [Test bootstrap](test.md) |
 | `<weave/sc.hpp>` | `weave::sc::run` | [Test bootstrap](test.md#weavescrun) |
 

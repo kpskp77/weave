@@ -47,7 +47,7 @@ extern "C" void weave_task_main_(int task_id);
 
 | 宏 | 后端 | 引导入口 | 状态 |
 |---|---|---|---|
-| `WEAVE_BACKEND_SVDPI`（默认） | SystemVerilog DPI（VCS/IES/Xcelium） | `extern "C" void weave_start_()`，由 sv/weave_run.svh 中的 `weave_run` 任务调用 | 已在 VCS 上验证 |
+| `WEAVE_BACKEND_SVDPI`（默认） | SystemVerilog DPI（VCS/IES/Xcelium） | `extern "C" void weave_start_()`，由 sv/weave/run.svh 中的 `weave_run` 任务调用 | 已在 VCS 上验证 |
 | `WEAVE_BACKEND_SYSTEMC` | SystemC（xmake-repo 3.0.2） | `int weave::sc::run()`，由 sc_main 调用 | 已在 SystemC 上验证 |
 
 切换方式：
@@ -60,7 +60,7 @@ xmake f --backend=systemc && xmake   # 默认是 svdpi
 
 ## SVDPI 后端
 
-DPI 边界由两半组成：`src/backend/svdpi.cpp` 与 `sv/weave_dpi.svh`。
+DPI 边界由两半组成：`src/backend/svdpi.cpp` 与 `sv/weave/dpi.svh`。
 
 - **import（由 SV 提供）**：`weave_sv_spawn_` 用 fork...join_none 创建进程；
   `weave_sv_trigger_` 做一次性唤醒，触发事件，同时给注册在该 id 上的等待者做记号；
@@ -70,7 +70,7 @@ DPI 边界由两半组成：`src/backend/svdpi.cpp` 与 `sv/weave_dpi.svh`。
   `weave_sv_set_root_done_ev_` 之后是 `weave_sv_wait_`：三路等待，也是唯一的阻塞原语。它先在
   包内的等待者注册表里登记，再在等待者自己的唤醒事件上挂起
   `if (w_state_[wd] == 0) @(w_evt_[wd])`，也就是一个持久标志加每个等待者一条边沿。之所以不对
-  注册表数组用电平敏感的 `wait`，是因为那样在 VCS 上开销是 O(N²)（见 `sv/weave_pkg.sv` 文件
+  注册表数组用电平敏感的 `wait`，是因为那样在 VCS 上开销是 O(N²)（见 `sv/weave/weave_pkg.sv` 文件
   头）。超时那一路交给常驻定时器服务：截止时间排在小顶堆里，“找最早”与“清出已到期”各是
   O(log N)，而不是 O(armed) 的两次扫描。绝不用 `fork … join_any`；参见
   [../AGENTS.md](https://github.com/kpskp77/weave/blob/main/AGENTS.md) 的 “Pitfalls” 一节。
@@ -142,7 +142,7 @@ linkage：每个用到该类型的翻译单元都发出一份弱定义。xmake `
 **跨 ABI 的 fatal 报告**：不可恢复路径（见[架构](architecture.md) 的“契约违例为何直接终止
 运行”）从不抛异常，因此没有 typeinfo 要共享。它从 `port::fatal` 出去。`port::fatal` 与后端
 相关，实现就落在后端 DSO 里：SVDPI 调用 `weave_sv_fatal_`（`export "DPI-C"` 声明在
-`sv/weave_dpi.svh`，定义在 `sv/weave_fatal.svh`，内部走 `$fatal(1, …)`；用 function 而非
+`sv/weave/dpi.svh`，定义在 `sv/weave/fatal.svh`，内部走 `$fatal(1, …)`；用 function 而非
 task，这样 testbench 里同为 function 的辅助例程也能调用它），SystemC 调用
 `SC_REPORT_FATAL`。两者都直接终止进程，使用方一个栈帧都不会退栈，所以使用方没法把契约违例
 “消化掉”。

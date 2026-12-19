@@ -143,7 +143,7 @@ target("weave_smoke_svdpi", function()
 end)
 
 -- The SVDPI VCS run is a phony target executing tests/run-eda.sh (the simlog arrangement):
--- the script locates VCS → compiles sv/weave_pkg.sv + tests/weave_tb.sv → runs simv with the
+-- the script locates VCS → compiles sv/weave/weave_pkg.sv + tests/weave_tb.sv → runs simv with the
 -- payload via -sv_root/-sv_lib → judges Pass by the output marker, and prints SKIP and exits 0
 -- when VCS/IES is unavailable (see AGENTS.md).
 --
@@ -319,7 +319,7 @@ target("weave_examples_sc", function()
 end)
 
 -- SVDPI shared-library form: loaded into VCS together with libweave.so via -sv_lib; the bootstrap
--- entry weave_start (imported by sv/weave_pkg.sv, called from its weave_run task, which
+-- entry weave_start (imported by sv/weave/weave_pkg.sv, called from its weave_run task, which
 -- tests/weave_tb.sv calls) starts the registered tests. This is also the payload for the VCS-side
 -- example regression, and the very library the manual VCS run in the docs loads.
 target("weave_examples_svdpi", function()

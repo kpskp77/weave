@@ -98,7 +98,7 @@ include/weave/    Public API: weave.hpp (umbrella) + time/task/event/locks/semap
                   sync/debug/sv/test[/sc]
 src/core/         Backend-agnostic core + port.hpp backend contract + config.hpp (internal macro)
 src/backend/      Backend adapters (exactly one, selected by macro): svdpi.cpp (default) / systemc.cpp
-sv/               SVDPI backend protocol, SV side (event table, three-legged wait, spawn)
+sv/weave/         SVDPI backend protocol, SV side (package + fragments)
 examples/         Per-domain demos (tasks/time/events/locks/semaphores/barriers/queues/sync) + one
                   end-to-end case (just example-all regression)
 tests/            Semantic self-check assertion bodies + the VCS runner script (tests/run-eda.sh)

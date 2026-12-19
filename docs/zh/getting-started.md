@@ -41,10 +41,11 @@ target("my_test")
 
 有两件事包不管：
 
-- **SVDPI 后端的 SystemVerilog 那一侧。** `sv/weave_pkg.sv` 随 weave 源码树发布，不在包里；包
-  只装头文件和库。把它和你的 testbench 一起编译，在 testbench 里 `import weave_pkg::*;`，再调用
-  `weave_run(status)` 启动整次运行。testbench 要加 `+incdir+<weave>/sv`，两个 recipe 运行器都传了
-  这个参数。
+- **SVDPI 后端的 SystemVerilog 那一侧。** `sv/weave/weave_pkg.sv` 随 weave 源码树发布，不在包里；包
+  只装头文件和库。把这个文件编译一次，和你的 testbench 放在一起，在 testbench 里 `import weave_pkg::*;`，再调用
+  `weave_run(status)` 启动整次运行。它包含的片段路径是 `weave/*.svh`，所以编译命令要加
+  `+incdir+<weave>/sv`，两个 recipe 运行器都传了这个参数。如果流程把 package 和 testbench 放在同一个编译单元里，
+  加了这个 incdir 后也可以写一次 `` `include "weave/weave_pkg.sv"``；这种流程里不要再单独编译 package 文件。
 - **运行时的库路径。** `simlog` 和 `systemc` 都是动态库，所以凡是要加载 `libweave.so` 的进程
   （`simv` 也算）都得找到它们。用 `xmake run` 启动，它把包的库目录塞进 `LD_LIBRARY_PATH`；也可以
   自己导出这些目录。
@@ -71,7 +72,7 @@ payload 一律通过 `xmake run` 运行，由它注入包的 `LD_LIBRARY_PATH`�
 
 | 宏 | 后端 | 引导入口 | 状态 |
 |---|---|---|---|
-| `WEAVE_BACKEND_SVDPI`（默认） | SystemVerilog DPI（VCS/IES/Xcelium） | `extern "C" void weave_start_()`，由 `sv/weave_run.svh` 里的 `weave_run` 任务调用 | 已在真实 VCS 内核上跑通（weave_smoke_svdpi_vcs；没有 VCS 时自动 SKIP） |
+| `WEAVE_BACKEND_SVDPI`（默认） | SystemVerilog DPI（VCS/IES/Xcelium） | `extern "C" void weave_start_()`，由 `sv/weave/run.svh` 里的 `weave_run` 任务调用 | 已在真实 VCS 内核上跑通（weave_smoke_svdpi_vcs；没有 VCS 时自动 SKIP） |
 | `WEAVE_BACKEND_SYSTEMC` | SystemC（xmake-repo 3.0.2） | `int weave::sc::run()`，由 `sc_main` 调用 | 已在真实内核上跑通（weave_smoke_sc） |
 
 切换方式：

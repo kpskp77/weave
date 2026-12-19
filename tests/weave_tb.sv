@@ -1,5 +1,5 @@
 // Weave testbench top for the VCS regression — NOT library source: the DPI protocol lives in
-// sv/weave_pkg.sv, which must always be compiled together with this module. This file only
+// sv/weave/weave_pkg.sv, which must always be compiled together with this module. This file only
 // bootstraps the C++ tests, drives the named-edge probe, and waits for the root task to finish, and
 // lives next to the driver that compiles it (tests/svdpi_driver.cpp).
 // Usage: compile this module together with your DUT/testbench top; the simulator loads the test

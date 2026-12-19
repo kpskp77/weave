@@ -1,6 +1,6 @@
 # SystemVerilog
 
-**Headers:** `<weave/sv.hpp>`, `sv/weave_pkg.sv`
+**Headers:** `<weave/sv.hpp>`, `sv/weave/weave_pkg.sv`
 
 The SystemVerilog surface. `sv::Edge` on the C++ side and `weave_edge` on the SystemVerilog side
 are the cross-language binding: both name the same event, which either language can fire and wait

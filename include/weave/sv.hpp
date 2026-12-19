@@ -8,14 +8,14 @@
 // (A weave::Event latches and allocates a fresh wake event per waiter, so it has no stable id to
 // hand out.)
 //
-//   C++                                SystemVerilog (sv/weave_edge.svh, class weave_edge)
+//   C++                                SystemVerilog (sv/weave/edge.svh, class weave_edge)
 //   sv::Edge e{"clk"}                  weave_edge e = new("clk")
 //   e.fire()                           e.fire()
 //   e.wait()                           e.wait_edge()
 //   e.wait(10_ns) -> bool              e.wait_edge_for(weave_ns(10), hit)
 //
 // A bound is a duration in femtoseconds on both sides — 10_ns in C++, weave_ns(10) in
-// SystemVerilog (include/weave/time.hpp, sv/weave_time.svh) — and each side converts it to ticks at
+// SystemVerilog (include/weave/time.hpp, sv/weave/time.svh) — and each side converts it to ticks at
 // the backend boundary. Never a `time` argument: that crosses into SystemVerilog as a bare integer
 // in the caller's timeunit, with nothing converted.
 //
@@ -64,7 +64,7 @@ public:
   // non-positive timeout is false immediately (nothing is latched). Fire-before-wait stays
   // unremembered. Usable without a task context (a testbench-side process), where the bound is the
   // only way out; cancellation still throws CancelledError for an owning task. The SystemVerilog
-  // twin is weave_edge::wait_edge_for (sv/weave_edge.svh), answering the same two ways through an
+  // twin is weave_edge::wait_edge_for (sv/weave/edge.svh), answering the same two ways through an
   // output bit — a testbench process has the same need for a way out of a wait nobody fires. The
   // twin's bound is a tick count, not a duration: SystemVerilog does not convert a `time` argument
   // across timescales, so the testbench spells the unit out (weave_ns(10), never 10ns).

@@ -23,7 +23,7 @@ WEAVE_TEST(first_test) {
 Success looks like: the run prints `WEAVE TEST PASSED` when the root task lands. Under SystemC the
 entry point is
 `int sc_main(int, char**) { return weave::sc::run(); }`; under SVDPI your testbench compiles
-`sv/weave_pkg.sv` and calls `weave_run(status)`.
+`sv/weave/weave_pkg.sv` and calls `weave_run(status)`.
 
 ### Run work concurrently and wait for all of it
 
@@ -129,7 +129,7 @@ clk.wait();          // Blocks until the testbench fires the edge
 ```
 
 ```systemverilog
-// SV side (sv/weave_edge.svh)
+// SV side (sv/weave/edge.svh)
 weave_edge clk = new("clk");
 clk.fire();          // Fire and wait only through the object: its id_ stays private
 ```

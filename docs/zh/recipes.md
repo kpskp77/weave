@@ -22,7 +22,7 @@ WEAVE_TEST(first_test) {
 
 预期结果：根任务落地时整轮打印 `WEAVE TEST PASSED`。SystemC 的入口是
 `int sc_main(int, char**) { return weave::sc::run(); }`；SVDPI 下则让 testbench 编译
-`sv/weave_pkg.sv`，再调用 `weave_run(status)`。
+`sv/weave/weave_pkg.sv`，再调用 `weave_run(status)`。
 
 ### 并发跑多件事，并等它们全部结束
 
@@ -123,7 +123,7 @@ clk.wait();          // 阻塞到 testbench 发出这条边沿
 ```
 
 ```systemverilog
-// SV 侧（sv/weave_edge.svh）
+// SV 侧（sv/weave/edge.svh）
 weave_edge clk = new("clk");
 clk.fire();          // 触发与等待都走对象，id_ 不对外
 ```

@@ -16,7 +16,7 @@
 //   · the process does not exit 0.
 //
 // Assertion bodies stay in tests/ (see AGENTS.md); the backend entry points are sc_main.cpp and
-// sv/weave_pkg.sv + tests/weave_tb.sv.
+// sv/weave/weave_pkg.sv + tests/weave_tb.sv.
 
 #include <stdexcept>
 #include <weave/weave.hpp>

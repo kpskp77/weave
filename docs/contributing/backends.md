@@ -29,7 +29,7 @@ harness) calls into a C++ export while another task is frozen inside an export w
 belongs to the *caller*, so "the innermost `weave_task_main_` frame" answers the wrong question, and
 the backend is the only layer that can tell the two parties apart.
 
-- SVDPI: `int p_owner_ [process]` in `sv/weave_task.svh`, read through
+- SVDPI: `int p_owner_ [process]` in `sv/weave/task.svh`, read through
   `weave_sv_current_task_()` (must be `function automatic` — `process::self()` is illegal in a static
   function context) and written through `weave_sv_set_owner_()` (0 deletes the entry, which is how the
   table stays bounded: `weave_task_main_` clears it when the body returns).

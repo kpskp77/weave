@@ -2,7 +2,7 @@
 
 Every public symbol in weave is declared in `include/weave/`, one header per domain, and the
 umbrella header `<weave/weave.hpp>` includes them all. The SystemVerilog half of the surface is the
-package `sv/weave_pkg.sv`; both halves are documented on the same page. This reference documents the
+package `sv/weave/weave_pkg.sv`; both halves are documented on the same page. This reference documents the
 contract of each symbol: what it does, whether it suspends, whether it can be cancelled, what it
 throws, where it may be called from, and the example that pins the intended use.
 
@@ -34,8 +34,8 @@ section below the table.
 | `<weave/sync.hpp>` | `gather`, `wait_for`, `timeout`, `wait`, `shield`, `as_completed`, `TaskGroup`, `TimeoutError`, `ExceptionGroup` | [Combinators](sync.md) |
 | `<weave/debug.hpp>` | `debug::snapshot`, `debug::dump`, `weave::fatal` | [Diagnostics](debug.md) |
 | `<weave/sv.hpp>` | `sv::Edge` | [SystemVerilog](sv.md) |
-| `sv/weave_pkg.sv` | `weave_edge`, `weave_notify`, `weave_s` … `weave_fs`, `weave_now` | [SystemVerilog](sv.md) |
-| `sv/weave_pkg.sv` | `weave_run` | [Test bootstrap](test.md#weave_run) |
+| `sv/weave/weave_pkg.sv` | `weave_edge`, `weave_notify`, `weave_s` … `weave_fs`, `weave_now` | [SystemVerilog](sv.md) |
+| `sv/weave/weave_pkg.sv` | `weave_run` | [Test bootstrap](test.md#weave_run) |
 | `<weave/test.hpp>` | `WEAVE_TEST`, `register_test` | [Test bootstrap](test.md) |
 | `<weave/sc.hpp>` | `weave::sc::run` | [Test bootstrap](test.md#weavescrun) |
 

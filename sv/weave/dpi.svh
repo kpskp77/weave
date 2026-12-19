@@ -17,7 +17,7 @@
   import "DPI-C" function int weave_test_status_();
   // Named edges shared with C++ (include/weave/sv.hpp): the name is the binding, so whichever side
   // is built first registers the id and the other one adopts it — class weave_edge in
-  // weave_edge.svh. import: "the id registered for this name, -1 if C++ has not registered it yet";
+  // edge.svh. import: "the id registered for this name, -1 if C++ has not registered it yet";
   // the reverse direction publishes the id the testbench created and marks the name as claimed.
   import "DPI-C" function int weave_sv_edge_id_(input string name);
   import "DPI-C" function void weave_sv_edge_bind_(input string name, input int ev_id);

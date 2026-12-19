@@ -43,10 +43,13 @@ through.
 
 Two things the package does not cover:
 
-- **The SystemVerilog side of the SVDPI backend.** `sv/weave_pkg.sv` ships with the weave source
-  tree, not with the package (which installs headers and the library only): compile it next to your
-  testbench, `import weave_pkg::*;` there, and call `weave_run(status)` to bootstrap the run. A
-  testbench needs `+incdir+<weave>/sv`; both recipe runners pass it.
+- **The SystemVerilog side of the SVDPI backend.** `sv/weave/weave_pkg.sv` ships with the weave
+  source tree, not with the package (which installs headers and the library only): compile that
+  file once next to your testbench, `import weave_pkg::*;` there, and call `weave_run(status)` to
+  bootstrap the run. Its fragments are included as `weave/*.svh`, so the compile command adds
+  `+incdir+<weave>/sv`; both recipe runners pass it. If your flow keeps the package in the same
+  compilation unit as the testbench, that incdir also lets you write once
+  `` `include "weave/weave_pkg.sv"``; do not also compile the package file separately in that flow.
 - **The runtime library path.** `simlog` (and `systemc`) are shared, so anything that loads
   `libweave.so` — `simv` included — has to find them: start it through `xmake run`, which puts the
   package directories on `LD_LIBRARY_PATH`, or export those directories yourself.
@@ -75,7 +78,7 @@ yourself.
 
 | Macro | Backend | Bootstrap entry | Status |
 |---|---|---|---|
-| `WEAVE_BACKEND_SVDPI` (default) | SystemVerilog DPI (VCS/IES/Xcelium) | `extern "C" void weave_start_()`, called from the `weave_run` task in sv/weave_run.svh | Verified on a real VCS kernel (weave_smoke_svdpi_vcs; auto-SKIPs without VCS) |
+| `WEAVE_BACKEND_SVDPI` (default) | SystemVerilog DPI (VCS/IES/Xcelium) | `extern "C" void weave_start_()`, called from the `weave_run` task in sv/weave/run.svh | Verified on a real VCS kernel (weave_smoke_svdpi_vcs; auto-SKIPs without VCS) |
 | `WEAVE_BACKEND_SYSTEMC` | SystemC (xmake-repo 3.0.2) | `int weave::sc::run()`, called from sc_main | Verified on a real kernel (weave_smoke_sc) |
 
 Switching:

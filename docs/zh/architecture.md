@@ -41,7 +41,7 @@ C++ 测试逻辑 (WEAVE_TEST)
 
 ### 为什么取消是协作式的
 
-`cancel()` 只做三件事，分别是置位取消标志、记下 msg、触发私有的 abort 事件。真正的 `CancelledError` 要等到阻塞点才注入。禁止对任务进程调用 SV 的 `disable` 或 `process::kill()`。这是因为在任意一点杀掉进程会从中间截断 C++ 调用栈。RAII 展开不了，资源随之泄漏，内部状态也会被破坏。后端里唯一一处 `disable fork` 属于定时器服务，见 `sv/weave_timer.svh`。它只 disable 本服务自己的几条分支，碰不到别的等待者的栈帧。这是有意写明的例外，不是漏洞。
+`cancel()` 只做三件事，分别是置位取消标志、记下 msg、触发私有的 abort 事件。真正的 `CancelledError` 要等到阻塞点才注入。禁止对任务进程调用 SV 的 `disable` 或 `process::kill()`。这是因为在任意一点杀掉进程会从中间截断 C++ 调用栈。RAII 展开不了，资源随之泄漏，内部状态也会被破坏。后端里唯一一处 `disable fork` 属于定时器服务，见 `sv/weave/timer.svh`。它只 disable 本服务自己的几条分支，碰不到别的等待者的栈帧。这是有意写明的例外，不是漏洞。
 
 这种事和 asyncio 的协作式取消是一回事。取消在 await 点抛出 `CancelledError`，任务体可以接住，也可以不理。任务体接住后清理干净并正常返回，终态就是 DONE。取消只是请求，不等于处决。即使请求一直没送到任务体，结果也照样算数：如果任务体正常结束时取消标志仍然置着，说明取消之后它再没碰到 weave 内阻塞点，也就是下文说的“weave 外阻塞”，派发入口会把终态记成 CANCELLED，不会记成 DONE。这对应 asyncio 的 `StopIteration` 分支，即 “Task is cancelled right before coro stops”，协程的返回值直接丢掉。任务体自己抛了异常时，异常优先，终态记 FAILED。
 
@@ -131,7 +131,7 @@ C++ exceptions shall not propagate out of any imported subroutine.
 [           0 ps][weave.debug][critical] weave: fatal: a task cannot await itself (site src/core/task.cpp:222, task 2 'worker')
 ```
 
-随后用 `debug::dump("fatal")` 打印等待图，再调用 `port::fatal`。各后端把它映射到自己的失败通道：SVDPI 调 `sv/weave_fatal.svh` 里的 `weave_sv_fatal_`，即 `$fatal(1, …)`，并走既有的 DPI scope guard；SystemC 报 `SC_REPORT_FATAL("weave", …)`。失败通道会再打印一遍同一行诊断，所以即便 simlog 输出被静音，诊断仍然可见，运行也不会被误判为通过。全程不展开调用栈，仿真以非零状态结束。以这种方式结束的运行由 `tests/expect_fatal.sh` 和 `tests/run-eda.sh --expect-fatal` 按**反向**预期判定：诊断行必须出现，通过标记必须不出现。
+随后用 `debug::dump("fatal")` 打印等待图，再调用 `port::fatal`。各后端把它映射到自己的失败通道：SVDPI 调 `sv/weave/fatal.svh` 里的 `weave_sv_fatal_`，即 `$fatal(1, …)`，并走既有的 DPI scope guard；SystemC 报 `SC_REPORT_FATAL("weave", …)`。失败通道会再打印一遍同一行诊断，所以即便 simlog 输出被静音，诊断仍然可见，运行也不会被误判为通过。全程不展开调用栈，仿真以非零状态结束。以这种方式结束的运行由 `tests/expect_fatal.sh` 和 `tests/run-eda.sh --expect-fatal` 按**反向**预期判定：诊断行必须出现，通过标记必须不出现。
 
 会触发致命终止的情形包括三个可诊断的等待环，即 `Task::await()` 等待自己、组内子任务里的 `TaskGroup::wait()`、任务体里对自己调用 `shield()`。此外还包括没有任务上下文时发起的任务生命周期类组合等待，以及一处防御性检查，检查任务身份仍指向已进入终态任务的阻塞点。派发入口在 done 回调之前清空身份，所以回调里的叶子等待和同步类组合等待属于普通无主等待；在那里发起任务生命周期类组合等待则会终止运行。其余误用都可以由调用方恢复，比如 `Lock` / `Semaphore` 协议错误、`as_completed` / `TaskGroup` 误用和无效任务句柄。它们都在改动任何状态之前抛出，仍然是普通的 `std::logic_error`。
 

@@ -68,7 +68,7 @@ most natural fit for a simulation kernel.
 blocking point. Using SV `disable` / `process::kill()` on a *task* process is banned: killing at an
 arbitrary point tears the C++ call stack apart, RAII does not unwind, resources leak, and
 bookkeeping state is corrupted. (The single `disable fork` in the backend — the timer service's, see
-`sv/weave_timer.svh` — only disables its own service-local legs and can never reach another waiter's
+`sv/weave/timer.svh` — only disables its own service-local legs and can never reach another waiter's
 frame; that is the documented exception, not a loophole.) This is isomorphic to asyncio's
 cooperative cancellation (`CancelledError` raised at await points, catchable and refusable — a body
 that catches it, cleans up and returns normally ends DONE, because cancellation is a request, not a
@@ -307,7 +307,7 @@ trace (`WEAVE_SITE` supplies `file:line`):
 ```
 
 It then logs the wait graph through `debug::dump("fatal")` and calls `port::fatal`, which each
-backend maps onto its own failure channel: SVDPI calls `weave_sv_fatal_` in `sv/weave_fatal.svh`
+backend maps onto its own failure channel: SVDPI calls `weave_sv_fatal_` in `sv/weave/fatal.svh`
 (`$fatal(1, …)`, under the usual DPI scope guard), SystemC reports `SC_REPORT_FATAL("weave", …)`.
 The backend failure channel repeats the same headline, so the diagnosis remains visible even when
 simlog output is suppressed and a run cannot be mistaken for a pass. Nothing unwinds; the

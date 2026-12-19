@@ -46,18 +46,18 @@
 //
 // ── package layout ──────────────────────────────────────────────────────────────────────────────
 // This file is the aggregator: it owns the package header and the include list, nothing else. The
-// fragments are in sv/, each with its own include guard and one subject:
+// fragments are in sv/weave/, each with its own include guard and one subject:
 //
-//   weave_dpi.svh    imports and exports — the whole C++<->SV symbol table
-//   weave_task.svh   process -> task identity of the calling process
-//   weave_event.svh  event table, waiter registry, trigger/create/destroy
-//   weave_time.svh   femtosecond durations, fs<->tick conversion, weave_now
-//   weave_timer.svh  deadline heap and the persistent timer service (the only #delay)
-//   weave_wait.svh   weave_sv_wait_ — the only blocking primitive — and the root-done chain
-//   weave_fatal.svh  weave_sv_fatal_: the report that ends a run
-//   weave_run.svh    weave_run: the one entry point a testbench calls
-//   weave_edge.svh    class weave_edge   ┐
-//   weave_notify.svh  class weave_notify ┘ the public classes
+//   dpi.svh      imports and exports — the whole C++<->SV symbol table
+//   task.svh     process -> task identity of the calling process
+//   event.svh    event table, waiter registry, trigger/create/destroy
+//   time.svh     femtosecond durations, fs<->tick conversion, weave_now
+//   timer.svh    deadline heap and the persistent timer service (the only #delay)
+//   wait.svh     weave_sv_wait_ — the only blocking primitive — and the root-done chain
+//   fatal.svh    weave_sv_fatal_: the report that ends a run
+//   run.svh      weave_run: the one entry point a testbench calls
+//   edge.svh      class weave_edge   ┐
+//   notify.svh    class weave_notify ┘ the public classes
 //
 // Public or private is spelled by the name: a testbench may use everything that does not end in an
 // underscore — weave_run, weave_edge, weave_notify, weave_s/ms/us/ns/ps/fs, weave_now — and no such
@@ -73,16 +73,16 @@
 package weave_pkg;
   timeunit 1ps; timeprecision 1ps;
 
-  `include "weave_dpi.svh"
-  `include "weave_task.svh"
-  `include "weave_event.svh"
-  `include "weave_time.svh"
-  `include "weave_timer.svh"
-  `include "weave_wait.svh"
-  `include "weave_fatal.svh"
-  `include "weave_run.svh"
-  `include "weave_edge.svh"
-  `include "weave_notify.svh"
+  `include "weave/dpi.svh"
+  `include "weave/task.svh"
+  `include "weave/event.svh"
+  `include "weave/time.svh"
+  `include "weave/timer.svh"
+  `include "weave/wait.svh"
+  `include "weave/fatal.svh"
+  `include "weave/run.svh"
+  `include "weave/edge.svh"
+  `include "weave/notify.svh"
 
 endpackage : weave_pkg;
 

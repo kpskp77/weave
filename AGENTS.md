@@ -142,8 +142,8 @@ just example-all  # example regression, both backends
 | New public diagnostic header (debug/…) | `include/weave/debug.hpp` + `src/core/debug.cpp` + umbrella include |
 | New event-domain primitive (Pulse/…) | `include/weave/event.hpp` + `src/core/event.cpp` |
 | New cross-language surface (sv/…) | `include/weave/sv.hpp` + `src/core/sv.cpp` + umbrella include |
-| New SV-side public class | `sv/weave_<domain>.svh` (guarded) + its `` `include `` line in `sv/weave_pkg.sv` + a probe in `tests/weave_tb.sv` driven by a `tests/sv_edge_semantics.cpp` case |
-| New SV subject (state, helpers, a service) | its own guarded `sv/weave_<domain>.svh` + its `` `include `` line in `sv/weave_pkg.sv` |
+| New SV-side public class | `sv/weave/<domain>.svh` (guarded) + its `` `include `` line in `sv/weave/weave_pkg.sv` + a probe in `tests/weave_tb.sv` driven by a `tests/sv_edge_semantics.cpp` case |
+| New SV subject (state, helpers, a service) | its own guarded `sv/weave/<domain>.svh` + its `` `include `` line in `sv/weave/weave_pkg.sv` |
 | New sync primitive (TaskGroup/shield/as_completed/…) | `include/weave/sync.hpp` + `src/core/sync.cpp` |
 | New communication primitive (Queue/Lock/Semaphore/…) | New public header `include/weave/<domain>.hpp` + include it from the umbrella |
 | New backend | `src/backend/<name>.cpp` (macro-guarded) + macro in `src/core/config.hpp` + xmake mapping |
@@ -200,7 +200,7 @@ stylua <changed .xmake>                                                    # .st
 ```
 
 - Format only the files you changed.
-- Do not run verible on `sv/weave_pkg.sv` or the `sv/weave_*.svh` fragments (their `->` statements
+- Do not run verible on `sv/weave/weave_pkg.sv` or the `sv/weave/*.svh` fragments (their `->` statements
   break the parser); keep them manually consistent with the same parameters.
 
 ## Docs and commits
