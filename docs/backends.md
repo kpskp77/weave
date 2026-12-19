@@ -85,6 +85,18 @@ The testbench-facing semantics of `sv::Edge`, `weave_edge` and `weave_notify` be
 - `weave_notify` owns a private event per object, with no C++ handle and no name binding. `close()`
   releases the waiters it finds and then destroys that private id without suspending.
 
+### DPI import boundary
+
+Shared RTTI makes a cross-DSO `catch` match; it does not make the crossing legal. The SVDPI boundary
+is the consumer's `import "DPI-C"`, and a `CancelledError` (or `TimeoutError`, or any exception of
+the consumer's own) raised while that import's frames are still on the stack leaves through it —
+IEEE 1800 §35.9.2 forbids that, and VCS 2018.09 ends the run with
+`Error-[DPI-UED] Uncaught C++ Exception detected`. An in-weave blocking point reached under simulator
+frames is exactly such a case (see "Out-of-weave blocking" in [architecture](architecture.md)), so a
+cancellation there cannot land. The backend cannot convert it: `port::wait` returns normally with
+`status = 2`, and the throw happens one frame above it. The consumer owns the guarantee — catch
+inside the import and return normally, or keep in-weave blocking points out of imports.
+
 How to run it by hand (for manual debugging; `just example-all` / `just test-all` perform the same
 steps automatically):
 
@@ -136,6 +148,8 @@ extern "C" int sc_main(int, char**) { return weave::sc::run(); }
 // uses C++ linkage, drop extern "C"
 ```
 
+## Shared library ABI
+
 **ABI notes (exception types across DSOs)**: `CancelledError` / `TimeoutError` are
 thrown by the library and caught by user code. On Linux/Android, libc++abi follows the Itanium ABI and assumes type
 information is globally unique (`type_info` is compared by pointer), so both sides must share **the
@@ -153,8 +167,7 @@ vtable and typeinfo are emitted exactly once, in that library TU; consumer TUs k
 references that the dynamic linker resolves to that same copy at load time. Consequently:
 
 - Consumers need **no** `-fvisibility=default` and **no** `-rdynamic` (the repository's
-  `weave_examples_sc` target has neither, and it still works in release mode with
-  `-fvisibility=hidden`);
+  example targets use neither, and still work in release mode with `-fvisibility=hidden`);
 - How to check: the boundary types must stay undefined in the consumer —
   `nm -D <exe> | grep _ZTIN5weave` should show `U` for `CancelledError`, `TimeoutError`,
   `ExceptionGroup` and `BrokenBarrierError`, with their definitions only in `libweave.so`. A
@@ -164,6 +177,9 @@ references that the dynamic linker resolves to that same copy at load time. Cons
 - The cost: `CancelledError` thereby becomes a polymorphic type (with a virtual destructor, no
   longer trivially copyable); its invariants reduce to "borrowed view, no heap members, nothrow
   copy" (the `static_assert`s in `task.hpp` watch exactly these three things).
+
+Loading the `weave` and example/test libraries via `-sv_lib` (the VCS scenario) works the same way:
+the single copy of RTTI inside the library is shared through the dynamic linker.
 
 **Fatal report across the ABI**: the unrecoverable path (see the "Why contract violations are fatal"
 section of [architecture](architecture.md)) never throws, so it has no typeinfo to share. It leaves
@@ -177,17 +193,3 @@ precisely why a consumer cannot make a contract violation disappear.
 The public `weave::fatal(why)` — a consumer's own unrecoverable verdict — leaves through the very
 same `port::fatal` channel (only the `site` clause is absent), so it is available on both backends
 and a portable test needs no backend-specific `$fatal` / `SC_REPORT_FATAL` for it.
-
-Loading the `weave` and example/test libraries via `-sv_lib` (the VCS scenario) works the same way:
-the single copy of RTTI inside the library is shared through the dynamic linker.
-
-**Exceptions never cross an import.** The shared RTTI above makes a cross-DSO `catch` match; it
-does not make the crossing legal. The SVDPI boundary is the consumer's `import "DPI-C"`, and a
-`CancelledError` (or `TimeoutError`, or any exception of the consumer's own) raised while that
-import's frames are still on the stack leaves through it — IEEE 1800 §35.9.2 forbids that, and VCS
-2018.09 ends the run with `Error-[DPI-UED] Uncaught C++ Exception detected`. An in-weave blocking
-point reached under simulator frames is exactly such a case (see "Out-of-weave blocking" in
-[architecture](architecture.md)), so a cancellation there cannot land. The backend cannot convert
-it: `port::wait` returns normally with `status = 2`, and the throw happens one frame above it. The
-consumer owns the guarantee — catch inside the import and return normally, or keep in-weave
-blocking points out of imports.

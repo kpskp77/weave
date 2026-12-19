@@ -76,6 +76,10 @@ testbench 需要 `+incdir+<weave>/sv`，两个回归入口都会带上。
 - `sv::Edge` 把一个名字映射到一条贯穿整轮运行的后端事件。C++ 构造函数按名字登记事件 id，testbench 还没创建事件时由它创建；`weave_edge::new` 通过 `weave_sv_edge_id_` 按名字查询，C++ 还没创建时再用 `weave_sv_edge_bind_` 发布自己这一侧。两种创建顺序都成立。`bound()` 报告 testbench 是否已经认领这个名字；SystemC 后端下 `Edge` 就是普通的 `sc_event`，所以它恒为 false。
 - `weave_notify` 每个对象持有自己私有的后端事件，没有 C++ 句柄，也没有按名字的绑定。`close()` 先放走找得到的等待者，再销毁这个私有 id，全程不挂起。
 
+### DPI import 边界
+
+共享 RTTI 只保证跨 DSO 的 `catch` 能匹配，并不让“穿出去”合法。SVDPI 的边界就是使用方的 `import "DPI-C"`：只要这个 import 的栈帧还在栈上，抛出的 `CancelledError`（或 `TimeoutError`，或使用方自己的任何异常）就会从里面穿出去。IEEE 1800 §35.9.2 不允许这样，VCS 2018.09 以 `Error-[DPI-UED] Uncaught C++ Exception detected` 结束运行。仿真器栈帧之下的 weave 内阻塞点正好是这种情况（见[架构](architecture.md) 的“weave 外阻塞与无主等待”），那里的取消落不了地。后端也接不住：`port::wait` 正常返回（`status = 2`），抛出发生在它上面一层。这个保证落在使用方身上：在 import 内部接住并正常返回，或者干脆别让 weave 内阻塞点出现在 import 里。
+
 手动运行方式（调试用；`just example-all` / `just test-all` 会自动执行同样的步骤）：
 
 ```bash
@@ -121,6 +125,8 @@ extern "C" int sc_main(int, char**) { return weave::sc::run(); }
 // → 把 root_status() 作为进程退出码返回；如果你的目标平台上 SystemC 使用 C++ 链接，去掉 extern "C"
 ```
 
+## 动态库 ABI
+
 **ABI 说明（跨 DSO 的异常类型）**：`CancelledError` / `TimeoutError` 由库抛出、用户代码捕获。
 Linux/Android 上 libc++abi 遵循 Itanium ABI，假定类型信息全局唯一（`type_info` 按指针比较），
 所以两侧必须共享**同一个** typeinfo 对象。内联定义直接写在公共头里，GCC/Clang 会把它当成 vague
@@ -134,15 +140,14 @@ linkage：每个用到该类型的翻译单元都发出一份弱定义。xmake `
 充当**关键函数（key function）**，vtable 与 typeinfo 只在那一个库翻译单元里发出；使用方的翻译
 单元只留未定义引用，动态链接器在加载时把它们解析到同一份副本。因此：
 
-- 使用方**不需要** `-fvisibility=default`，也**不需要** `-rdynamic`（仓库里的 `weave_examples_sc`
-  两者都没有，在 `-fvisibility=hidden` 的 release 模式下照样可用）；
+- 使用方**不需要** `-fvisibility=default`，也**不需要** `-rdynamic`（仓库里的示例目标都不用这两个开关，在 `-fvisibility=hidden` 的 release 模式下照样可用）；
 - 检查方式：边界类型在使用方必须保持未定义——`nm -D <exe> | grep _ZTIN5weave` 中
   `CancelledError`、`TimeoutError`、`ExceptionGroup`、`BrokenBarrierError` 应为 `U`，定义只出现在
   `libweave.so` 里。payload 自己抛出并接住的 `Queue*` 类型可能出现 `V`，所以别把“全部为 `U`”当
   判据。一旦把 `what()` 改回内联定义，边界类型的定义就会重新出现在可执行文件里，`catch` 也退回
   不匹配；
 - 代价：`CancelledError` 因此成为多态类型（带虚析构，不再可平凡拷贝）；它的不变量归结为“借用
-  视图、无堆成员、拷贝不抛”，`task.hpp` 里的 `static_assert` 正好守着这三点。
+  视图、无堆成员、拷贝不抛”，`task.hpp` 里的 `static_assert` 校验的正是这三点。
 
 用 `-sv_lib` 加载 `weave` 与示例/测试库（VCS 场景）走同一个机制：库里只有一份 RTTI，由动态
 链接器共享给各处。
@@ -157,11 +162,3 @@ task，这样 testbench 里同为 function 的辅助例程也能调用它），S
 
 公开的 `weave::fatal(why)` 是使用方自己判定不可恢复的出口，走同一条 `port::fatal` 通道（只少了
 `site` 子句）。两个后端因此都支持它，可移植的测试不必为它写后端的 `$fatal` / `SC_REPORT_FATAL`。
-
-**异常绝不跨 import 边界。** 上面共享 RTTI 只保证跨 DSO 的 `catch` 能匹配，并不让“穿出去”
-合法。SVDPI 的边界就是使用方的 `import "DPI-C"`：只要这个 import 的栈帧还在栈上，抛出的
-`CancelledError`（或 `TimeoutError`，或使用方自己的任何异常）就会从里面穿出去。IEEE 1800 §35.9.2
-不允许这样，VCS 2018.09 以 `Error-[DPI-UED] Uncaught C++ Exception detected` 结束运行。仿真器
-栈帧之下的 weave 内阻塞点正好是这种情况（见[架构](architecture.md) 的“weave 外阻塞与无主等待”），
-那里的取消落不了地。后端也接不住：`port::wait` 正常返回（`status = 2`），抛出发生在它上面一层。
-这个保证落在使用方身上：在 import 内部接住并正常返回，或者干脆别让 weave 内阻塞点出现在 import 里。
